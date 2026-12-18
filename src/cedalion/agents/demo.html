@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cedalion — Post-Consultation Agentic AI Demo</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #101c17; color: #f7f5ef; margin: 0; padding: 20px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { color: #e5b875; margin-bottom: 4px; }
+    .sub { color: #8ca58e; margin-top: 0; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+    .card { background: #172720; border: 1px solid #2b4439; border-radius: 12px; padding: 14px; }
+    .card h3 { margin-top: 0; color: #e5b875; font-size: 15px; }
+    textarea, input { width: 100%; box-sizing: border-box; background: #0d1713; color: #f7f5ef; border: 1px solid #2f4b3e; border-radius: 8px; padding: 9px; font-size: 13px; }
+    button { background: #e5b875; color: #101c17; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 700; cursor: pointer; margin-right: 8px; margin-top: 8px; }
+    button.secondary { background: #22382e; color: #f7f5ef; border: 1px solid #355447; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #0d1713; padding: 10px; border-radius: 8px; font-size: 12px; border: 1px solid #23382e; }
+    .pill { display: inline-block; background: #22382e; color: #e5b875; padding: 3px 8px; border-radius: 999px; font-size: 12px; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Cedalion — Agentic Care Orchestrator</h1>
+    <p class="sub">Smart Reminder, Follow-up, and Medical Memo Agents (LangGraph + Doctor Approval Gate + FAISS RAG)</p>
+
+    <div class="card">
+      <h3>1. Confirmed Doctor & Patient Transcript (Synthetic Demo)</h3>
+      <div style="display:flex; gap:10px; margin-bottom:8px;">
+        <input id="patientId" value="patient-demo-01" placeholder="Patient ID" />
+        <input id="consultId" value="consult-demo-01" placeholder="Consultation ID" />
+      </div>
+      <textarea id="transcript" rows="5">patient: I have had fever and cough since yesterday.
+doctor: Take Paracetamol 500 mg twice daily at 8:00 am and 8:00 pm for 3 days.
+doctor: Do not take Ibuprofen 400 mg.
+doctor: Drink warm water twice daily at 10:00 am.
+doctor: Get a CBC blood test and follow up in 5 days.</textarea>
+      <div>
+        <button onclick="processConsultation()">Process Consultation</button>
+        <button id="approveBtn" onclick="approveRun()" disabled>Review & Approve Run</button>
+        <button class="secondary" onclick="triggerSyntheticTest()">Trigger 35s Test Reminder</button>
+        <button class="secondary" onclick="loadNotifications()">Refresh Notifications</button>
+      </div>
+      <div id="telemetry" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="grid">
+      <div class="card"><h3>Smart Reminder Agent</h3><pre id="remindersOut">No run yet.</pre></div>
+      <div class="card"><h3>Follow-up Agent</h3><pre id="followupsOut">No run yet.</pre></div>
+      <div class="card"><h3>Medical Memo Agent</h3><pre id="memoOut">No run yet.</pre></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>2. Vector RAG Search (Approved Patient Memos)</h3>
+        <input id="ragQuery" value="Paracetamol dosage and follow-up" />
+        <button onclick="searchRag()">Search Approved Memos</button>
+        <pre id="ragOut">Run a search after approving a memo.</pre>
+      </div>
+      <div class="card">
+        <h3>3. Scheduled & Local Notifications</h3>
+        <pre id="notifOut">Click "Trigger 35s Test Reminder" to test APScheduler delivery.</pre>
+      </div>
+    </div>
+  </div>
+
+<script>
+let currentRun = null;
+
+function parseSegments(raw) {
+  return raw.split('\n').map(l => l.trim()).filter(Boolean).map((line, idx) => {
+    const lower = line.toLowerCase();
+    let speaker = 'doctor';
+    let text = line;
+    if (lower.startsWith('patient:')) { speaker = 'patient'; text = line.slice(8).trim(); }
+    else if (lower.startsWith('doctor:')) { speaker = 'doctor'; text = line.slice(7).trim(); }
+    return { segment_id: `seg-${idx + 1}`, speaker, text, confirmed: true };
+  });
+}
+
+async function processConsultation() {
+  const payload = {
+    consultation_id: document.getElementById('consultId').value.trim(),
+    patient_id: document.getElementById('patientId').value.trim(),
+    doctor_id: 'doctor-demo-01',
+    transcript_version: 1,
+    segments: parseSegments(document.getElementById('transcript').value),
+    use_rag: true,
+    allow_demo_fallback: true
+  };
+  const res = await fetch('/api/v1/agents/process-consultation', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  });
+  currentRun = await res.json();
+  renderRun(currentRun);
+}
+
+async function approveRun() {
+  if (!currentRun) return;
+  const res = await fetch(`/api/v1/agents/runs/${currentRun.run_id}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approved: true, doctor_id: 'doctor-demo-01', index_in_rag: true })
+  });
+  currentRun = await res.json();
+  renderRun(currentRun);
+}
+
+function renderRun(run) {
+  document.getElementById('approveBtn').disabled = !run || run.status === 'approved';
+  const u = run.usage || {};
+  document.getElementById('telemetry').innerHTML =
+    `<span class="pill">Status: ${run.status}</span>` +
+    `<span class="pill">Model: ${u.model || 'n/a'}</span>` +
+    `<span class="pill">LLM Calls: ${u.llm_calls ?? 0}</span>` +
+    `<span class="pill">Tokens: ${u.input_tokens ?? 0} in / ${u.output_tokens ?? 0} out</span>` +
+    `<span class="pill">Latency: ${u.latency_ms ?? 0} ms</span>`;
+  document.getElementById('remindersOut').textContent = JSON.stringify(run.proposed_reminders, null, 2);
+  document.getElementById('followupsOut').textContent = JSON.stringify(run.proposed_followups, null, 2);
+  document.getElementById('memoOut').textContent = run.proposed_memo
+    ? `${run.proposed_memo.formatted_text}\n\n[ISL Text]: ${run.proposed_memo.accessible_isl_text}`
+    : 'No memo';
+}
+
+async function searchRag() {
+  const res = await fetch('/api/v1/agents/memos/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      patient_id: document.getElementById('patientId').value.trim(),
+      query: document.getElementById('ragQuery').value.trim(),
+      top_k: 3
+    })
+  });
+  document.getElementById('ragOut').textContent = JSON.stringify(await res.json(), null, 2);
+}
+
+async function triggerSyntheticTest() {
+  const res = await fetch('/api/v1/agents/reminders/test-trigger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      patient_id: document.getElementById('patientId').value.trim(),
+      doctor_id: 'doctor-demo-01',
+      delay_seconds: 35
+    })
+  });
+  document.getElementById('notifOut').textContent = JSON.stringify(await res.json(), null, 2);
+}
+
+async function loadNotifications() {
+  const pid = encodeURIComponent(document.getElementById('patientId').value.trim());
+  const res = await fetch(`/api/v1/agents/notifications?patient_id=${pid}`);
+  document.getElementById('notifOut').textContent = JSON.stringify(await res.json(), null, 2);
+}
+</script>
+</body>
+</html>
