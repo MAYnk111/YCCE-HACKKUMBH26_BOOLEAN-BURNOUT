@@ -1,0 +1,165 @@
+{
+  "protocol": "internal_split_unverified_signers",
+  "total_raw_videos": 687,
+  "unique_sha256_hashes": 682,
+  "duplicate_groups_found": 5,
+  "conflicting_label_pairs_excluded": 4,
+  "same_meaning_pairs_grouped": 1,
+  "duplicate_pairs": [
+    {
+      "content_sha256": "20cb3b8c07ab4c16549231982c53cfcc16e55476a74fe06924e0c1b9e5f038f2",
+      "count": 2,
+      "paths": [
+        "are you hiding something/MVI_6817.MP4",
+        "do you need something/something (2).MP4"
+      ],
+      "sentences": [
+        "are you hiding something",
+        "do you need something"
+      ],
+      "gloss_sequences": [
+        [
+          "YOU",
+          "HIDE",
+          "SOMETHING"
+        ],
+        [
+          "DO",
+          "YOU",
+          "NEED",
+          "SOMETHING"
+        ]
+      ],
+      "conflicting_labels": true,
+      "disposition": "excluded_from_supervised_training_until_manual_review"
+    },
+    {
+      "content_sha256": "59fc30c84c807ee1329f9b08d92820e0ceb3e237fa1daa9db3ca8b5f3e28a6c2",
+      "count": 2,
+      "paths": [
+        "do not worry/worry.MP4",
+        "No need to worry dont worry/MVI_6496.MP4"
+      ],
+      "sentences": [
+        "do not worry",
+        "no need to worry dont worry"
+      ],
+      "gloss_sequences": [
+        [
+          "DO",
+          "NOT",
+          "WORRY"
+        ],
+        [
+          "NO",
+          "NEED",
+          "WORRY",
+          "DONT",
+          "WORRY"
+        ]
+      ],
+      "conflicting_labels": true,
+      "disposition": "excluded_from_supervised_training_until_manual_review"
+    },
+    {
+      "content_sha256": "694f9abc442d3787e9f257fa89518baa2f32adb29a4287373d3e16dddfa5a94c",
+      "count": 2,
+      "paths": [
+        "i like you i love you/love.MP4",
+        "i like you i love you/MVI_6814.MP4"
+      ],
+      "sentences": [
+        "i like you i love you",
+        "i like you i love you"
+      ],
+      "gloss_sequences": [
+        [
+          "I",
+          "LIKE",
+          "YOU",
+          "I",
+          "LOVE",
+          "YOU"
+        ],
+        [
+          "I",
+          "LIKE",
+          "YOU",
+          "I",
+          "LOVE",
+          "YOU"
+        ]
+      ],
+      "conflicting_labels": false,
+      "disposition": "retained_and_locked_to_single_split"
+    },
+    {
+      "content_sha256": "69fa00ced0c074a6e3c0dfb0bb8b716bb51ca9e479ab8c4403a7fc33d739c7eb",
+      "count": 2,
+      "paths": [
+        "i do not agree/agree.MP4",
+        "i dont agree/MVI_6494.MP4"
+      ],
+      "sentences": [
+        "i do not agree",
+        "i dont agree"
+      ],
+      "gloss_sequences": [
+        [
+          "I",
+          "DONOT",
+          "AGREE"
+        ],
+        [
+          "I",
+          "DONT",
+          "AGREE"
+        ]
+      ],
+      "conflicting_labels": true,
+      "disposition": "excluded_from_supervised_training_until_manual_review"
+    },
+    {
+      "content_sha256": "f0a7b43e674472623d7cd4a93dab22931f75bef1c180c3ef66b37a43fa5373e6",
+      "count": 2,
+      "paths": [
+        "now onwards he will never hurt you/never hurt.MP4",
+        "what have you planned for your career/MVI_6499.MP4"
+      ],
+      "sentences": [
+        "now onwards he will never hurt you",
+        "what have you planned for your career"
+      ],
+      "gloss_sequences": [
+        [
+          "NOW",
+          "ONWARDS",
+          "HE",
+          "NEVER",
+          "HURT",
+          "YOU"
+        ],
+        [
+          "WHAT",
+          "HAVE",
+          "YOU",
+          "PLAN",
+          "YOUR",
+          "CAREER"
+        ]
+      ],
+      "conflicting_labels": true,
+      "disposition": "excluded_from_supervised_training_until_manual_review"
+    }
+  ],
+  "excluded_files": [
+    "are you hiding something/MVI_6817.MP4",
+    "do you need something/something (2).MP4",
+    "do not worry/worry.MP4",
+    "No need to worry dont worry/MVI_6496.MP4",
+    "i do not agree/agree.MP4",
+    "i dont agree/MVI_6494.MP4",
+    "now onwards he will never hurt you/never hurt.MP4",
+    "what have you planned for your career/MVI_6499.MP4"
+  ]
+}
