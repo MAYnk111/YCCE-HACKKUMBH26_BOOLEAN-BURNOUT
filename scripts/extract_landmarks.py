@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gc
+import json
 import os
 import sys
 from pathlib import Path
@@ -17,7 +18,8 @@ from cedalion.vision.pipeline import extract_video_to_npz
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Extract MediaPipe landmarks into compact .npz sequences.")
-    parser.add_argument("--dataset", choices=["include", "include50", "isl_csltr", "video_dir"], required=True)
+    parser.add_argument("--dataset", choices=["include", "include50", "isl_csltr", "manifest", "video_dir"], required=True)
+    parser.add_argument("--manifest", type=Path, default=None, help="JSON manifest path when --dataset=manifest.")
     parser.add_argument("--video-dir", type=Path, default=None, help="Required when --dataset=video_dir.")
     parser.add_argument("--output-dir", type=Path, default=None, help="Optional output dir for .npz files.")
     parser.add_argument(
@@ -66,6 +68,14 @@ def main() -> int:
             src = args.data_dir / "isl_csltr" / "raw" / r.relative_path
             dst = out_root / f"{Path(r.relative_path).with_suffix('.npz').as_posix()}"
             jobs.append((r.sample_id, r.split, src, dst))
+    elif args.dataset == "manifest":
+        if not args.manifest or not args.manifest.is_file():
+            print("--manifest must point to a valid JSON manifest.", file=sys.stderr)
+            return 1
+        mdata = json.loads(args.manifest.read_text(encoding="utf-8"))
+        out_root = args.output_dir or (args.data_dir / "datasets" / "isl_csltr" / "landmarks")
+        for item in mdata.get("samples", []):
+            jobs.append((str(item["sample_id"]), str(item["split"]), Path(item["video_path"]), Path(item["npz_path"])))
     else:
         if not args.video_dir or not args.video_dir.is_dir():
             print("--video-dir must point to an existing directory.", file=sys.stderr)

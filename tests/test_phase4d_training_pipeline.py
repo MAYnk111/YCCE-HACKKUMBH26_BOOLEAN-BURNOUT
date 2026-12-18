@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 
 from cedalion.ml.dataset import LandmarkSample, NPZLandmarkDataset, collate_sequence_batch
 from cedalion.ml.decoder import decode_ctc_with_timestamps
-from cedalion.ml.metrics import compute_gloss_error_rate
+from cedalion.ml.metrics import compute_ctc_per_gloss_metrics, compute_gloss_error_rate
 from cedalion.ml.models import ModelConfig
 from cedalion.ml.phase4d_prep import audit_and_split_isl_csltr, validate_ctc_feature_manifest
 from cedalion.ml.trainer import TrainConfig, load_model_checkpoint, train_model
@@ -206,4 +206,91 @@ def test_phase4d_overfit_sanity_resume_and_vram_guard(tmp_path: Path) -> None:
     logits_np = outs["ctc_logits"].detach().numpy()
     tokens, _ = decode_ctc_with_timestamps(logits_np[0], batch["timestamps_ms"][0], loaded_vocab, temporal_subsample=2)
     ger = compute_gloss_error_rate([["FEVER"]], [[t.gloss for t in tokens]])
-    assert "ger" in ger and "exact_match" in ger
+    assert "ger" in ger and "exact_match" in ger and "sequence_error_rate" in ger
+
+
+def test_long_sequence_untruncated_and_per_gloss_metrics(tmp_path: Path) -> None:
+    long_npz = tmp_path / "long_1500.npz"
+    _write_synthetic_npz(long_npz, num_frames=360, seed_offset=1.0)
+    vocab = SignVocabulary(["I", "NO", "LIKE"])
+    ds_no_trunc = NPZLandmarkDataset(
+        [LandmarkSample("long", long_npz, ["I", "NO", "LIKE"])],
+        vocab,
+        max_frames=None,
+    )
+    item = ds_no_trunc[0]
+    assert len(item["features"]) == 360
+
+    per_gloss = compute_ctc_per_gloss_metrics(
+        [["I", "NO", "LIKE"], ["I", "LIKE"]],
+        [["I", "NO"], ["I", "FEVER", "LIKE"]],
+    )
+    assert per_gloss["per_gloss"]["I"]["matched"] == 2
+    assert per_gloss["per_gloss"]["I"]["precision"] == 1.0
+    assert per_gloss["per_gloss"]["LIKE"]["deletions"] == 1
+
+
+def test_safe_landmark_augmentation_and_bigru_val_ger_selection(tmp_path: Path) -> None:
+    npz_path = tmp_path / "aug_clip.npz"
+    _write_synthetic_npz(npz_path, num_frames=16, seed_offset=1.5)
+    # Mark left hand invalid so augmentation must keep left_hand channels zeroed
+    with np.load(npz_path) as z:
+        d = {k: z[k] for k in z.files}
+    d["valid_mask"][:, 1] = False
+    np.savez_compressed(npz_path, **d)
+    orig_bytes = npz_path.read_bytes()
+
+    vocab = SignVocabulary(["FEVER", "PAIN", "HELP"])
+    samples = [LandmarkSample("aug", npz_path, ["FEVER", "PAIN", "HELP"])]
+    ds_aug = NPZLandmarkDataset(
+        samples,
+        vocab,
+        max_frames=None,
+        augment=True,
+        jitter_prob=1.0,
+        jitter_sigma=0.01,
+        speed_min=0.9,
+        speed_max=1.1,
+        temporal_subsample=2,
+        augment_seed=7,
+    )
+    item = ds_aug[0]
+    feats = item["features"]
+    assert np.isfinite(feats).all()
+    assert feats.shape[1] == 654
+    # Must remain CTC-feasible under 2x subsampling for 3 target glosses (floor((T+1)/2) >= 3)
+    assert (len(feats) + 1) // 2 >= 3
+    # Invalid left hand (dims 75:138 static and 333+75:333+138 vel) must remain zeroed
+    assert np.allclose(feats[:, 75:138], 0.0)
+    assert np.allclose(feats[:, 333 + 75 : 333 + 138], 0.0)
+    # Cached NPZ file must never be altered
+    assert npz_path.read_bytes() == orig_bytes
+
+    loader = DataLoader(ds_aug, batch_size=1, shuffle=False, collate_fn=collate_sequence_batch)
+    val_loader = DataLoader(
+        NPZLandmarkDataset(samples, vocab, max_frames=None, augment=False),
+        batch_size=1,
+        shuffle=False,
+        collate_fn=collate_sequence_batch,
+    )
+    res = train_model(
+        ModelConfig(arch="bigru", num_classes=vocab.num_classes, d_model=64, nhead=4, num_layers=2, dim_feedforward=128),
+        TrainConfig(
+            task="ctc",
+            epochs=2,
+            batch_size=1,
+            learning_rate=1e-3,
+            use_amp=False,
+            device="cpu",
+            early_stop_metric="val_ger",
+            eval_smooth_kernel=1,
+            eval_min_segment_confidence=0.0,
+        ),
+        vocab,
+        loader,
+        val_loader,
+        tmp_path / "exp_bigru",
+    )
+    assert res["early_stop_metric"] == "val_ger"
+    assert res["best_epoch"] in {1, 2}
+    assert (tmp_path / "exp_bigru" / "best.pt").is_file()

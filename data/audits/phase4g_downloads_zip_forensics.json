@@ -1,0 +1,61 @@
+{
+  "zip_path": "C:\\Users\\ADMIN\\Downloads\\ISL_CSLRT_Corpus.zip",
+  "zip_size_bytes": 8905822924,
+  "total_central_directory_entries": 22073,
+  "directory_entries": 999,
+  "file_entries_tested": 21074,
+  "compression_methods": {
+    "8": 21074
+  },
+  "passed_entries": 21072,
+  "failed_entries": 2,
+  "passed_before_first_failure": 20536,
+  "passed_after_first_failure": 536,
+  "failure_span_header_min_offset": 2968464547,
+  "failure_span_end_max_offset": 5939646558,
+  "failure_error_summary": {
+    "error: Error -3 while decompressing data: invalid stored block lengths": 2
+  },
+  "first_recorded_failures": [
+    {
+      "entry_index": 21456,
+      "filename": "ISL_CSLRT_Corpus/Videos_Sentence_Level/he she is my friend/friend.MP4",
+      "compress_type": 8,
+      "file_size": 11087204,
+      "compress_size": 10995755,
+      "expected_crc": "0x4d9fd295",
+      "actual_crc_until_error": "0x00000000",
+      "bytes_decompressed_before_error": 0,
+      "local_header_sig_ok": true,
+      "header_offset": 2968464547,
+      "compressed_data_offset": 2968464646,
+      "compressed_data_end_offset": 2979460401,
+      "error_type": "error",
+      "error_detail": "Error -3 while decompressing data: invalid stored block lengths",
+      "head_hex": "ecbd793c555ffff7bf8f438694cc63e6",
+      "ascii_preview": "..y<U_....C...c.9...h4.B..d.<..h",
+      "sample_len": 65536,
+      "zero_byte_ratio_sample": 0.0033
+    },
+    {
+      "entry_index": 21754,
+      "filename": "ISL_CSLRT_Corpus/Videos_Sentence_Level/it was nice chatting with you/MVI_6542.MP4",
+      "compress_type": 8,
+      "file_size": 18197227,
+      "compress_size": 18104090,
+      "expected_crc": "0x27a0ed00",
+      "actual_crc_until_error": "0x7d39c8a2",
+      "bytes_decompressed_before_error": 15728640,
+      "local_header_sig_ok": true,
+      "header_offset": 5921542357,
+      "compressed_data_offset": 5921542468,
+      "compressed_data_end_offset": 5939646558,
+      "error_type": "error",
+      "error_detail": "Error -3 while decompressing data: invalid stored block lengths",
+      "head_hex": "ecbd093c955dffefbfb66d4e89123255",
+      "ascii_preview": "...<.]....mN..2U..<g..2..P..d...",
+      "sample_len": 65536,
+      "zero_byte_ratio_sample": 0.0038
+    }
+  ]
+}

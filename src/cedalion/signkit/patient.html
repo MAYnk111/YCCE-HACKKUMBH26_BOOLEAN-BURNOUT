@@ -37,7 +37,13 @@
     @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
     .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     h2 { margin: 0; font-size: 0.98rem; color: var(--accent); }
-    video { width: 100%; max-height: 220px; background: #000; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; }
+    .webcam-stage { position: relative; width: 100%; max-height: 240px; background: #000; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    video { width: 100%; max-height: 220px; background: #000; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; display: block; }
+    video.debug-active { object-fit: contain; max-height: 240px; }
+    #landmark-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+    .dbg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; font-size: 0.78rem; }
+    .dbg-kv { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 5px 7px; }
+    .dbg-timeline { max-height: 140px; overflow-y: auto; background: #090d16; border: 1px solid #334155; border-radius: 6px; padding: 6px; font-family: ui-monospace, monospace; font-size: 0.74rem; display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
     .btn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
     button.secondary { background: #334155; }
@@ -48,6 +54,11 @@
     .result-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.86rem; }
     .warn-box { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
     .err-box { background: var(--err-bg); border: 1px solid var(--err-border); color: #fecaca; padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
+    .compare-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+    .model-card { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 0.82rem; }
+    .model-card.active-baseline { border-left: 4px solid var(--ok); }
+    .model-card.experimental { border-left: 4px solid var(--warn-border); }
+    .model-card.unavailable { border-left: 4px solid var(--err-border); opacity: 0.88; }
     #canvas-wrap { flex: 1; min-height: 360px; background: #1e293b; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; }
     .caption-box { background: #000; border: 2px solid #fff; border-radius: 10px; padding: 14px 16px; }
     .caption-text { font-size: 1.45rem; font-weight: 700; color: #fff; margin: 0 0 8px 0; }
@@ -66,6 +77,8 @@
       <button id="btn-connect" class="secondary">Connect</button>
       <span class="badge" id="ws-status">Connecting...</span>
       <span class="badge" id="peer-status">Doctor: offline</span>
+      <span class="badge" id="cam-badge">Cam: idle</span>
+      <span class="badge warn" title="Development prototype only">Prototype (Not Clinically Validated)</span>
       <a class="badge" href="/api/v1/ai/demo/doctor?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Doctor View</a>
     </div>
   </header>
@@ -76,10 +89,15 @@
     <!-- Left Column: Patient Sign Capture & Recognition -->
     <section class="panel">
       <h2>1. Patient Sign Input (Camera or Video Upload)</h2>
-      <video id="webcam-preview" autoplay muted playsinline></video>
+      <div class="webcam-stage" id="webcam-stage">
+        <video id="webcam-preview" autoplay muted playsinline></video>
+        <canvas id="landmark-overlay" width="320" height="240"></canvas>
+      </div>
       <div class="btn-row">
         <button id="btn-cam-start">Start Webcam Sign</button>
         <button id="btn-cam-stop" class="warnbtn" disabled>Stop &amp; Recognize</button>
+        <button id="btn-live-stream">Start Live Stream</button>
+        <button id="btn-live-stop" class="warnbtn" disabled>Stop Live Stream</button>
         <button id="btn-repeat-sign" class="secondary">Repeat Sign</button>
         <label class="secondary" style="display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:#334155;font-size:0.86rem;font-weight:600;padding:8px;">
           Upload Video Clip
@@ -95,6 +113,94 @@
         <div style="margin-top:4px;"><strong>Clinical English Output:</strong> <span id="res-english">—</span></div>
         <div class="meta" id="res-topk" style="margin-top:5px;">Top predictions: —</div>
         <div class="warn-box" id="res-clarify" style="display:none; margin-top:8px;"></div>
+      </div>
+
+      <div class="result-box" id="mentoring-compare-box" style="border-color:#475569;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:#fde68a;">
+          <input id="chk-compare-all" type="checkbox" style="width:auto;" />
+          Compare All Recognition Models (Mentoring Only)
+        </label>
+        <div class="meta" style="margin-top:4px;">
+          Evaluates one video sequentially across OpenHands SL-GCN (active), CTC Transformer, and TCN-BiGRU (experimental). Experimental outputs never enter Doctor clinical delivery.
+        </div>
+        <div id="mentoring-compare-panel" style="display:none;margin-top:8px;">
+          <div class="warn-box" id="compare-protocol-warn" style="margin-bottom:8px;"></div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+            <label class="meta" for="compare-clip-select">Or evaluate a held-out labelled test clip (manifest read-only):</label>
+            <select id="compare-clip-select">
+              <option value="">Loading held-out test clips...</option>
+            </select>
+            <button id="btn-run-test-clip" class="secondary">Run Held-Out Test Clip Across All 3 Models</button>
+          </div>
+          <div id="compare-status" class="meta">Toggle checked: webcam capture or upload evaluates all 3 models.</div>
+          <div id="compare-cards-grid" class="compare-grid"></div>
+          <div id="compare-summary" class="result-box" style="display:none;margin-top:8px;background:#0f172a;"></div>
+        </div>
+      </div>
+
+      <!-- Phase 4K: Recognition Debug Mode (Opt-In, Disabled by Default) -->
+      <div class="result-box" id="recognition-debug-box" style="border-color:#0284c7;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:#7dd3fc;">
+          <input id="chk-debug-mode" type="checkbox" style="width:auto;" />
+          Recognition Debug Mode (MediaPipe &amp; Feature Inspector)
+        </label>
+        <div class="meta" style="margin-top:4px;">
+          Disabled by default. When enabled during Live Stream, overlays MediaPipe Pose (0-32) and Hand (0-20) skeletons and inspects live preprocessing tensors without modifying recognition or clinical history.
+        </div>
+        <div id="recognition-debug-panel" style="display:none;margin-top:8px;flex-direction:column;gap:8px;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <span class="badge" id="dbg-pose-badge">Pose: —</span>
+            <span class="badge" id="dbg-lh-badge">Left Hand: —</span>
+            <span class="badge" id="dbg-rh-badge">Right Hand: —</span>
+            <span class="badge" id="dbg-low-badge">Status: idle</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:0.78rem;">
+            <label style="display:flex;align-items:center;gap:4px;"><input id="chk-dbg-pose-idx" type="checkbox" checked style="width:auto;" />Pose indices (0-32)</label>
+            <label style="display:flex;align-items:center;gap:4px;"><input id="chk-dbg-hand-idx" type="checkbox" checked style="width:auto;" />Hand indices (0-20)</label>
+          </div>
+
+          <div class="dbg-grid" id="dbg-frame-panel">
+            <div class="dbg-kv"><strong>Frames (Cap / Proc):</strong> <span id="dbg-frame-counts">0 / 0</span></div>
+            <div class="dbg-kv"><strong>FPS (Cap / Proc):</strong> <span id="dbg-fps">— / —</span></div>
+            <div class="dbg-kv"><strong>Frame Size / MP ms:</strong> <span id="dbg-dims-ms">—</span></div>
+            <div class="dbg-kv"><strong>Dropped (BP / Gap):</strong> <span id="dbg-dropped">0 / 0</span></div>
+            <div class="dbg-kv"><strong>Detected (P / LH / RH):</strong> <span id="dbg-detected">0/33 | 0/21 | 0/21</span></div>
+            <div class="dbg-kv"><strong>Missing / Complete:</strong> <span id="dbg-missing-pct">—</span></div>
+            <div class="dbg-kv"><strong>Invalid / OOB Coords:</strong> <span id="dbg-invalid-coords">0 / 0</span></div>
+            <div class="dbg-kv"><strong>Window Fill / Buffer:</strong> <span id="dbg-window-fill">0% (0/16)</span></div>
+            <div class="dbg-kv" style="grid-column:span 2;"><strong>Pose Visibility / Presence:</strong> <span id="dbg-visibility">—</span></div>
+          </div>
+
+          <div class="dbg-kv" id="dbg-recog-panel" style="font-size:0.78rem;">
+            <div><strong>Raw Window vs Stable Consensus:</strong> <span id="dbg-raw-stable">—</span></div>
+            <div style="margin-top:3px;"><strong>Inference Latency / Calibration:</strong> <span id="dbg-latency-cal">—</span></div>
+            <div style="margin-top:3px;"><strong>Top-5 Softmax Candidates:</strong> <span id="dbg-top5">—</span></div>
+          </div>
+
+          <div class="dbg-kv" id="dbg-feature-panel" style="font-size:0.77rem;">
+            <div><strong>Feature Pipeline Inspector:</strong> <span id="dbg-feat-dims">Awaiting 1+ window frames...</span></div>
+            <div id="dbg-feat-details" class="meta" style="margin-top:4px;white-space:pre-wrap;"></div>
+          </div>
+
+          <div>
+            <div class="meta"><strong>Visual Prediction &amp; Landmark Timeline:</strong></div>
+            <div class="dbg-timeline" id="dbg-timeline-list">
+              <div class="meta">No debug stream events captured yet.</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button id="btn-dbg-record" class="secondary" style="padding:6px 9px;font-size:0.79rem;">Record Landmarks (Local Memory)</button>
+            <button id="btn-dbg-replay" class="secondary" style="padding:6px 9px;font-size:0.79rem;" disabled>Replay Captured Session</button>
+            <button id="btn-dbg-clear" class="danger" style="padding:6px 9px;font-size:0.79rem;">Delete Diagnostic Data</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:0.78rem;">
+            <label for="dbg-replay-frame-idx">Inspect Frame #:</label>
+            <input id="dbg-replay-frame-idx" type="number" min="0" value="0" style="width:72px;padding:4px 6px;" />
+            <span class="meta" id="dbg-record-status">Captured buffer: 0 frames (never saved to disk).</span>
+          </div>
+          <div id="dbg-replay-result" class="dbg-kv" style="display:none;font-size:0.78rem;"></div>
+        </div>
       </div>
 
       <hr style="border-color:var(--border); width:100%;" />
@@ -117,22 +223,139 @@
             <option value="ybot">ybot.glb</option>
             <option value="xbot">xbot.glb</option>
           </select>
+          <button id="btn-play" class="secondary" disabled>Play</button>
           <button id="btn-pause" class="secondary" disabled>Pause</button>
           <button id="btn-resume" class="secondary" disabled>Resume</button>
           <button id="btn-replay" class="secondary" disabled>Replay</button>
+          <button id="btn-avatar-reset" class="secondary">Reset Pose</button>
+        </div>
+      </div>
+      <div class="status-row" style="gap:12px;">
+        <label class="meta">Speed: <span id="pat-speed-val">0.12</span>
+          <input id="pat-speed-range" type="range" min="0.05" max="0.50" step="0.01" value="0.12" style="width:110px;vertical-align:middle;" />
+        </label>
+        <label class="meta">Pause (ms): <span id="pat-pause-val">600</span>
+          <input id="pat-pause-range" type="range" min="0" max="2000" step="100" value="600" style="width:110px;vertical-align:middle;" />
+        </label>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="spell-input" value="HOME" maxlength="24" style="width:95px;padding:4px 7px;" title="Explicit opt-in A-Z fingerspelling test (not clinical word replacement)" />
+          <button id="btn-spell-az" class="secondary" style="padding:5px 9px;font-size:0.8rem;">Fingerspell A-Z</button>
         </div>
       </div>
       <div class="meta" id="avatar-status">Loading Sign-Kit Three.js avatar...</div>
       <div id="canvas-wrap"></div>
       <div class="caption-box" role="region" aria-live="polite" aria-label="Doctor high-contrast captions">
-        <div class="meta" id="doctor-orig-label">Waiting for doctor response...</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+          <div class="meta" id="doctor-orig-label">Waiting for doctor response...</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="badge" id="pat-playback-mode">Mode: —</span>
+            <span class="badge" id="pat-current-expr">Expression: —</span>
+          </div>
+        </div>
         <p class="caption-text" id="caption-text">Doctor response captions will appear here.</p>
+        <div class="meta" id="pat-current-word-char" style="margin:4px 0 6px 0;font-weight:700;color:#7dd3fc;">Word: — | Letter: —</div>
         <div class="gloss-strip" id="gloss-strip"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+          <progress id="pat-progress-bar" value="0" max="100" style="flex:1;height:8px;"></progress>
+          <span class="meta" id="pat-progress-text">0 / 0 (0%)</span>
+        </div>
+      </div>
+      <div class="result-box" id="anim-coverage-banner" style="padding:8px 10px;">
+        Animation Coverage: 0 / 0 Sign-Kit glosses animated (0%) | ISL-Expert Validated: 0 | Note: Animation coverage is distinct from translation accuracy.
       </div>
       <div id="avatar-warn" class="warn-box" style="display:none;"></div>
       <div class="meta" id="playback-meta">Idle | Latency: —</div>
     </section>
   </div>
+
+  <!-- Milestone A & B: Understand Cedalion's AI Models, Two-Way Architecture & Avatar/Vocab Audit -->
+  <details id="understand-ai-section" class="panel" style="margin:0 14px 14px 14px;">
+    <summary style="cursor:pointer;font-weight:800;font-size:1rem;color:var(--accent);">
+      Understand Cedalion's AI Models, Two-Way Architecture &amp; Vocabulary Audit
+    </summary>
+    <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
+      <!-- Two-Way System Visual Architecture Diagrams -->
+      <div class="result-box" id="two-way-architecture-box">
+        <h2 style="margin-bottom:8px;">Complete Two-Way System Architecture</h2>
+        <div style="margin-bottom:10px;">
+          <strong>A. Patient &rarr; Doctor Pipeline:</strong>
+          <div id="diagram-patient-to-doctor" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;">
+            <span class="badge">Patient Webcam / Video</span> &rarr;
+            <span class="badge">MediaPipe Holistic (33 Pose + 21x2 Hands + Face)</span> &rarr;
+            <span class="badge ok">Active: OpenHands SL-GCN (Isolated 263 classes)</span> &rarr;
+            <span class="badge warn">Uncertainty / Confirmation Gate</span> &rarr;
+            <span class="badge">Clinical English / Subtitles &rarr; Doctor Dashboard</span>
+          </div>
+          <div class="meta" style="margin-top:5px;">
+            Mentoring Compare Mode branches from the same extracted landmark sequence into <strong>Experimental CTC Transformer</strong> and <strong>TCN-BiGRU</strong> cleanly on-page; experimental predictions stay strictly isolated from clinical Doctor delivery.
+          </div>
+        </div>
+        <div>
+          <strong>B. Doctor &rarr; Patient Pipeline:</strong>
+          <div id="diagram-doctor-to-patient" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;">
+            <span class="badge">Doctor Mic OR Typed Text</span> &rarr;
+            <span class="badge ok">Faster-Whisper base.en (Skipped if Typed)</span> &rarr;
+            <span class="badge">Editable English Transcript</span> &rarr;
+            <span class="badge warn">TextToISLConverter (Rule/SOV Software Heuristic, Not Neural MT)</span> &rarr;
+            <span class="badge">Sign-Kit Registry (4 Unverified Words + A-Z)</span> &rarr;
+            <span class="badge">3D Avatar + Caption Fallback</span>
+          </div>
+          <div class="meta" style="margin-top:5px;">
+            Unsupported clinical glosses render as high-contrast captions without unrelated sign substitution. Translation output requires ISL expert validation and is not clinically validated.
+          </div>
+        </div>
+      </div>
+
+      <!-- Three Model Architecture Explanations -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;" id="ai-models-explanation-grid">
+        <div class="model-card active-baseline" id="explain-openhands">
+          <div style="margin-bottom:6px;"><strong>1. OpenHands SL-GCN</strong> <span class="badge ok">Active Baseline</span></div>
+          <div class="meta" style="margin-bottom:6px;">
+            <strong>Pipeline:</strong> Video &rarr; MediaPipe Holistic &rarr; 75&rarr;27 Hand/Body/Pose Keypoints (native T) &rarr; Spatial Graph Conv + Temporal Graph Conv &rarr; 263 INCLUDE Class Logits &rarr; Confidence &amp; Confirmation Gate &rarr; Recognized Gloss.
+          </div>
+          <div class="meta">
+            <strong>Actual Benchmarks:</strong> Phase 4B smoke eval <code>13/15</code> (86.67% Top-1, 100% Top-3) across 5 INCLUDE Electronics classes; warm GPU inference <code>~54-134 ms</code>. Isolated single-sign baseline only — <strong>not</strong> a continuous ISL translator.
+          </div>
+        </div>
+
+        <div class="model-card experimental" id="explain-transformer">
+          <div style="margin-bottom:6px;"><strong>2. Cedalion CTC Transformer</strong> <span class="badge warn">Experimental (Disabled in Clinical Sessions)</span></div>
+          <div class="meta" style="margin-bottom:6px;">
+            <strong>Pipeline:</strong> <code>(T, 654)</code> Temporal+Velocity Landmarks &rarr; TemporalConvFrontend (<code>stride=2, d=256</code>) &rarr; Sinusoidal PE &rarr; 4-Layer Self-Attention Encoder &rarr; 170-Vocab CTC Logits (with <code>&lt;BLANK&gt;</code>) &rarr; Greedy CTC Decode.
+          </div>
+          <div class="meta">
+            <strong>Actual Benchmarks &amp; Limits:</strong> Internal ISL-CSLTR test (<code>n=98</code>, unverified signers): <code>GER 0.8017</code>, <code>SER 0.9592 (4/98)</code>, <code>191/193</code> spikes collapsed to clip edges, high <code>&lt;BLANK&gt;</code> ratio (93%–97%), overfitting &amp; unknown signer leakage.
+          </div>
+        </div>
+
+        <div class="model-card experimental" id="explain-bigru">
+          <div style="margin-bottom:6px;"><strong>3. TCN-BiGRU</strong> <span class="badge warn">Experimental (Disabled in Clinical Sessions)</span></div>
+          <div class="meta" style="margin-bottom:6px;">
+            <strong>Pipeline:</strong> <code>(T, 654)</code> Temporal+Velocity Landmarks &rarr; TemporalConvFrontend (<code>stride=2</code> local conv) &rarr; 2-Layer Bidirectional GRU (<code>hidden=128x2</code>) + LayerNorm &rarr; 170-Vocab CTC Logits &rarr; Greedy CTC Decode.
+          </div>
+          <div class="meta">
+            <strong>Actual Benchmarks &amp; Limits:</strong> Internal test: <code>GER 0.7931</code>, <code>SER 0.9694 (3/98)</code>, <code>Macro F1 0.0534</code>, <code>235/236</code> boundary-collapsed spikes. Cannot generalize across unseen clinical signers cleanly yet.
+          </div>
+        </div>
+      </div>
+
+      <div class="warn-box" id="explain-metric-distinction">
+        <strong>Why Isolated vs Continuous Metrics Differ:</strong> OpenHands reports <em>Top-1/Top-3 classification confidence</em> on single pre-segmented signs, whereas CTC Transformer &amp; TCN-BiGRU predict frame-level token alignments scored by <em>Gloss Error Rate (GER)</em>, <em>Sequence Error Rate (SER)</em>, and <em>&lt;BLANK&gt; prediction ratio</em>. High isolated confidence on continuous video (e.g., 86.98% <code>TRAINTICKET</code> / 99.51% <code>GRANDMOTHER</code> observed in mentoring runs) is out-of-domain failure, not sentence accuracy.
+      </div>
+
+      <!-- Milestone B: Vocabulary & Rig Audit Panel -->
+      <div class="result-box" id="vocab-rig-audit-box">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>3D Avatar Rig, Licensing &amp; 10-Category Clinical Vocabulary Expansion Proposal</strong>
+          <button id="btn-load-vocab-audit" class="secondary" style="padding:5px 10px;font-size:0.8rem;">Load Vocabulary &amp; Rig Audit</button>
+        </div>
+        <div class="meta" id="vocab-audit-summary" style="margin-top:6px;">
+          Active Sign-Kit assets: 4 words (HOME, PERSON, TIME, YOU; 1 overlaps 89-gloss CLINICAL_LEXICON) + 26 alphabets (A-Z; do not count as clinical signs). Mixamo rigs (xbot/ybot) have 67 joints and 0 facial morph targets. No LICENSE file in Sign-Kit repo.
+        </div>
+        <div id="vocab-plan-container" style="margin-top:8px;max-height:240px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </details>
 
   <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
   <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
@@ -149,6 +372,8 @@
     const loadingEl = document.getElementById("recog-loading");
     const btnCamStart = document.getElementById("btn-cam-start");
     const btnCamStop = document.getElementById("btn-cam-stop");
+    const btnLiveStart = document.getElementById("btn-live-stream");
+    const btnLiveStop = document.getElementById("btn-live-stop");
     const btnRepeat = document.getElementById("btn-repeat-sign");
     const uploadEl = document.getElementById("video-upload");
 
@@ -159,16 +384,82 @@
     const resTopkEl = document.getElementById("res-topk");
     const resClarifyEl = document.getElementById("res-clarify");
 
+    const chkCompareAll = document.getElementById("chk-compare-all");
+    const comparePanelEl = document.getElementById("mentoring-compare-panel");
+    const compareWarnEl = document.getElementById("compare-protocol-warn");
+    const compareClipSelectEl = document.getElementById("compare-clip-select");
+    const btnRunTestClip = document.getElementById("btn-run-test-clip");
+    const compareStatusEl = document.getElementById("compare-status");
+    const compareCardsEl = document.getElementById("compare-cards-grid");
+    const compareSummaryEl = document.getElementById("compare-summary");
+
     const wrap = document.getElementById("canvas-wrap");
     const avatarStatusEl = document.getElementById("avatar-status");
     const captionEl = document.getElementById("caption-text");
     const doctorOrigEl = document.getElementById("doctor-orig-label");
     const glossStripEl = document.getElementById("gloss-strip");
     const avatarWarnEl = document.getElementById("avatar-warn");
+    const animCoverageEl = document.getElementById("anim-coverage-banner");
     const playbackMetaEl = document.getElementById("playback-meta");
+    const patPlaybackModeEl = document.getElementById("pat-playback-mode");
+    const patCurrentWordCharEl = document.getElementById("pat-current-word-char");
+    const patCurrentExprEl = document.getElementById("pat-current-expr");
+    const patProgressBarEl = document.getElementById("pat-progress-bar");
+    const patProgressTextEl = document.getElementById("pat-progress-text");
+    const btnPlay = document.getElementById("btn-play");
     const btnPause = document.getElementById("btn-pause");
     const btnResume = document.getElementById("btn-resume");
     const btnReplay = document.getElementById("btn-replay");
+    const btnAvatarReset = document.getElementById("btn-avatar-reset");
+    const patSpeedInput = document.getElementById("pat-speed-range");
+    const patPauseInput = document.getElementById("pat-pause-range");
+    const patSpeedValEl = document.getElementById("pat-speed-val");
+    const patPauseValEl = document.getElementById("pat-pause-val");
+    const spellInputEl = document.getElementById("spell-input");
+    const btnSpellAz = document.getElementById("btn-spell-az");
+    const btnLoadVocabAudit = document.getElementById("btn-load-vocab-audit");
+    const vocabAuditSummaryEl = document.getElementById("vocab-audit-summary");
+    const vocabPlanContainerEl = document.getElementById("vocab-plan-container");
+
+    const chkDebugMode = document.getElementById("chk-debug-mode");
+    const dbgPanelEl = document.getElementById("recognition-debug-panel");
+    const overlayCanvas = document.getElementById("landmark-overlay");
+    const dbgPoseBadge = document.getElementById("dbg-pose-badge");
+    const dbgLhBadge = document.getElementById("dbg-lh-badge");
+    const dbgRhBadge = document.getElementById("dbg-rh-badge");
+    const dbgLowBadge = document.getElementById("dbg-low-badge");
+    const chkDbgPoseIdx = document.getElementById("chk-dbg-pose-idx");
+    const chkDbgHandIdx = document.getElementById("chk-dbg-hand-idx");
+    const dbgFrameCountsEl = document.getElementById("dbg-frame-counts");
+    const dbgFpsEl = document.getElementById("dbg-fps");
+    const dbgDimsMsEl = document.getElementById("dbg-dims-ms");
+    const dbgDroppedEl = document.getElementById("dbg-dropped");
+    const dbgDetectedEl = document.getElementById("dbg-detected");
+    const dbgMissingPctEl = document.getElementById("dbg-missing-pct");
+    const dbgInvalidCoordsEl = document.getElementById("dbg-invalid-coords");
+    const dbgWindowFillEl = document.getElementById("dbg-window-fill");
+    const dbgVisibilityEl = document.getElementById("dbg-visibility");
+    const dbgRawStableEl = document.getElementById("dbg-raw-stable");
+    const dbgLatencyCalEl = document.getElementById("dbg-latency-cal");
+    const dbgTop5El = document.getElementById("dbg-top5");
+    const dbgFeatDimsEl = document.getElementById("dbg-feat-dims");
+    const dbgFeatDetailsEl = document.getElementById("dbg-feat-details");
+    const dbgTimelineListEl = document.getElementById("dbg-timeline-list");
+    const btnDbgRecord = document.getElementById("btn-dbg-record");
+    const btnDbgReplay = document.getElementById("btn-dbg-replay");
+    const btnDbgClear = document.getElementById("btn-dbg-clear");
+    const dbgReplayFrameIdxEl = document.getElementById("dbg-replay-frame-idx");
+    const dbgRecordStatusEl = document.getElementById("dbg-record-status");
+    const dbgReplayResultEl = document.getElementById("dbg-replay-result");
+
+    let dbgSchema = null;
+    let dbgRecordingActive = false;
+    let dbgCapturedFrames = [];
+    let dbgCapturedLiveWindows = [];
+    let dbgLastHandTrackKey = "";
+    let dbgLastWindowIdSeen = 0;
+    const liveCaptureTimestamps = [];
+    let previewObjectUrl = null;
 
     const seenMessageIds = new Set();
     let ws = null;
@@ -176,6 +467,14 @@
     let camStream = null;
     let mediaRecorder = null;
     let camChunks = [];
+    let liveStreamActive = false;
+    let liveTimer = null;
+    let liveInFlight = false;
+    let liveFrameIdx = 0;
+    let liveStartMs = 0;
+    const offscreenCanvas = document.createElement("canvas");
+    offscreenCanvas.width = 320;
+    offscreenCanvas.height = 240;
 
     function getSessionId() {
       return (sessionInput.value || "cedalion-demo-01").trim();
@@ -192,11 +491,15 @@
       camera: new THREE.PerspectiveCamera(30, Math.max(wrap.clientWidth, 560) / Math.max(wrap.clientHeight, 360), 0.1, 1000),
       renderer: new THREE.WebGLRenderer({ antialias: true }),
       avatar: null,
+      initialBoneTransforms: new Map(),
+      activeSpeed: 0.12,
+      activePauseMs: 600,
       queue: [],
       paused: false,
       waitingPause: false,
       pauseTimer: null,
       running: false,
+      generationId: 0,
       lastPlan: null,
       neutralPose: [
         ["mixamorigNeck", "rotation", "x", Math.PI / 12],
@@ -217,8 +520,59 @@
     state.renderer.setSize(Math.max(wrap.clientWidth, 560), Math.max(wrap.clientHeight, 360));
     wrap.appendChild(state.renderer.domElement);
 
+    function resolvePlaybackTiming(plan) {
+      const DEFAULT_SPEED = 0.12;
+      const DEFAULT_PAUSE_MS = 600;
+      const rawSpeed = plan ? Number(plan.speed) : NaN;
+      const rawPause = (plan && plan.pause_ms !== null && plan.pause_ms !== undefined && plan.pause_ms !== "")
+        ? Number(plan.pause_ms)
+        : NaN;
+      const speed = (Number.isFinite(rawSpeed) && rawSpeed > 0)
+        ? Math.max(0.05, Math.min(0.50, rawSpeed))
+        : DEFAULT_SPEED;
+      const pauseMs = (Number.isFinite(rawPause) && rawPause >= 0)
+        ? Math.min(2000, Math.round(rawPause))
+        : DEFAULT_PAUSE_MS;
+      return { speed, pauseMs };
+    }
+
+    function captureInitialBoneTransforms(avatarScene) {
+      state.initialBoneTransforms.clear();
+      if (!avatarScene || typeof avatarScene.traverse !== "function") return;
+      avatarScene.traverse((obj) => {
+        if (obj.isBone || (obj.name && obj.name.startsWith("mixamorig"))) {
+          state.initialBoneTransforms.set(obj, {
+            px: obj.position.x, py: obj.position.y, pz: obj.position.z,
+            qx: obj.quaternion.x, qy: obj.quaternion.y, qz: obj.quaternion.z, qw: obj.quaternion.w,
+            sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
+          });
+        }
+      });
+    }
+
+    function applyNeutralPoseBaseline() {
+      if (!state.avatar) return;
+      for (const [obj, t] of state.initialBoneTransforms.entries()) {
+        obj.position.set(t.px, t.py, t.pz);
+        obj.quaternion.set(t.qx, t.qy, t.qz, t.qw);
+        obj.scale.set(t.sx, t.sy, t.sz);
+      }
+      const poseRows = (state.lastPlan && state.lastPlan.default_pose && state.lastPlan.default_pose[0])
+        ? state.lastPlan.default_pose[0]
+        : state.neutralPose;
+      poseRows.forEach((cmd) => {
+        const [boneName, action, axis, limit] = cmd;
+        const obj = state.avatar.getObjectByName(boneName);
+        if (obj && obj[action] && typeof obj[action][axis] === "number") {
+          obj[action][axis] = limit;
+        }
+      });
+      state.renderer.render(state.scene, state.camera);
+    }
+
     function resetAvatarToNeutral() {
       if (state.pauseTimer) { clearTimeout(state.pauseTimer); state.pauseTimer = null; }
+      state.generationId += 1;
       state.queue = [];
       state.running = false;
       state.paused = false;
@@ -226,27 +580,12 @@
       highlightGloss(-1);
       btnPause.disabled = true;
       btnResume.disabled = true;
-      if (state.avatar) {
-        const poseRows = (state.lastPlan && state.lastPlan.default_pose && state.lastPlan.default_pose[0])
-          ? state.lastPlan.default_pose[0]
-          : state.neutralPose;
-        poseRows.forEach((cmd) => {
-          const [boneName, action, axis, limit] = cmd;
-          const obj = state.avatar.getObjectByName(boneName);
-          if (obj && obj[action] && typeof obj[action][axis] === "number") {
-            obj[action][axis] = limit;
-          }
-        });
-        ["x", "y", "z"].forEach((ax) => {
-          const neck = state.avatar.getObjectByName("mixamorigNeck");
-          if (neck && neck.rotation && ax !== "x") neck.rotation[ax] = 0.0;
-        });
-        state.renderer.render(state.scene, state.camera);
-      }
+      applyNeutralPoseBaseline();
     }
 
     function loadAvatar(avatarId) {
       avatarStatusEl.textContent = `Loading ${avatarId}.glb...`;
+      state.initialBoneTransforms.clear();
       if (state.avatar) { state.scene.remove(state.avatar); state.avatar = null; }
       const t0 = performance.now();
       new THREE.GLTFLoader().load(
@@ -254,10 +593,11 @@
         (gltf) => {
           gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
           state.avatar = gltf.scene;
+          captureInitialBoneTransforms(gltf.scene);
           state.scene.add(state.avatar);
           resetAvatarToNeutral();
           const initMs = Math.round(performance.now() - t0);
-          avatarStatusEl.textContent = `Sign-Kit '${avatarId}.glb' ready (${initMs} ms init; 0 facial morphs; neck non-manual cues active).`;
+          avatarStatusEl.textContent = `Sign-Kit '${avatarId}.glb' ready (${initMs} ms init; ${state.initialBoneTransforms.size} bones tracked; 0 facial morphs).`;
           state.renderer.render(state.scene, state.camera);
         },
         undefined,
@@ -269,27 +609,67 @@
       document.querySelectorAll("#gloss-strip .gloss-pill").forEach((el, i) => el.classList.toggle("active", i === idx));
     }
 
-    function tick() {
-      if (!state.running || state.paused) return;
+    function tick(expectedGen) {
+      if (expectedGen === undefined) expectedGen = state.generationId;
+      if (!state.running || state.paused || expectedGen !== state.generationId) return;
       if (state.queue.length === 0) {
         state.running = false;
         btnPause.disabled = true;
         btnResume.disabled = true;
         highlightGloss(-1);
-        playbackMetaEl.textContent = "Playback complete";
+        applyNeutralPoseBaseline();
+        playbackMetaEl.textContent = `Playback complete (speed=${state.activeSpeed.toFixed(2)}, pause=${state.activePauseMs}ms)`;
         return;
       }
-      requestAnimationFrame(tick);
+      requestAnimationFrame(() => tick(expectedGen));
       if (state.waitingPause) { state.renderer.render(state.scene, state.camera); return; }
       const item = state.queue[0];
       if (item && item.type === "marker") {
         highlightGloss(item.index);
-        playbackMetaEl.textContent = `Signing: ${item.gloss} (${item.available ? "Sign-Kit animated" : "Caption fallback"})`;
+        const total = (state.lastPlan && state.lastPlan.steps) ? state.lastPlan.steps.length : 1;
+        const pct = Math.round(((item.index + 1) / Math.max(1, total)) * 100);
+        patProgressBarEl.value = pct;
+        patProgressTextEl.textContent = `Step ${item.index + 1} / ${total} (${pct}%)`;
+        if (item.step_kind === "alphabet" && item.available) {
+          patCurrentWordCharEl.textContent = `Word: ${item.source_word} | Letter: ${item.letter} (${(item.letter_index || 0) + 1} / ${item.word_length || 1}) — English Fingerspelling`;
+          playbackMetaEl.textContent = `Step ${item.index + 1}: ${item.source_word} -> ${item.letter} (English Fingerspelling)`;
+        } else if (item.available) {
+          patCurrentWordCharEl.textContent = `Word: ${item.gloss} | Existing Word Animation`;
+          playbackMetaEl.textContent = `Step ${item.index + 1}: ${item.gloss} — Sign-Kit Word Animation`;
+        } else {
+          patCurrentWordCharEl.textContent = `Word: ${item.source_word || item.gloss} | Sign animation unavailable (caption only)`;
+          playbackMetaEl.textContent = `Step ${item.index + 1}: ${item.gloss} — Sign animation unavailable (caption only)`;
+        }
+        if (ws && ws.readyState === WebSocket.OPEN && state.lastPlan) {
+          try {
+            ws.send(JSON.stringify({
+              type: "avatar_playback_state",
+              generation_id: state.generationId,
+              status: "playing",
+              current_gloss: item.gloss,
+              gloss_index: item.index,
+              available: item.available,
+              subtitle_text: state.lastPlan.caption_text || "",
+            }));
+          } catch (_) {}
+        }
         state.queue.shift();
         return;
       }
+      if (item && item.type === "neutral_reset") {
+        applyNeutralPoseBaseline();
+        state.queue.shift();
+        return;
+      }
+      if (item && item.type === "pause") {
+        state.waitingPause = true;
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { if (expectedGen === state.generationId) state.waitingPause = false; }, item.ms || state.activePauseMs);
+        state.renderer.render(state.scene, state.camera);
+        return;
+      }
       if (item && item.length > 0 && state.avatar) {
-        const speed = 0.12;
+        const speed = state.activeSpeed;
         for (let i = 0; i < item.length;) {
           const [boneName, action, axis, limit, sign] = item[i];
           const obj = state.avatar.getObjectByName(boneName);
@@ -302,8 +682,9 @@
         }
       } else {
         state.waitingPause = true;
+        const pMs = state.activePauseMs;
         state.queue.shift();
-        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, 600);
+        state.pauseTimer = setTimeout(() => { if (expectedGen === state.generationId) state.waitingPause = false; }, pMs);
       }
       state.renderer.render(state.scene, state.camera);
     }
@@ -312,7 +693,35 @@
       const plan = payload.playback_plan;
       if (!plan) return;
       state.lastPlan = plan;
+      state.lastPayload = payload;
+      const timing = resolvePlaybackTiming(plan);
+      state.activeSpeed = timing.speed;
+      state.activePauseMs = timing.pauseMs;
+      patSpeedInput.value = String(timing.speed);
+      patSpeedValEl.textContent = timing.speed.toFixed(2);
+      patPauseInput.value = String(timing.pauseMs);
+      patPauseValEl.textContent = String(timing.pauseMs);
       resetAvatarToNeutral();
+
+      const totalSteps = (plan.steps || []).length;
+      const mappedSteps = (plan.steps || []).filter((s) => s.available).length;
+      const expertSteps = Number(plan.expert_validated_animated_count || 0);
+      const pct = totalSteps ? Math.round((mappedSteps / totalSteps) * 100) : 0;
+      const isSpellMode = plan.playback_mode === "english_fingerspelling_fallback";
+      patPlaybackModeEl.textContent = plan.mode_label || (isSpellMode ? "English Fingerspelling" : "Caption Fallback");
+      patPlaybackModeEl.className = "badge " + (isSpellMode ? "ok" : "warn");
+      animCoverageEl.textContent = `${plan.mode_label || "Playback"}: ${mappedSteps} / ${totalSteps} animated steps (${pct}%, unverified Sign-Kit) | Verified ISL Signs: ${expertSteps} | Note: English fingerspelling is NOT fluent ISL translation.`;
+
+      if (payload.matched_expression && payload.matched_expression.expression_id) {
+        patCurrentExprEl.textContent = `Expression: ${payload.matched_expression.expression_id} [${payload.matched_expression.coverage_status}]`;
+        patCurrentExprEl.className = "badge warn";
+      } else {
+        patCurrentExprEl.textContent = `Expression: Custom / ${isSpellMode ? "English Fingerspelling" : "Caption-Fallback"}`;
+        patCurrentExprEl.className = "badge";
+      }
+      patCurrentWordCharEl.textContent = `Word: — | Letter: — (${plan.mode_label || "ready"})`;
+      patProgressBarEl.value = 0;
+      patProgressTextEl.textContent = `0 / ${totalSteps} (0%)`;
 
       const samplePrefix = isSample ? `[${sampleLabel || "PREPARED SAMPLE"}] ` : "";
       doctorOrigEl.textContent = `${samplePrefix}Doctor speech/text (${payload.source_mode}): "${payload.transcript}"`;
@@ -321,14 +730,26 @@
       plan.steps.forEach((step, idx) => {
         const pill = document.createElement("span");
         pill.className = "gloss-pill" + (step.available ? "" : " missing");
-        pill.textContent = step.available ? step.gloss : `${step.gloss} (caption only)`;
+        if (step.step_kind === "alphabet" && step.available) {
+          pill.textContent = `${step.source_word}:${step.gloss}`;
+        } else if (step.available) {
+          pill.textContent = `${step.gloss} (Word Anim)`;
+        } else {
+          pill.textContent = `${step.gloss} (Sign animation unavailable)`;
+        }
         glossStripEl.appendChild(pill);
-        state.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: step.available });
-        if (step.available && step.keyframes) {
-          step.keyframes.forEach((ph) => { state.queue.push(ph.map((cmd) => [...cmd])); state.queue.push([]); });
-        } else { state.queue.push([]); }
-        if (step.non_manual_keyframes) {
-          step.non_manual_keyframes.forEach((ph) => state.queue.push(ph.map((cmd) => [...cmd])));
+        state.queue.push({
+          type: "marker", index: idx, gloss: step.gloss, available: step.available,
+          step_kind: step.step_kind || (step.available ? "word" : "caption_only"),
+          source_word: step.source_word || step.gloss,
+          letter: step.letter, letter_index: step.letter_index, word_length: step.word_length,
+        });
+        if (step.available && step.keyframes && step.keyframes.length > 0) {
+          step.keyframes.forEach((ph) => { state.queue.push(ph.map((cmd) => [...cmd])); state.queue.push({ type: "pause", ms: 80 }); });
+          if (step.reset_neutral_after) state.queue.push({ type: "neutral_reset" });
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
+        } else {
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
         }
       });
 
@@ -340,11 +761,12 @@
         avatarWarnEl.style.display = "none";
       }
       state.running = true;
+      btnPlay.disabled = false;
       btnPause.disabled = false;
       btnReplay.disabled = false;
       btnResume.disabled = true;
-      playbackMetaEl.textContent = `Playing (${Math.round((plan.coverage_ratio || 0) * 100)}% animated; delivery ${payload.delivery_latency_ms || 0} ms)`;
-      tick();
+      playbackMetaEl.textContent = `Playing (${Math.round((plan.coverage_ratio || 0) * 100)}% animated; speed=${timing.speed.toFixed(2)}, pause=${timing.pauseMs}ms; delivery ${payload.delivery_latency_ms || 0} ms)`;
+      tick(state.generationId);
     }
 
     function renderPatientRecognitionCard(data, isSample, sampleLabel) {
@@ -400,6 +822,32 @@
         } else if (msg.event_kind === "patient_recognition") {
           renderPatientRecognitionCard(msg.payload, msg.is_prepared_sample, msg.sample_label);
         }
+      } else if (evt.type === "doctor_transcript" && evt.transcript) {
+        const tag = evt.interrupted ? "INTERRUPTED" : (evt.phase || "partial");
+        doctorOrigEl.textContent = `Doctor (${tag}): "${evt.transcript}"`;
+        captionEl.textContent = evt.transcript;
+      } else if (evt.type === "subtitle_update" && evt.caption_text) {
+        captionEl.textContent = evt.caption_text;
+      } else if (evt.type === "partial_recognition") {
+        resSignEl.textContent = `[LIVE ${evt.is_stable ? "STABLE" : "PARTIAL"}] ` + (evt.partial_gloss || "—");
+        resBadgeEl.textContent = evt.is_isolated_baseline ? "isolated_stream" : "streaming";
+        resBadgeEl.className = "badge " + (evt.is_stable ? "ok" : "warn");
+        resConfEl.textContent = `${Math.round((evt.confidence || 0) * 100)}% (stream window)`;
+        loadingEl.textContent = `Live stream (${evt.backend}, ${evt.inference_latency_ms || 0} ms)`;
+      } else if (evt.type === "uncertainty_confirmation" && evt.clarification_prompt) {
+        resClarifyEl.style.display = "block";
+        resClarifyEl.textContent = evt.clarification_prompt;
+      } else if (evt.type === "patient_frame_ack") {
+        liveInFlight = false;
+        if (evt.dropped_backpressure) {
+          loadingEl.textContent = `Backpressure active: skipped slow frame (dropped=${evt.frames_dropped_backpressure})`;
+        }
+        if (evt.debug && chkDebugMode.checked) {
+          renderRecognitionDebug(evt.debug);
+        }
+      } else if (evt.type === "error" && evt.message) {
+        liveInFlight = false;
+        showBackendError(evt.message);
       }
     }
 
@@ -421,14 +869,196 @@
       };
       ws.onerror = () => { showBackendError("Backend connection error. Retrying automatically..."); };
       ws.onclose = () => {
+        if (liveStreamActive) stopLiveStream(false);
         wsStatusEl.textContent = "Disconnected — retrying...";
         wsStatusEl.className = "badge err";
         reconnectTimer = setTimeout(connectWS, 2500);
       };
     }
 
+    function renderMentoringComparison(comp) {
+      compareCardsEl.textContent = "";
+      if (!comp || !Array.isArray(comp.models)) return;
+      if (comp.protocol_warning) {
+        compareWarnEl.textContent = comp.protocol_warning;
+      }
+      compareStatusEl.textContent = `Session: ${comp.session_id} | Input: ${comp.input_source} | Frames: ${comp.frames_processed} (valid hands: ${comp.valid_hand_frames}) | Tensor: (${(comp.feature_shape || [0, 0]).join(", ")})`;
+
+      comp.models.forEach((m) => {
+        const card = document.createElement("div");
+        const roleCls = !m.available ? "unavailable" : (m.role === "active_baseline" ? "active-baseline" : "experimental");
+        card.className = `model-card ${roleCls}`;
+
+        const header = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = m.model_name + " ";
+        const badge = document.createElement("span");
+        badge.className = "badge " + (!m.available ? "err" : (m.role === "active_baseline" ? "ok" : "warn"));
+        badge.textContent = !m.available ? "Unavailable" : (m.role === "active_baseline" ? "Active Baseline" : "Experimental");
+        header.appendChild(title);
+        header.appendChild(badge);
+        card.appendChild(header);
+
+        const addLine = (label, val) => {
+          const row = document.createElement("div");
+          row.className = "meta";
+          row.style.marginTop = "3px";
+          const b = document.createElement("strong");
+          b.textContent = label + ": ";
+          row.appendChild(b);
+          row.appendChild(document.createTextNode(val));
+          card.appendChild(row);
+        };
+
+        addLine("Status", m.loading_status || (m.available ? "Ready" : "Unavailable"));
+        addLine("Prediction", m.predicted_sequence && m.predicted_sequence.length ? m.predicted_sequence.join(" -> ") : (m.predicted_gloss || "<NONE / BLANK>"));
+        addLine("Confidence", m.confidence !== null && m.confidence !== undefined ? `${(m.confidence * 100).toFixed(1)}%` : "N/A (not genuinely supported / all-blank)");
+        if (m.blank_ratio !== null && m.blank_ratio !== undefined) {
+          addLine("CTC Blank Ratio", `${(m.blank_ratio * 100).toFixed(1)}% argmax <BLANK> (mean P=${((m.mean_blank_prob || 0) * 100).toFixed(1)}%)`);
+        }
+        addLine("Latency", `${m.inference_latency_ms} ms`);
+        if (m.error_detail) {
+          addLine("Error", m.error_detail);
+        }
+        if (m.ground_truth_eval) {
+          const gt = m.ground_truth_eval;
+          addLine("Ground-Truth Eval", `GT=[${gt.ground_truth_glosses.join(" ")}] | GER=${gt.ger} | SER=${gt.ser} | Exact=${gt.exact_match ? "YES" : "NO"}`);
+        }
+        if (Array.isArray(m.notes) && m.notes.length) {
+          addLine("Notes", m.notes.join(" | "));
+        }
+        compareCardsEl.appendChild(card);
+      });
+
+      const sum = comp.summary || {};
+      compareSummaryEl.style.display = "block";
+      compareSummaryEl.textContent = "";
+      const sTitle = document.createElement("strong");
+      sTitle.textContent = `Combined Comparison Summary (Session: ${comp.session_id})`;
+      compareSummaryEl.appendChild(sTitle);
+      const addSum = (txt) => {
+        const d = document.createElement("div");
+        d.className = "meta";
+        d.style.marginTop = "4px";
+        d.textContent = txt;
+        compareSummaryEl.appendChild(d);
+      };
+      if (comp.ground_truth_glosses) {
+        addSum(`Ground-Truth Reference (${comp.ground_truth_protocol || "held_out"}): ${comp.ground_truth_glosses.join(" -> ")}`);
+      }
+      addSum(`All Available Agree: ${sum.all_available_agree ? "YES" : "NO"}`);
+      addSum(`Agreeing Pairs: ${(sum.agreeing_pairs && sum.agreeing_pairs.length) ? sum.agreeing_pairs.join("; ") : "None"}`);
+      addSum(`Differing Pairs: ${(sum.differing_pairs && sum.differing_pairs.length) ? sum.differing_pairs.join("; ") : "None"}`);
+      addSum(`Inference Times: Fastest=${sum.fastest_model || "—"} | Slowest=${sum.slowest_model || "—"} | Total=${sum.total_comparison_latency_ms || 0} ms`);
+    }
+
+    async function loadMentoringMetadata() {
+      compareStatusEl.textContent = "Verifying checkpoints across OpenHands, CTC Transformer, and TCN-BiGRU...";
+      try {
+        const resp = await fetch("/api/v1/ai/demo/mentoring/models-status");
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        compareWarnEl.textContent = data.protocol_warning || "";
+        compareClipSelectEl.textContent = "";
+        const clips = data.held_out_test_clips || [];
+        if (!clips.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "No local held-out test clips found";
+          compareClipSelectEl.appendChild(opt);
+        } else {
+          clips.slice(0, 120).forEach((c) => {
+            const opt = document.createElement("option");
+            opt.value = c.clip_id;
+            opt.textContent = c.label_summary;
+            compareClipSelectEl.appendChild(opt);
+          });
+        }
+        const statusParts = (data.models || []).map((m) => `${m.model_name}: ${m.available ? "READY" : "UNAVAILABLE"}`);
+        compareStatusEl.textContent = `Checkpoints verified: ${statusParts.join(" | ")}`;
+      } catch (err) {
+        compareStatusEl.textContent = `Checkpoint inspection error: ${err.message || err}`;
+      }
+    }
+
+    chkCompareAll.addEventListener("change", () => {
+      comparePanelEl.style.display = chkCompareAll.checked ? "block" : "none";
+      if (chkCompareAll.checked) loadMentoringMetadata();
+    });
+
+    btnRunTestClip.addEventListener("click", async () => {
+      const clipId = compareClipSelectEl.value;
+      if (!clipId) return;
+      btnRunTestClip.disabled = true;
+      compareStatusEl.textContent = "Extracting landmarks once and evaluating all 3 models sequentially...";
+      if (previewObjectUrl) { URL.revokeObjectURL(previewObjectUrl); previewObjectUrl = null; }
+      webcamEl.srcObject = null;
+      webcamEl.src = `/api/v1/ai/demo/mentoring/clip-video?clip_id=${encodeURIComponent(clipId)}`;
+      webcamEl.controls = true;
+      webcamEl.play().catch(() => {});
+      try {
+        const resp = await fetch("/api/v1/ai/demo/mentoring/compare-models/test-clip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: getSessionId(), clip_id: clipId }),
+        });
+        const comp = await resp.json();
+        if (!resp.ok) throw new Error(comp.detail || `HTTP ${resp.status}`);
+        renderMentoringComparison(comp);
+        if (comp.openhands_clinical_payload && comp.openhands_clinical_payload.backend) {
+          renderPatientRecognitionCard(comp.openhands_clinical_payload, false, null);
+        }
+      } catch (err) {
+        compareStatusEl.textContent = `Comparison failed cleanly: ${err.message || err}`;
+      } finally {
+        btnRunTestClip.disabled = false;
+      }
+    });
+
     async function sendVideoForRecognition(blob, filename) {
       camErrEl.style.display = "none";
+      if (previewObjectUrl) { URL.revokeObjectURL(previewObjectUrl); previewObjectUrl = null; }
+      try {
+        previewObjectUrl = URL.createObjectURL(blob);
+        webcamEl.srcObject = null;
+        webcamEl.src = previewObjectUrl;
+        webcamEl.controls = true;
+        webcamEl.play().catch(() => {});
+      } catch (_) {}
+      if (chkCompareAll.checked) {
+        loadingEl.textContent = "Mentoring Compare All: extracting landmarks once & running OpenHands -> Transformer -> BiGRU...";
+        compareStatusEl.textContent = "Running sequential 3-model comparison on recorded/uploaded video...";
+        try {
+          const fd = new FormData();
+          fd.append("video", blob, filename || "patient_sign.webm");
+          fd.append("session_id", getSessionId());
+          const resp = await fetch("/api/v1/ai/demo/mentoring/compare-models/video", { method: "POST", body: fd });
+          const comp = await resp.json();
+          if (!resp.ok) throw new Error(comp.detail || `HTTP ${resp.status}`);
+          renderMentoringComparison(comp);
+
+          // Deliver ONLY the active OpenHands baseline to consultation room; experimental CTCs remain isolated
+          const rec = comp.openhands_clinical_payload;
+          if (rec && rec.backend) {
+            const msgId = `pat-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+            const cid = encodeURIComponent(getSessionId());
+            const bcast = await fetch(`/api/v1/ai/demo/consultation/${cid}/patient-recognition`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ...rec, message_id: msgId, is_prepared_sample: false }),
+            });
+            if (!bcast.ok) throw new Error("Compared models locally, but failed to deliver OpenHands baseline to consultation room.");
+            renderPatientRecognitionCard(rec, false, null);
+          }
+          loadingEl.textContent = `Mentoring comparison complete (${comp.summary?.total_comparison_latency_ms || 0} ms total); only OpenHands baseline sent to Doctor.`;
+        } catch (err) {
+          loadingEl.textContent = "Comparison failed cleanly.";
+          camErrEl.style.display = "block";
+          camErrEl.textContent = `Model comparison error: ${err.message || err}`;
+        }
+        return;
+      }
+
       loadingEl.textContent = "Running OpenCV decode + MediaPipe Holistic + OpenHands SL-GCN...";
       try {
         const fd = new FormData();
@@ -473,10 +1103,16 @@
           await sendVideoForRecognition(blob, "webcam_sign.webm");
         };
         mediaRecorder.start(250);
+        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: recording"; cb.className = "badge ok"; }
         btnCamStart.disabled = true;
         btnCamStop.disabled = false;
+        btnLiveStart.disabled = true;
         loadingEl.textContent = "Recording patient sign... Click 'Stop & Recognize' when finished.";
       } catch (err) {
+        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: unavailable"; cb.className = "badge err"; }
+        btnCamStart.disabled = false;
+        btnCamStop.disabled = true;
+        btnLiveStart.disabled = false;
         camErrEl.style.display = "block";
         camErrEl.textContent = `Camera permission/device error: ${err.message || err}. Use 'Upload Video Clip' fallback.`;
       }
@@ -484,9 +1120,83 @@
 
     btnCamStop.addEventListener("click", () => {
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: idle"; cb.className = "badge"; }
       btnCamStart.disabled = false;
       btnCamStop.disabled = true;
+      btnLiveStart.disabled = false;
     });
+
+    function stopLiveStream(sendFinalize = true) {
+      liveStreamActive = false;
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+      liveInFlight = false;
+      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+      webcamEl.srcObject = null;
+      btnLiveStart.disabled = false;
+      btnLiveStop.disabled = true;
+      btnCamStart.disabled = false;
+      const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: idle"; cb.className = "badge"; }
+      if (sendFinalize && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "patient_stream_stop" }));
+        loadingEl.textContent = "Finalizing live stream recognition...";
+      }
+    }
+
+    btnLiveStart.addEventListener("click", async () => {
+      camErrEl.style.display = "none";
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        showBackendError("WebSocket is not connected yet.");
+        return;
+      }
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Browser webcam API unavailable; use localhost/HTTPS or video upload.");
+        }
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false });
+        webcamEl.srcObject = camStream;
+        liveStreamActive = true;
+        liveInFlight = false;
+        liveFrameIdx = 0;
+        liveStartMs = performance.now();
+        btnLiveStart.disabled = true;
+        btnLiveStop.disabled = false;
+        btnCamStart.disabled = true;
+        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: live WS"; cb.className = "badge ok"; }
+        loadingEl.textContent = "Streaming live webcam frames -> MediaPipe -> OpenHands SL-GCN...";
+        const ctx = offscreenCanvas.getContext("2d");
+        liveTimer = setInterval(() => {
+          if (!liveStreamActive || !ws || ws.readyState !== WebSocket.OPEN || liveInFlight) return;
+          if (webcamEl.readyState < 2) return;
+          ctx.drawImage(webcamEl, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
+          const dataUrl = offscreenCanvas.toDataURL("image/jpeg", 0.65);
+          const b64 = dataUrl.split(",")[1];
+          if (!b64) return;
+          liveInFlight = true;
+          const nowMs = performance.now();
+          liveCaptureTimestamps.push(nowMs);
+          if (liveCaptureTimestamps.length > 20) liveCaptureTimestamps.shift();
+          let capFps = null;
+          if (liveCaptureTimestamps.length >= 2) {
+            const dtMs = liveCaptureTimestamps[liveCaptureTimestamps.length - 1] - liveCaptureTimestamps[0];
+            if (dtMs > 0) capFps = ((liveCaptureTimestamps.length - 1) * 1000.0) / dtMs;
+          }
+          ws.send(JSON.stringify({
+            type: "video_frame",
+            image_b64: b64,
+            frame_index: liveFrameIdx++,
+            timestamp_ms: Math.round(nowMs - liveStartMs),
+            debug: Boolean(chkDebugMode.checked),
+            capture_fps: capFps !== null ? Number(capFps.toFixed(2)) : null,
+          }));
+        }, 125);
+      } catch (err) {
+        stopLiveStream(false);
+        camErrEl.style.display = "block";
+        camErrEl.textContent = `Live stream camera error: ${err.message || err}`;
+      }
+    });
+
+    btnLiveStop.addEventListener("click", () => stopLiveStream(true));
 
     btnRepeat.addEventListener("click", () => {
       resSignEl.textContent = "—";
@@ -525,12 +1235,330 @@
 
     document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); connectWS(); });
     document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
+    btnPlay.addEventListener("click", () => {
+      if (state.paused && state.running) { state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(state.generationId); return; }
+      if (state.lastPayload) { playDoctorSignedPayload(state.lastPayload, false, null); }
+      else if (state.lastPlan) { playDoctorSignedPayload({ playback_plan: state.lastPlan, transcript: state.lastPlan.caption_text, source_mode: "replay" }, false, null); }
+    });
     btnPause.addEventListener("click", () => { state.paused = true; btnPause.disabled = true; btnResume.disabled = false; playbackMetaEl.textContent = "Paused"; });
-    btnResume.addEventListener("click", () => { if (!state.running) return; state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(); });
-    btnReplay.addEventListener("click", () => { if (state.lastPlan) playDoctorSignedPayload({ playback_plan: state.lastPlan, transcript: state.lastPlan.caption_text, source_mode: "replay" }, false, null); });
+    btnResume.addEventListener("click", () => { if (!state.running) return; state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(state.generationId); });
+    btnReplay.addEventListener("click", () => {
+      if (state.lastPayload) playDoctorSignedPayload(state.lastPayload, false, null);
+      else if (state.lastPlan) playDoctorSignedPayload({ playback_plan: state.lastPlan, transcript: state.lastPlan.caption_text, source_mode: "replay" }, false, null);
+    });
+    btnAvatarReset.addEventListener("click", () => { resetAvatarToNeutral(); playbackMetaEl.textContent = "Full skeleton reset to neutral rest pose."; });
+    patSpeedInput.addEventListener("input", () => {
+      const t = resolvePlaybackTiming({ speed: patSpeedInput.value, pause_ms: state.activePauseMs });
+      state.activeSpeed = t.speed;
+      patSpeedValEl.textContent = t.speed.toFixed(2);
+    });
+    patPauseInput.addEventListener("input", () => {
+      const t = resolvePlaybackTiming({ speed: state.activeSpeed, pause_ms: patPauseInput.value });
+      state.activePauseMs = t.pauseMs;
+      patPauseValEl.textContent = String(t.pauseMs);
+    });
+    btnSpellAz.addEventListener("click", async () => {
+      const word = (spellInputEl.value || "").trim();
+      if (!word) return;
+      try {
+        const resp = await fetch("/api/v1/ai/signkit/fingerspell", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: word,
+            avatar_id: document.getElementById("avatar-select").value,
+            speed: state.activeSpeed,
+            pause_ms: state.activePauseMs,
+          }),
+        });
+        const plan = await resp.json();
+        if (!resp.ok) throw new Error(plan.detail || `HTTP ${resp.status}`);
+        playDoctorSignedPayload({ playback_plan: plan, transcript: `A-Z Fingerspelling: ${plan.caption_text}`, source_mode: "opt_in_fingerspell", warnings: plan.warnings }, false, null);
+      } catch (err) {
+        showBackendError(`Fingerspelling preview error: ${err.message || err}`);
+      }
+    });
+    btnLoadVocabAudit.addEventListener("click", async () => {
+      vocabAuditSummaryEl.textContent = "Loading vocabulary audit & expansion plan...";
+      try {
+        const resp = await fetch("/api/v1/ai/demo/mentoring/vocabulary-plan");
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        const ex = data.expansion_plan || {};
+        vocabAuditSummaryEl.textContent = `Words: ${ex.current_signkit_word_count} (HOME, PERSON, TIME, YOU) | Alphabets: ${ex.current_signkit_alphabet_count} (not counted as clinical signs) | Proposed Priority Clinical Signs: ${ex.total_proposed_priority_signs} | Expert Approved: ${ex.isl_expert_approved_count} | ${ex.license_blocker}`;
+        vocabPlanContainerEl.textContent = "";
+        Object.entries(ex.items_by_category || {}).forEach(([cat, items]) => {
+          const box = document.createElement("div");
+          box.className = "meta";
+          box.style.marginTop = "4px";
+          const h = document.createElement("strong");
+          h.textContent = `${cat} (${items.length}): `;
+          box.appendChild(h);
+          const listStr = items.map((it) => `${it.gloss} [${it.animation_availability === "signkit_legacy_unverified" ? "SignKit-Unverified" : "CaptionFallback/Blocked"}]`).join(", ");
+          box.appendChild(document.createTextNode(listStr));
+          vocabPlanContainerEl.appendChild(box);
+        });
+      } catch (err) {
+        vocabAuditSummaryEl.textContent = `Audit load error: ${err.message || err}`;
+      }
+    });
 
     loadAvatar("ybot");
     connectWS();
+
+    // --- Phase 4K: Recognition Debug Mode Helpers ---
+    async function ensureDebugSchema() {
+      if (dbgSchema) return dbgSchema;
+      try {
+        const resp = await fetch("/api/v1/ai/demo/mentoring/debug/schema");
+        if (resp.ok) dbgSchema = await resp.json();
+      } catch (_) {}
+      return dbgSchema;
+    }
+
+    function clearOverlayCanvas() {
+      const ctx = overlayCanvas.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    }
+
+    function appendDebugTimelineRow(text, isAlert) {
+      if (dbgTimelineListEl.firstElementChild && dbgTimelineListEl.firstElementChild.textContent.includes("No debug stream events")) {
+        dbgTimelineListEl.textContent = "";
+      }
+      const row = document.createElement("div");
+      row.textContent = text;
+      row.style.color = isAlert ? "#fcd34d" : "#cbd5e1";
+      dbgTimelineListEl.appendChild(row);
+      while (dbgTimelineListEl.children.length > 60) {
+        dbgTimelineListEl.removeChild(dbgTimelineListEl.firstElementChild);
+      }
+      dbgTimelineListEl.scrollTop = dbgTimelineListEl.scrollHeight;
+    }
+
+    function drawLandmarkOverlay(frameDiag) {
+      if (!overlayCanvas || !frameDiag || !frameDiag.overlay) return;
+      const cw = overlayCanvas.clientWidth || 320;
+      const ch = overlayCanvas.clientHeight || 240;
+      if (overlayCanvas.width !== cw) overlayCanvas.width = cw;
+      if (overlayCanvas.height !== ch) overlayCanvas.height = ch;
+      const ctx = overlayCanvas.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, cw, ch);
+
+      const srcW = frameDiag.frame_width || webcamEl.videoWidth || 320;
+      const srcH = frameDiag.frame_height || webcamEl.videoHeight || 240;
+      const scale = Math.min(cw / Math.max(1, srcW), ch / Math.max(1, srcH));
+      const rw = srcW * scale;
+      const rh = srcH * scale;
+      const rx = (cw - rw) / 2;
+      const ry = (ch - rh) / 2;
+      const toPx = (pt) => (pt && pt.x !== null && pt.y !== null ? [rx + pt.x * rw, ry + pt.y * rh] : null);
+
+      const drawSkeleton = (pts, connections, strokeStyle, dotFill, showIdx, checkVis) => {
+        if (!Array.isArray(pts) || pts.length === 0) return;
+        const byIdx = new Map(pts.map((p) => [p.index, p]));
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = strokeStyle;
+        (connections || []).forEach(([a, b]) => {
+          const pa = toPx(byIdx.get(a));
+          const pb = toPx(byIdx.get(b));
+          if (!pa || !pb) return;
+          ctx.beginPath();
+          ctx.moveTo(pa[0], pa[1]);
+          ctx.lineTo(pb[0], pb[1]);
+          ctx.stroke();
+        });
+        ctx.font = "9px monospace";
+        pts.forEach((p) => {
+          const xy = toPx(p);
+          if (!xy) return;
+          const lowVis = checkVis && p.visibility !== null && p.visibility < 0.5;
+          ctx.fillStyle = lowVis ? "#ef4444" : dotFill;
+          ctx.beginPath();
+          ctx.arc(xy[0], xy[1], lowVis ? 3.4 : 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          if (showIdx) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(String(p.index), xy[0] + 3, xy[1] - 2);
+          }
+        });
+      };
+
+      const poseConns = dbgSchema ? dbgSchema.pose_connections : [];
+      const handConns = dbgSchema ? dbgSchema.hand_connections : [];
+      drawSkeleton(frameDiag.overlay.pose, poseConns, "rgba(56,189,248,0.75)", "#38bdf8", chkDbgPoseIdx.checked, true);
+      drawSkeleton(frameDiag.overlay.left_hand, handConns, "rgba(34,197,94,0.88)", "#22c55e", chkDbgHandIdx.checked, false);
+      drawSkeleton(frameDiag.overlay.right_hand, handConns, "rgba(245,158,11,0.88)", "#f59e0b", chkDbgHandIdx.checked, false);
+    }
+
+    function renderFeatureDiagnostics(feat) {
+      if (!feat || feat.error) {
+        dbgFeatDimsEl.textContent = feat && feat.error ? feat.error : "Awaiting buffered frames...";
+        return;
+      }
+      const oh = feat.openhands_slgcn || {};
+      const ctc = feat.cedalion_ctc || {};
+      const mm = feat.missing_modality_frames || {};
+      dbgFeatDimsEl.textContent = `OpenHands (${(oh.model_input_shape || []).join(",")}) [Active] | CTC (${(ctc.tensor_shape || []).join(",")}) [Inactive]`;
+      const lines = [
+        `OpenHands Norm: ${oh.normalization_method}`,
+        `OpenHands NonZero Valid: ${oh.has_valid_nonzero_input} (frac=${oh.nonzero_fraction}, NaN=${oh.nan_count}, Inf=${oh.inf_count}, range=[${oh.min_value}, ${oh.max_value}])`,
+        `Missing Hand Frames: LH=${mm.missing_left_hand_frames}/${feat.sequence_length}, RH=${mm.missing_right_hand_frames}/${feat.sequence_length}, Both=${mm.both_hands_missing_frames}/${feat.sequence_length}`,
+        `CTC Norm: ${ctc.normalization_method} | Clipping: ${ctc.clipping_applied} (|x|>10: ${ctc.outliers_abs_gt_10_count})`,
+        `CTC Sample Frame #${ctc.sampled_frame_index}: flags=${JSON.stringify(ctc.sampled_frame_slices ? ctc.sampled_frame_slices.validity_flags_4 : [])}, pose[0:6]=${JSON.stringify(ctc.sampled_frame_slices ? ctc.sampled_frame_slices.pose_head_6 : [])}`,
+      ];
+      dbgFeatDetailsEl.textContent = lines.join("\n");
+    }
+
+    function renderRecognitionDebug(dbg) {
+      if (!dbg || !dbg.frame) return;
+      const fr = dbg.frame;
+      const st = dbg.stream || {};
+      const cts = fr.counts || {};
+      const val = fr.validity || {};
+      const trk = fr.tracking_status || {};
+
+      drawLandmarkOverlay(fr);
+
+      dbgPoseBadge.textContent = `Pose: ${trk.pose || "missing"} (${cts.pose_detected || 0}/33)`;
+      dbgPoseBadge.className = "badge " + (trk.pose === "tracked" ? "ok" : "warn");
+      dbgLhBadge.textContent = `Left Hand: ${trk.left_hand || "missing"} (${cts.left_hand_detected || 0}/21)`;
+      dbgLhBadge.className = "badge " + (trk.left_hand === "tracked" ? "ok" : "err");
+      dbgRhBadge.textContent = `Right Hand: ${trk.right_hand || "missing"} (${cts.right_hand_detected || 0}/21)`;
+      dbgRhBadge.className = "badge " + (trk.right_hand === "tracked" ? "ok" : "err");
+
+      const lowFlag = !st.last_raw_gloss || (st.top_predictions && st.top_predictions[0] && st.top_predictions[0].confidence < 0.55);
+      dbgLowBadge.textContent = st.windows_evaluated ? (st.last_window_stable ? `Stable: ${st.last_stable_gloss}` : (lowFlag ? "Low/Unconfirmed" : `Candidate: ${st.last_raw_gloss}`)) : "Buffering window";
+      dbgLowBadge.className = "badge " + (st.last_window_stable ? "ok" : "warn");
+
+      dbgFrameCountsEl.textContent = `${fr.captured_frame_number ?? 0} / ${fr.processed_frame_number ?? 0}`;
+      dbgFpsEl.textContent = `${fr.capture_fps !== null ? fr.capture_fps : "—"} / ${fr.processing_fps !== null ? fr.processing_fps : "—"}`;
+      dbgDimsMsEl.textContent = `${fr.frame_width || "?"}x${fr.frame_height || "?"} | ${fr.extraction_ms !== null ? fr.extraction_ms + " ms" : "—"}`;
+      dbgDroppedEl.textContent = `${st.frames_dropped_backpressure || 0} / ${st.frames_dropped_camera_gap || 0}`;
+      dbgDetectedEl.textContent = `${cts.pose_detected || 0}/33 | ${cts.left_hand_detected || 0}/21 | ${cts.right_hand_detected || 0}/21 (Face:${cts.face_nonmanual_detected || 0}/40)`;
+      dbgMissingPctEl.textContent = `${cts.missing_total_body_hands || 0}/75 missing (${cts.completeness_pct || 0}%)`;
+      dbgInvalidCoordsEl.textContent = `${val.non_finite_coordinate_count || 0} NaN/Inf | ${val.out_of_frame_point_count || 0} OOB`;
+      dbgWindowFillEl.textContent = `${st.window_fill_pct || 0}% (${st.buffer_depth || 0}/${st.window_size || 16}, max=${st.max_buffer_frames || 60})`;
+      dbgVisibilityEl.textContent = val.pose_visibility_available
+        ? `Pose mean=${val.mean_pose_visibility}, min=${val.min_pose_visibility}, <0.5 indices=[${(val.low_visibility_pose_indices || []).join(",")}] | Hand visibility & presence: N/A (not exposed)`
+        : "Pose visibility: unavailable | Hand visibility & presence: N/A";
+
+      dbgRawStableEl.textContent = `Raw=${st.last_raw_gloss || "NONE"} | Stable=${st.last_stable_gloss || "NONE"} | Consensus=${st.stability_progress || "0/2"} | ConfirmReq=${st.needs_confirmation}`;
+      dbgLatencyCalEl.textContent = `${st.last_inference_latency_ms || 0} ms (peak ${st.peak_inference_latency_ms || 0} ms) | ${st.calibration_status || "uncalibrated"}`;
+      const top5Txt = (st.top_predictions || []).map((p, i) => `#${i + 1} ${p.gloss} (${(p.confidence * 100).toFixed(1)}%)`).join(" | ");
+      dbgTop5El.textContent = top5Txt || "Awaiting first window evaluation...";
+
+      if (dbg.features) renderFeatureDiagnostics(dbg.features);
+
+      const trackKey = `${trk.left_hand}-${trk.right_hand}`;
+      if (trackKey !== dbgLastHandTrackKey) {
+        dbgLastHandTrackKey = trackKey;
+        appendDebugTimelineRow(`[t=${fr.timestamp_ms}ms] Hands -> LH:${trk.left_hand}, RH:${trk.right_hand} (completeness ${cts.completeness_pct}%)`, trk.left_hand === "missing" || trk.right_hand === "missing");
+      }
+      const tl = st.timeline || [];
+      if (dbg.window_evaluated_this_frame && tl.length > 0) {
+        const lastEv = tl[tl.length - 1];
+        if (lastEv.window_id > dbgLastWindowIdSeen) {
+          dbgLastWindowIdSeen = lastEv.window_id;
+          appendDebugTimelineRow(
+            `[W#${lastEv.window_id} @ ${lastEv.timestamp_ms}ms] raw=${lastEv.raw_gloss || "NONE"} (${(lastEv.confidence * 100).toFixed(1)}%) stable=${lastEv.is_stable ? "YES" : "no"} lat=${lastEv.latency_ms}ms`,
+            Boolean(lastEv.low_or_unknown)
+          );
+          if (dbgRecordingActive) dbgCapturedLiveWindows.push(lastEv);
+        }
+      }
+
+      if (dbgRecordingActive && dbgCapturedFrames.length < 600) {
+        dbgCapturedFrames.push({
+          frame_index: fr.frame_index,
+          timestamp_ms: fr.timestamp_ms,
+          image_width: fr.frame_width,
+          image_height: fr.frame_height,
+          pose: (fr.overlay.pose || []).filter((p) => p.x !== null && p.y !== null).map((p) => ({ x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility })),
+          left_hand: (fr.overlay.left_hand || []).filter((p) => p.x !== null && p.y !== null).map((p) => ({ x: p.x, y: p.y, z: p.z || 0, visibility: null })),
+          right_hand: (fr.overlay.right_hand || []).filter((p) => p.x !== null && p.y !== null).map((p) => ({ x: p.x, y: p.y, z: p.z || 0, visibility: null })),
+          face: [],
+        });
+        btnDbgReplay.disabled = false;
+        dbgRecordStatusEl.textContent = `Recording landmarks in local memory: ${dbgCapturedFrames.length} frames (not persisted to disk).`;
+      }
+    }
+
+    chkDebugMode.addEventListener("change", () => {
+      const enabled = chkDebugMode.checked;
+      dbgPanelEl.style.display = enabled ? "flex" : "none";
+      overlayCanvas.style.display = enabled ? "block" : "none";
+      webcamEl.classList.toggle("debug-active", enabled);
+      if (enabled) {
+        ensureDebugSchema();
+      } else {
+        clearOverlayCanvas();
+      }
+    });
+
+    btnDbgRecord.addEventListener("click", () => {
+      dbgRecordingActive = !dbgRecordingActive;
+      btnDbgRecord.textContent = dbgRecordingActive ? "Stop Local Recording" : "Record Landmarks (Local Memory)";
+      btnDbgRecord.className = dbgRecordingActive ? "warnbtn" : "secondary";
+      if (dbgRecordingActive) {
+        dbgCapturedFrames = [];
+        dbgCapturedLiveWindows = [];
+        btnDbgReplay.disabled = true;
+        dbgRecordStatusEl.textContent = "Recording incoming live frames to local browser memory...";
+      } else {
+        btnDbgReplay.disabled = dbgCapturedFrames.length === 0;
+        dbgRecordStatusEl.textContent = `Captured buffer: ${dbgCapturedFrames.length} frames ready for replay.`;
+      }
+    });
+
+    btnDbgReplay.addEventListener("click", async () => {
+      if (!dbgCapturedFrames.length) return;
+      dbgReplayResultEl.style.display = "block";
+      dbgReplayResultEl.textContent = `Replaying ${dbgCapturedFrames.length} captured landmark frames cleanly...`;
+      try {
+        const resp = await fetch("/api/v1/ai/demo/mentoring/debug/replay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: getSessionId(),
+            frames: dbgCapturedFrames,
+            frame_sample_index: Number(dbgReplayFrameIdxEl.value || 0),
+            live_predictions: dbgCapturedLiveWindows,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        renderFeatureDiagnostics(data.features);
+        const fullP = data.full_sequence_prediction || {};
+        const finP = (data.streaming_replay || {}).finalized || {};
+        const cmp = data.live_vs_replay || {};
+        const topFull = (fullP.top_predictions || []).slice(0, 5).map((p) => `${p.canonical_gloss}:${Math.round(p.confidence * 100)}%`).join(", ");
+        dbgReplayResultEl.textContent =
+          `Replay Isolated (history untouched, disk persisted=false) | Full-Clip: ${fullP.recognized_sign || "NONE"} (${Math.round((fullP.confidence || 0) * 100)}%, lat=${fullP.latency_ms}ms) [Top5: ${topFull}] | Stream Final: ${(finP.gloss_sequence || []).join(",") || "NONE"} | Live vs Replay parity: ${cmp.exact_window_parity === null ? "N/A (no live windows)" : cmp.exact_window_parity}`;
+      } catch (err) {
+        dbgReplayResultEl.textContent = `Replay error: ${err.message || err}`;
+      }
+    });
+
+    btnDbgClear.addEventListener("click", () => {
+      dbgRecordingActive = false;
+      dbgCapturedFrames = [];
+      dbgCapturedLiveWindows = [];
+      dbgLastHandTrackKey = "";
+      dbgLastWindowIdSeen = 0;
+      btnDbgRecord.textContent = "Record Landmarks (Local Memory)";
+      btnDbgRecord.className = "secondary";
+      btnDbgReplay.disabled = true;
+      dbgRecordStatusEl.textContent = "Captured buffer cleared: 0 frames.";
+      dbgReplayResultEl.style.display = "none";
+      dbgReplayResultEl.textContent = "";
+      dbgTimelineListEl.textContent = "";
+      const emptyNote = document.createElement("div");
+      emptyNote.className = "meta";
+      emptyNote.textContent = "Diagnostic buffer cleared.";
+      dbgTimelineListEl.appendChild(emptyNote);
+      clearOverlayCanvas();
+    });
   </script>
 </body>
 </html>

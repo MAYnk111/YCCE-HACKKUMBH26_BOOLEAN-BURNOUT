@@ -1,0 +1,1541 @@
+{
+  "best_epoch": 13,
+  "early_stop_epoch": 28,
+  "train_vocab_imbalance": {
+    "unique_train_glosses": 168,
+    "total_train_tokens": 1710,
+    "min": 2,
+    "p25": 5.0,
+    "median": 5.0,
+    "mean": 10.18,
+    "p75": 10.0,
+    "max": 197,
+    "glosses_with_le_5_occurrences": 110,
+    "glosses_with_le_10_occurrences": 143,
+    "top_20_train_glosses": [
+      [
+        "YOU",
+        197
+      ],
+      [
+        "I",
+        158
+      ],
+      [
+        "DO",
+        75
+      ],
+      [
+        "WHAT",
+        45
+      ],
+      [
+        "NOT",
+        43
+      ],
+      [
+        "IT",
+        40
+      ],
+      [
+        "ME",
+        34
+      ],
+      [
+        "HOW",
+        29
+      ],
+      [
+        "HE",
+        27
+      ],
+      [
+        "HELP",
+        21
+      ],
+      [
+        "TO",
+        20
+      ],
+      [
+        "TAKE",
+        20
+      ],
+      [
+        "DONOT",
+        17
+      ],
+      [
+        "GO",
+        16
+      ],
+      [
+        "WATER",
+        15
+      ],
+      [
+        "THAT",
+        15
+      ],
+      [
+        "WHY",
+        15
+      ],
+      [
+        "REALLY",
+        15
+      ],
+      [
+        "HIM",
+        14
+      ],
+      [
+        "NEED",
+        14
+      ]
+    ],
+    "unseen_in_train_test_glosses": [],
+    "punctuation_or_variant_tokens": [
+      "(AGE)",
+      "DONOT",
+      "FINE."
+    ],
+    "freq_bucket_test_performance": {
+      "1-5": {
+        "gloss_count": 107,
+        "mean_recall": 0.1121,
+        "mean_precision": 0.1012,
+        "mean_f1": 0.1044
+      },
+      "11-25": {
+        "gloss_count": 16,
+        "mean_recall": 0.1771,
+        "mean_precision": 0.1896,
+        "mean_f1": 0.176
+      },
+      "6-10": {
+        "gloss_count": 33,
+        "mean_recall": 0.0303,
+        "mean_precision": 0.0152,
+        "mean_f1": 0.0202
+      },
+      ">25": {
+        "gloss_count": 9,
+        "mean_recall": 0.2707,
+        "mean_precision": 0.291,
+        "mean_f1": 0.2767
+      }
+    },
+    "corr_log_train_freq_vs_test_recall": 0.1176,
+    "corr_log_train_freq_vs_test_f1": 0.1412
+  },
+  "split_diagnostics_best_pt": {
+    "train": {
+      "num_samples": 482,
+      "mean_p_blank": 0.9005,
+      "mean_argmax_blank_frac": 0.9359,
+      "min_argmax_blank_frac": 0.4865,
+      "max_argmax_blank_frac": 0.9896,
+      "empty_raw_predictions": 0,
+      "empty_pipeline_predictions": 28,
+      "mean_len_ratio_raw": 0.6704,
+      "mean_len_ratio_pipeline": 0.5061,
+      "total_raw_nonblank_spikes": 1048,
+      "spike_width_distribution_steps": {
+        "1": 949,
+        "2": 59,
+        "3": 14,
+        "4": 12,
+        "5": 4,
+        "6": 1,
+        "7": 3,
+        "8": 2,
+        "9": 1,
+        "11": 1,
+        "12": 1,
+        "13": 1
+      },
+      "one_step_spike_fraction": 0.9055,
+      "raw_spike_conf_mean": 0.6356,
+      "raw_spike_conf_below_0_10_frac": 0.0,
+      "matched_spike_conf_mean": 0.6657,
+      "unmatched_spike_conf_mean": 0.4449,
+      "decoder_ablation": {
+        "A_raw_greedy_k1_c0": {
+          "num_sequences": 482,
+          "ger": 0.4912,
+          "exact_match": 0.2012,
+          "sequence_error_rate": 0.7988,
+          "substitutions": 170,
+          "deletions": 666,
+          "insertions": 4,
+          "total_ref_glosses": 1710
+        },
+        "B_smooth_only_k3_c0": {
+          "num_sequences": 482,
+          "ger": 0.5936,
+          "exact_match": 0.139,
+          "sequence_error_rate": 0.861,
+          "substitutions": 68,
+          "deletions": 946,
+          "insertions": 1,
+          "total_ref_glosses": 1710
+        },
+        "C_thresh_only_k1_c010": {
+          "num_sequences": 482,
+          "ger": 0.4912,
+          "exact_match": 0.2012,
+          "sequence_error_rate": 0.7988,
+          "substitutions": 170,
+          "deletions": 666,
+          "insertions": 4,
+          "total_ref_glosses": 1710
+        },
+        "D_pipeline_k3_c010": {
+          "num_sequences": 482,
+          "ger": 0.5936,
+          "exact_match": 0.139,
+          "sequence_error_rate": 0.861,
+          "substitutions": 68,
+          "deletions": 946,
+          "insertions": 1,
+          "total_ref_glosses": 1710
+        }
+      }
+    },
+    "val": {
+      "num_samples": 99,
+      "mean_p_blank": 0.9211,
+      "mean_argmax_blank_frac": 0.9506,
+      "min_argmax_blank_frac": 0.7692,
+      "max_argmax_blank_frac": 1.0,
+      "empty_raw_predictions": 1,
+      "empty_pipeline_predictions": 19,
+      "mean_len_ratio_raw": 0.6029,
+      "mean_len_ratio_pipeline": 0.3439,
+      "total_raw_nonblank_spikes": 192,
+      "spike_width_distribution_steps": {
+        "1": 188,
+        "2": 3,
+        "8": 1
+      },
+      "one_step_spike_fraction": 0.9792,
+      "raw_spike_conf_mean": 0.5243,
+      "raw_spike_conf_below_0_10_frac": 0.0,
+      "matched_spike_conf_mean": 0.5892,
+      "unmatched_spike_conf_mean": 0.4581,
+      "decoder_ablation": {
+        "A_raw_greedy_k1_c0": {
+          "num_sequences": 99,
+          "ger": 0.7373,
+          "exact_match": 0.0303,
+          "sequence_error_rate": 0.9697,
+          "substitutions": 99,
+          "deletions": 162,
+          "insertions": 0,
+          "total_ref_glosses": 354
+        },
+        "B_smooth_only_k3_c0": {
+          "num_sequences": 99,
+          "ger": 0.8051,
+          "exact_match": 0.0101,
+          "sequence_error_rate": 0.9899,
+          "substitutions": 45,
+          "deletions": 240,
+          "insertions": 0,
+          "total_ref_glosses": 354
+        },
+        "C_thresh_only_k1_c010": {
+          "num_sequences": 99,
+          "ger": 0.7373,
+          "exact_match": 0.0303,
+          "sequence_error_rate": 0.9697,
+          "substitutions": 99,
+          "deletions": 162,
+          "insertions": 0,
+          "total_ref_glosses": 354
+        },
+        "D_pipeline_k3_c010": {
+          "num_sequences": 99,
+          "ger": 0.8051,
+          "exact_match": 0.0101,
+          "sequence_error_rate": 0.9899,
+          "substitutions": 45,
+          "deletions": 240,
+          "insertions": 0,
+          "total_ref_glosses": 354
+        }
+      }
+    },
+    "test": {
+      "num_samples": 98,
+      "mean_p_blank": 0.9293,
+      "mean_argmax_blank_frac": 0.9568,
+      "min_argmax_blank_frac": 0.84,
+      "max_argmax_blank_frac": 1.0,
+      "empty_raw_predictions": 1,
+      "empty_pipeline_predictions": 22,
+      "mean_len_ratio_raw": 0.5989,
+      "mean_len_ratio_pipeline": 0.3222,
+      "total_raw_nonblank_spikes": 186,
+      "spike_width_distribution_steps": {
+        "1": 180,
+        "2": 5,
+        "3": 1
+      },
+      "one_step_spike_fraction": 0.9677,
+      "raw_spike_conf_mean": 0.4942,
+      "raw_spike_conf_below_0_10_frac": 0.0054,
+      "matched_spike_conf_mean": 0.5681,
+      "unmatched_spike_conf_mean": 0.4396,
+      "decoder_ablation": {
+        "A_raw_greedy_k1_c0": {
+          "num_sequences": 98,
+          "ger": 0.8017,
+          "exact_match": 0.0408,
+          "sequence_error_rate": 0.9592,
+          "substitutions": 115,
+          "deletions": 163,
+          "insertions": 1,
+          "total_ref_glosses": 348
+        },
+        "B_smooth_only_k3_c0": {
+          "num_sequences": 98,
+          "ger": 0.8592,
+          "exact_match": 0.0,
+          "sequence_error_rate": 1.0,
+          "substitutions": 53,
+          "deletions": 246,
+          "insertions": 0,
+          "total_ref_glosses": 348
+        },
+        "C_thresh_only_k1_c010": {
+          "num_sequences": 98,
+          "ger": 0.8017,
+          "exact_match": 0.0408,
+          "sequence_error_rate": 0.9592,
+          "substitutions": 114,
+          "deletions": 164,
+          "insertions": 1,
+          "total_ref_glosses": 348
+        },
+        "D_pipeline_k3_c010": {
+          "num_sequences": 98,
+          "ger": 0.8592,
+          "exact_match": 0.0,
+          "sequence_error_rate": 1.0,
+          "substitutions": 53,
+          "deletions": 246,
+          "insertions": 0,
+          "total_ref_glosses": 348
+        }
+      }
+    }
+  },
+  "error_patterns_test": {
+    "raw_greedy_top_deletions": [
+      [
+        "DO",
+        13
+      ],
+      [
+        "I",
+        12
+      ],
+      [
+        "YOU",
+        12
+      ],
+      [
+        "NOT",
+        9
+      ],
+      [
+        "WHAT",
+        4
+      ],
+      [
+        "TAKE",
+        4
+      ],
+      [
+        "HE",
+        4
+      ],
+      [
+        "ME",
+        3
+      ],
+      [
+        "TO",
+        3
+      ],
+      [
+        "HOW",
+        3
+      ],
+      [
+        "THANK",
+        2
+      ],
+      [
+        "SO",
+        2
+      ],
+      [
+        "TURN",
+        2
+      ],
+      [
+        "LIKE",
+        2
+      ],
+      [
+        "MAKE",
+        2
+      ]
+    ],
+    "raw_greedy_top_substitutions": [
+      {
+        "ref": "YOU",
+        "hyp": "DO",
+        "count": 3
+      },
+      {
+        "ref": "YOU",
+        "hyp": "WHAT",
+        "count": 2
+      },
+      {
+        "ref": "TODAY",
+        "hyp": "YOU",
+        "count": 2
+      },
+      {
+        "ref": "SOMETHING",
+        "hyp": "YOU",
+        "count": 2
+      },
+      {
+        "ref": "WHY",
+        "hyp": "HOW",
+        "count": 2
+      },
+      {
+        "ref": "IT",
+        "hyp": "WAY",
+        "count": 2
+      },
+      {
+        "ref": "PHONE",
+        "hyp": "HOW",
+        "count": 1
+      },
+      {
+        "ref": "NUMBER",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "MUCH",
+        "hyp": "ME",
+        "count": 1
+      },
+      {
+        "ref": "FAVOUR",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "SOMEONE",
+        "hyp": "HE",
+        "count": 1
+      },
+      {
+        "ref": "SHIRT",
+        "hyp": "WITH",
+        "count": 1
+      },
+      {
+        "ref": "ANGRY",
+        "hyp": "HAPPENED",
+        "count": 1
+      },
+      {
+        "ref": "OFF",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "LIGHT",
+        "hyp": "HIM",
+        "count": 1
+      },
+      {
+        "ref": "STUBBORN",
+        "hyp": "THAT",
+        "count": 1
+      },
+      {
+        "ref": "IT",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "ME",
+        "hyp": "DONOT",
+        "count": 1
+      },
+      {
+        "ref": "ANGRY",
+        "hyp": "STUBBORN",
+        "count": 1
+      },
+      {
+        "ref": "LOT",
+        "hyp": "YOU",
+        "count": 1
+      }
+    ],
+    "raw_greedy_top_substitutions_into_hyp": [
+      [
+        "YOU",
+        27
+      ],
+      [
+        "DO",
+        12
+      ],
+      [
+        "I",
+        7
+      ],
+      [
+        "HOW",
+        6
+      ],
+      [
+        "WHAT",
+        5
+      ],
+      [
+        "ME",
+        4
+      ],
+      [
+        "THAT",
+        4
+      ],
+      [
+        "DONOT",
+        4
+      ],
+      [
+        "HE",
+        3
+      ],
+      [
+        "IT",
+        3
+      ],
+      [
+        "HAPPENED",
+        2
+      ],
+      [
+        "HURT",
+        2
+      ],
+      [
+        "SPEAK",
+        2
+      ],
+      [
+        "CRY",
+        2
+      ],
+      [
+        "SHIRT",
+        2
+      ]
+    ],
+    "raw_greedy_insertions": [
+      [
+        "YOU",
+        1
+      ]
+    ],
+    "pipeline_top_deletions": [
+      [
+        "YOU",
+        25
+      ],
+      [
+        "DO",
+        15
+      ],
+      [
+        "I",
+        13
+      ],
+      [
+        "NOT",
+        9
+      ],
+      [
+        "IT",
+        6
+      ],
+      [
+        "HE",
+        5
+      ],
+      [
+        "WHAT",
+        4
+      ],
+      [
+        "TAKE",
+        4
+      ],
+      [
+        "HOW",
+        4
+      ],
+      [
+        "ME",
+        3
+      ],
+      [
+        "WHY",
+        3
+      ],
+      [
+        "TO",
+        3
+      ],
+      [
+        "NEED",
+        3
+      ],
+      [
+        "HIM",
+        3
+      ],
+      [
+        "HURT",
+        3
+      ]
+    ],
+    "pipeline_top_substitutions": [
+      {
+        "ref": "NUMBER",
+        "hyp": "HOW",
+        "count": 1
+      },
+      {
+        "ref": "FAVOUR",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "SOMEONE",
+        "hyp": "HE",
+        "count": 1
+      },
+      {
+        "ref": "YOU",
+        "hyp": "WHAT",
+        "count": 1
+      },
+      {
+        "ref": "ANGRY",
+        "hyp": "HAPPENED",
+        "count": 1
+      },
+      {
+        "ref": "IT",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "ME",
+        "hyp": "DONOT",
+        "count": 1
+      },
+      {
+        "ref": "ANGRY",
+        "hyp": "STUBBORN",
+        "count": 1
+      },
+      {
+        "ref": "LOT",
+        "hyp": "YOU",
+        "count": 1
+      },
+      {
+        "ref": "GOOD",
+        "hyp": "WHAT",
+        "count": 1
+      },
+      {
+        "ref": "IT",
+        "hyp": "ME",
+        "count": 1
+      },
+      {
+        "ref": "REALLY",
+        "hyp": "NICE",
+        "count": 1
+      },
+      {
+        "ref": "TO",
+        "hyp": "I",
+        "count": 1
+      },
+      {
+        "ref": "ME",
+        "hyp": "FINE.",
+        "count": 1
+      },
+      {
+        "ref": "XXXXXXXX",
+        "hyp": "YOU",
+        "count": 1
+      }
+    ]
+  },
+  "resolution_breakdown_test": {
+    "1920x1080": {
+      "count": 71,
+      "raw_greedy": {
+        "num_sequences": 71,
+        "ger": 0.768,
+        "exact_match": 0.0563,
+        "sequence_error_rate": 0.9437,
+        "substitutions": 82,
+        "deletions": 110,
+        "insertions": 0,
+        "total_ref_glosses": 250
+      },
+      "pipeline": {
+        "num_sequences": 71,
+        "ger": 0.848,
+        "exact_match": 0.0,
+        "sequence_error_rate": 1.0,
+        "substitutions": 35,
+        "deletions": 177,
+        "insertions": 0,
+        "total_ref_glosses": 250
+      }
+    },
+    "240x320": {
+      "count": 27,
+      "raw_greedy": {
+        "num_sequences": 27,
+        "ger": 0.8878,
+        "exact_match": 0.0,
+        "sequence_error_rate": 1.0,
+        "substitutions": 33,
+        "deletions": 53,
+        "insertions": 1,
+        "total_ref_glosses": 98
+      },
+      "pipeline": {
+        "num_sequences": 27,
+        "ger": 0.8878,
+        "exact_match": 0.0,
+        "sequence_error_rate": 1.0,
+        "substitutions": 18,
+        "deletions": 69,
+        "insertions": 0,
+        "total_ref_glosses": 98
+      }
+    }
+  },
+  "clip_1500_analysis": [
+    {
+      "sample_id": "isl_csltr:i do not like it/hate it.MP4",
+      "split": "test",
+      "resolution": "1920x1080",
+      "npz_frames": 105,
+      "duration_s": 4.16,
+      "out_steps": 53,
+      "hand_valid_frac": 0.6571,
+      "mean_hand_motion_l2": 0.9648,
+      "argmax_blank_frac": 0.9623,
+      "mean_p_blank": 0.9146,
+      "predicted_raw": [
+        "I",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "non_blank_steps_count": 2,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "I",
+          "prob": 0.4011,
+          "p_blank": 0.0001
+        },
+        {
+          "step": 52,
+          "time_s": 4.16,
+          "gloss": "YOU",
+          "prob": 0.6574,
+          "p_blank": 0.0005
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/hate (2).MP4",
+      "split": "train",
+      "resolution": "1920x1080",
+      "npz_frames": 88,
+      "duration_s": 3.48,
+      "out_steps": 44,
+      "hand_valid_frac": 0.8636,
+      "mean_hand_motion_l2": 0.9797,
+      "argmax_blank_frac": 0.9545,
+      "mean_p_blank": 0.9289,
+      "predicted_raw": [
+        "WHAT",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "WHAT"
+      ],
+      "non_blank_steps_count": 2,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "WHAT",
+          "prob": 0.5945,
+          "p_blank": 0.0045
+        },
+        {
+          "step": 43,
+          "time_s": 3.44,
+          "gloss": "YOU",
+          "prob": 0.4422,
+          "p_blank": 0.048
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/hate (3).MP4",
+      "split": "train",
+      "resolution": "1920x1080",
+      "npz_frames": 104,
+      "duration_s": 4.12,
+      "out_steps": 52,
+      "hand_valid_frac": 0.7596,
+      "mean_hand_motion_l2": 1.3785,
+      "argmax_blank_frac": 0.9423,
+      "mean_p_blank": 0.864,
+      "predicted_raw": [
+        "HOW",
+        "DO",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "HOW",
+        "IT"
+      ],
+      "non_blank_steps_count": 3,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "HOW",
+          "prob": 0.3591,
+          "p_blank": 0.0
+        },
+        {
+          "step": 1,
+          "time_s": 0.08,
+          "gloss": "DO",
+          "prob": 0.4721,
+          "p_blank": 0.3043
+        },
+        {
+          "step": 51,
+          "time_s": 4.08,
+          "gloss": "IT",
+          "prob": 0.6379,
+          "p_blank": 0.0004
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/hate (4).MP4",
+      "split": "train",
+      "resolution": "1920x1080",
+      "npz_frames": 109,
+      "duration_s": 4.32,
+      "out_steps": 55,
+      "hand_valid_frac": 0.945,
+      "mean_hand_motion_l2": 0.5983,
+      "argmax_blank_frac": 0.9636,
+      "mean_p_blank": 0.9263,
+      "predicted_raw": [
+        "HOW",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "HOW",
+        "YOU"
+      ],
+      "non_blank_steps_count": 2,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "HOW",
+          "prob": 0.4582,
+          "p_blank": 0.0004
+        },
+        {
+          "step": 54,
+          "time_s": 4.32,
+          "gloss": "YOU",
+          "prob": 0.5394,
+          "p_blank": 0.0011
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/hate.MP4",
+      "split": "train",
+      "resolution": "1920x1080",
+      "npz_frames": 110,
+      "duration_s": 4.36,
+      "out_steps": 55,
+      "hand_valid_frac": 0.7091,
+      "mean_hand_motion_l2": 1.227,
+      "argmax_blank_frac": 0.9636,
+      "mean_p_blank": 0.8928,
+      "predicted_raw": [
+        "I",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "non_blank_steps_count": 2,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "I",
+          "prob": 0.6938,
+          "p_blank": 0.0001
+        },
+        {
+          "step": 54,
+          "time_s": 4.32,
+          "gloss": "YOU",
+          "prob": 0.4282,
+          "p_blank": 0.0015
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/i do not like it.mp4",
+      "split": "train",
+      "resolution": "240x320",
+      "npz_frames": 100,
+      "duration_s": 3.96,
+      "out_steps": 50,
+      "hand_valid_frac": 1.0,
+      "mean_hand_motion_l2": 0.6504,
+      "argmax_blank_frac": 0.94,
+      "mean_p_blank": 0.7838,
+      "predicted_raw": [
+        "DO",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "DO",
+        "IT"
+      ],
+      "non_blank_steps_count": 3,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "DO",
+          "prob": 0.4384,
+          "p_blank": 0.0001
+        },
+        {
+          "step": 1,
+          "time_s": 0.08,
+          "gloss": "DO",
+          "prob": 0.8734,
+          "p_blank": 0.0304
+        },
+        {
+          "step": 49,
+          "time_s": 3.92,
+          "gloss": "IT",
+          "prob": 0.5115,
+          "p_blank": 0.0125
+        }
+      ]
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/i do not like it (2).mp4",
+      "split": "val",
+      "resolution": "240x320",
+      "npz_frames": 1500,
+      "duration_s": 59.96,
+      "out_steps": 750,
+      "hand_valid_frac": 0.9953,
+      "mean_hand_motion_l2": 0.9309,
+      "argmax_blank_frac": 0.9973,
+      "mean_p_blank": 0.938,
+      "predicted_raw": [
+        "HOW",
+        "CARE"
+      ],
+      "predicted_pipeline": [
+        "HOW"
+      ],
+      "non_blank_steps_count": 2,
+      "non_blank_events": [
+        {
+          "step": 0,
+          "time_s": 0.0,
+          "gloss": "HOW",
+          "prob": 0.3981,
+          "p_blank": 0.0002
+        },
+        {
+          "step": 749,
+          "time_s": 59.92,
+          "gloss": "CARE",
+          "prob": 0.4089,
+          "p_blank": 0.1458
+        }
+      ],
+      "windowed_10s_profile": [
+        {
+          "frames": "0-249",
+          "time_s": "0-10s",
+          "hand_valid_frac": 1.0,
+          "hand_motion_mean": 0.8112,
+          "mean_p_blank": 0.9675,
+          "non_blank_glosses": [
+            "HOW"
+          ]
+        },
+        {
+          "frames": "250-499",
+          "time_s": "10-20s",
+          "hand_valid_frac": 1.0,
+          "hand_motion_mean": 0.8444,
+          "mean_p_blank": 0.9702,
+          "non_blank_glosses": []
+        },
+        {
+          "frames": "500-749",
+          "time_s": "20-30s",
+          "hand_valid_frac": 1.0,
+          "hand_motion_mean": 1.4765,
+          "mean_p_blank": 0.9642,
+          "non_blank_glosses": []
+        },
+        {
+          "frames": "750-999",
+          "time_s": "30-40s",
+          "hand_valid_frac": 1.0,
+          "hand_motion_mean": 0.6991,
+          "mean_p_blank": 0.9017,
+          "non_blank_glosses": []
+        },
+        {
+          "frames": "1000-1249",
+          "time_s": "40-50s",
+          "hand_valid_frac": 0.972,
+          "hand_motion_mean": 0.8227,
+          "mean_p_blank": 0.9095,
+          "non_blank_glosses": []
+        },
+        {
+          "frames": "1250-1499",
+          "time_s": "50-60s",
+          "hand_valid_frac": 1.0,
+          "hand_motion_mean": 0.9312,
+          "mean_p_blank": 0.9148,
+          "non_blank_glosses": [
+            "CARE"
+          ]
+        }
+      ]
+    }
+  ],
+  "case_studies": {
+    "exact_raw_matches": [
+      {
+        "sample_id": "isl_csltr:i am hungry/i am hungry   (6).MP4",
+        "num_frames": 100,
+        "reference": [
+          "I",
+          "HUNGRY"
+        ],
+        "predicted_pipeline": [
+          "I"
+        ],
+        "confidence_pipeline": 0.6022,
+        "predicted_raw_greedy": [
+          "I",
+          "HUNGRY"
+        ],
+        "confidence_raw_greedy": 0.4028,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": true,
+        "ctc_loss": 0.7124,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.96,
+        "mean_p_blank": 0.9595,
+        "hyp_smooth_only": [
+          "I"
+        ],
+        "hyp_thresh_only": [
+          "I",
+          "HUNGRY"
+        ],
+        "raw_token_confs": [
+          0.898,
+          0.2928
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:go and sleep/sleep (5).MP4",
+        "num_frames": 99,
+        "reference": [
+          "GO",
+          "SLEEP"
+        ],
+        "predicted_pipeline": [
+          "GO"
+        ],
+        "confidence_pipeline": 0.4495,
+        "predicted_raw_greedy": [
+          "GO",
+          "SLEEP"
+        ],
+        "confidence_raw_greedy": 0.405,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": true,
+        "ctc_loss": 0.971,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.96,
+        "mean_p_blank": 0.9512,
+        "hyp_smooth_only": [
+          "GO"
+        ],
+        "hyp_thresh_only": [
+          "GO",
+          "SLEEP"
+        ],
+        "raw_token_confs": [
+          0.6709,
+          0.3355
+        ],
+        "train_sentence_count": 6
+      },
+      {
+        "sample_id": "isl_csltr:had your food/food (5).MP4",
+        "num_frames": 93,
+        "reference": [
+          "YOUR",
+          "FOOD"
+        ],
+        "predicted_pipeline": [],
+        "confidence_pipeline": 0.0,
+        "predicted_raw_greedy": [
+          "YOUR",
+          "FOOD"
+        ],
+        "confidence_raw_greedy": 0.282,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": true,
+        "ctc_loss": 1.3291,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9574,
+        "mean_p_blank": 0.9543,
+        "hyp_smooth_only": [],
+        "hyp_thresh_only": [
+          "YOUR",
+          "FOOD"
+        ],
+        "raw_token_confs": [
+          0.3135,
+          0.272
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:prepare the bed/bed (4).MP4",
+        "num_frames": 110,
+        "reference": [
+          "PREPARE",
+          "BED"
+        ],
+        "predicted_pipeline": [
+          "BED"
+        ],
+        "confidence_pipeline": 0.525,
+        "predicted_raw_greedy": [
+          "PREPARE",
+          "BED"
+        ],
+        "confidence_raw_greedy": 0.5004,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": true,
+        "ctc_loss": 0.595,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9636,
+        "mean_p_blank": 0.962,
+        "hyp_smooth_only": [
+          "BED"
+        ],
+        "hyp_thresh_only": [
+          "PREPARE",
+          "BED"
+        ],
+        "raw_token_confs": [
+          0.4234,
+          0.7876
+        ],
+        "train_sentence_count": 5
+      }
+    ],
+    "empty_raw_predictions": [
+      {
+        "sample_id": "isl_csltr:what happened/happened.MP4",
+        "num_frames": 62,
+        "reference": [
+          "WHAT",
+          "HAPPENED"
+        ],
+        "predicted_pipeline": [],
+        "confidence_pipeline": 0.0,
+        "predicted_raw_greedy": [],
+        "confidence_raw_greedy": 0.0,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 6.2835,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 1.0,
+        "mean_p_blank": 0.9618,
+        "hyp_smooth_only": [],
+        "hyp_thresh_only": [],
+        "raw_token_confs": [],
+        "train_sentence_count": 4
+      }
+    ],
+    "high_loss_non_empty": [
+      {
+        "sample_id": "isl_csltr:do me a favour/do me a favour.mp4",
+        "num_frames": 50,
+        "reference": [
+          "DO",
+          "ME",
+          "FAVOUR"
+        ],
+        "predicted_pipeline": [
+          "YOU"
+        ],
+        "confidence_pipeline": 0.4199,
+        "predicted_raw_greedy": [
+          "YOU"
+        ],
+        "confidence_raw_greedy": 0.4544,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 8.0358,
+        "resolution": "240x320",
+        "argmax_blank_frac": 0.92,
+        "mean_p_blank": 0.795,
+        "hyp_smooth_only": [
+          "YOU"
+        ],
+        "hyp_thresh_only": [
+          "YOU"
+        ],
+        "raw_token_confs": [
+          0.4544
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:speak softly/softly (5).MP4",
+        "num_frames": 75,
+        "reference": [
+          "SPEAK",
+          "SOFTLY"
+        ],
+        "predicted_pipeline": [],
+        "confidence_pipeline": 0.0,
+        "predicted_raw_greedy": [
+          "YOU",
+          "CRY"
+        ],
+        "confidence_raw_greedy": 0.3111,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 7.9653,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9474,
+        "mean_p_blank": 0.9368,
+        "hyp_smooth_only": [],
+        "hyp_thresh_only": [
+          "YOU",
+          "CRY"
+        ],
+        "raw_token_confs": [
+          0.3818,
+          0.2897
+        ],
+        "train_sentence_count": 6
+      },
+      {
+        "sample_id": "isl_csltr:i am not really sure/i am not really sure (2).mp4",
+        "num_frames": 50,
+        "reference": [
+          "I",
+          "NOT",
+          "REALLY",
+          "SURE"
+        ],
+        "predicted_pipeline": [
+          "GO"
+        ],
+        "confidence_pipeline": 0.3284,
+        "predicted_raw_greedy": [
+          "GO",
+          "SLEEP"
+        ],
+        "confidence_raw_greedy": 0.1489,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 7.945,
+        "resolution": "240x320",
+        "argmax_blank_frac": 0.92,
+        "mean_p_blank": 0.8677,
+        "hyp_smooth_only": [
+          "GO"
+        ],
+        "hyp_thresh_only": [
+          "GO"
+        ],
+        "raw_token_confs": [
+          0.423,
+          0.0961
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:could you please talk slower/could you please talk slower (3).MP4",
+        "num_frames": 141,
+        "reference": [
+          "YOU",
+          "PLEASE",
+          "TALK",
+          "SLOWER"
+        ],
+        "predicted_pipeline": [
+          "HE",
+          "YOU"
+        ],
+        "confidence_pipeline": 0.4476,
+        "predicted_raw_greedy": [
+          "HE",
+          "YOU"
+        ],
+        "confidence_raw_greedy": 0.663,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 7.8029,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9718,
+        "mean_p_blank": 0.9611,
+        "hyp_smooth_only": [
+          "HE",
+          "YOU"
+        ],
+        "hyp_thresh_only": [
+          "HE",
+          "YOU"
+        ],
+        "raw_token_confs": [
+          0.8721,
+          0.6016
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:my name is xxxxxxxx/my name is xxxxxxxx (6).mp4",
+        "num_frames": 50,
+        "reference": [
+          "MY",
+          "NAME",
+          "XXXXXXXX"
+        ],
+        "predicted_pipeline": [
+          "YOU"
+        ],
+        "confidence_pipeline": 0.3703,
+        "predicted_raw_greedy": [
+          "YOU",
+          "YOU"
+        ],
+        "confidence_raw_greedy": 0.3846,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 7.6924,
+        "resolution": "240x320",
+        "argmax_blank_frac": 0.92,
+        "mean_p_blank": 0.8599,
+        "hyp_smooth_only": [
+          "YOU"
+        ],
+        "hyp_thresh_only": [
+          "YOU",
+          "YOU"
+        ],
+        "raw_token_confs": [
+          0.5339,
+          0.3419
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:can you repeat that please/can you repeat that please (1).MP4",
+        "num_frames": 110,
+        "reference": [
+          "YOU",
+          "REPEAT",
+          "PLEASE"
+        ],
+        "predicted_pipeline": [
+          "WEAR",
+          "YOU"
+        ],
+        "confidence_pipeline": 0.3799,
+        "predicted_raw_greedy": [
+          "WEAR",
+          "YOU"
+        ],
+        "confidence_raw_greedy": 0.5514,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 7.29,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9636,
+        "mean_p_blank": 0.9566,
+        "hyp_smooth_only": [
+          "WEAR",
+          "YOU"
+        ],
+        "hyp_thresh_only": [
+          "WEAR",
+          "YOU"
+        ],
+        "raw_token_confs": [
+          0.4669,
+          0.8663
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:bring water for me/bring water for me (8).MP4",
+        "num_frames": 97,
+        "reference": [
+          "BRING",
+          "WATER",
+          "ME"
+        ],
+        "predicted_pipeline": [
+          "WHAT",
+          "HAPPENED"
+        ],
+        "confidence_pipeline": 0.2752,
+        "predicted_raw_greedy": [
+          "WHAT",
+          "HAPPENED"
+        ],
+        "confidence_raw_greedy": 0.4118,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 6.9756,
+        "resolution": "1920x1080",
+        "argmax_blank_frac": 0.9592,
+        "mean_p_blank": 0.929,
+        "hyp_smooth_only": [
+          "WHAT",
+          "HAPPENED"
+        ],
+        "hyp_thresh_only": [
+          "WHAT",
+          "HAPPENED"
+        ],
+        "raw_token_confs": [
+          0.4018,
+          0.4426
+        ],
+        "train_sentence_count": 5
+      },
+      {
+        "sample_id": "isl_csltr:turn on light turn off light/turn on light turn off light.mp4",
+        "num_frames": 75,
+        "reference": [
+          "TURN",
+          "ON",
+          "LIGHT",
+          "TURN",
+          "OFF",
+          "LIGHT"
+        ],
+        "predicted_pipeline": [],
+        "confidence_pipeline": 0.0,
+        "predicted_raw_greedy": [
+          "YOU",
+          "HIM"
+        ],
+        "confidence_raw_greedy": 0.2818,
+        "exact_match_pipeline": false,
+        "exact_match_raw_greedy": false,
+        "ctc_loss": 6.8702,
+        "resolution": "240x320",
+        "argmax_blank_frac": 0.9474,
+        "mean_p_blank": 0.9007,
+        "hyp_smooth_only": [],
+        "hyp_thresh_only": [
+          "YOU",
+          "HIM"
+        ],
+        "raw_token_confs": [
+          0.4624,
+          0.2344
+        ],
+        "train_sentence_count": 5
+      }
+    ]
+  },
+  "plots": {
+    "training_curves": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\ycce_aiml\\data\\audits\\plots\\phase4g_training_curves.png",
+    "gloss_imbalance_vs_f1": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\ycce_aiml\\data\\audits\\plots\\phase4g_gloss_imbalance_vs_f1.png",
+    "ctc_blank_and_lengths": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\ycce_aiml\\data\\audits\\plots\\phase4g_ctc_blank_and_lengths.png",
+    "clip_1500_profile": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\ycce_aiml\\data\\audits\\plots\\phase4g_1500_frame_profile.png"
+  }
+}

@@ -1,0 +1,301 @@
+{
+  "task1_single_sample_trace": {
+    "sample_id": "isl_csltr:i am hungry/i am hungry   (6).MP4",
+    "video_props": {
+      "frames": 100,
+      "fps": 25.0,
+      "res": "1920x1080",
+      "dur_s": 4.0
+    },
+    "npz_shapes": {
+      "pose": [
+        100,
+        33,
+        4
+      ],
+      "left_hand": [
+        100,
+        21,
+        3
+      ],
+      "right_hand": [
+        100,
+        21,
+        3
+      ],
+      "face_nonmanual": [
+        100,
+        40,
+        3
+      ],
+      "valid_mask": [
+        100,
+        4
+      ],
+      "timestamps_first3": [
+        0,
+        40,
+        80
+      ],
+      "timestamps_last3": [
+        3880,
+        3920,
+        3960
+      ]
+    },
+    "feature_tensor": {
+      "shape": [
+        100,
+        654
+      ],
+      "dtype": "float32",
+      "finite": true,
+      "t0_static_l2": 11.9134,
+      "t0_vel_l2": 0.0,
+      "interior_vel_l2_mean": 1.1493,
+      "tend_vel_l2": 0.6265
+    },
+    "batch_targets": {
+      "gloss_sequence": [
+        "I",
+        "HUNGRY"
+      ],
+      "target_ids": [
+        67,
+        65
+      ],
+      "target_lengths": [
+        2
+      ]
+    },
+    "model_traces": {
+      "transformer_ep13": {
+        "frontend_h_shape": [
+          1,
+          50,
+          256
+        ],
+        "h_norm_t0": 16.07,
+        "h_norm_interior_mean": 16.0405,
+        "h_norm_tend": 16.0186,
+        "ctc_logits_shape": [
+          1,
+          50,
+          170
+        ],
+        "out_lengths": 50,
+        "expected_subsampled_len": 50,
+        "out_mask_sum": 50,
+        "ctc_loss": 0.7124,
+        "non_blank_steps": [
+          [
+            0,
+            "I"
+          ],
+          [
+            49,
+            "HUNGRY"
+          ]
+        ],
+        "decoded_raw": [
+          "I",
+          "HUNGRY"
+        ],
+        "decoded_pipeline": [
+          "I"
+        ]
+      },
+      "bigru_ep28": {
+        "frontend_h_shape": [
+          1,
+          50,
+          256
+        ],
+        "h_norm_t0": 16.3323,
+        "h_norm_interior_mean": 16.3266,
+        "h_norm_tend": 16.3057,
+        "ctc_logits_shape": [
+          1,
+          50,
+          170
+        ],
+        "out_lengths": 50,
+        "expected_subsampled_len": 50,
+        "out_mask_sum": 50,
+        "ctc_loss": 0.6636,
+        "non_blank_steps": [
+          [
+            0,
+            "I"
+          ],
+          [
+            49,
+            "HUNGRY"
+          ]
+        ],
+        "decoded_raw": [
+          "I",
+          "HUNGRY"
+        ],
+        "decoded_pipeline": [
+          "I",
+          "HUNGRY"
+        ]
+      }
+    }
+  },
+  "task2_4_lengths_and_vocab_audit": {
+    "total_clips_checked": 679,
+    "blank_id": 0,
+    "unk_id": 1,
+    "vocab_num_classes": 170,
+    "length_mismatches_frontend_vs_formula": 0,
+    "ctc_infeasible_clips_T_out_lt_L": 0,
+    "targets_containing_unk": 0,
+    "targets_containing_blank": 0,
+    "csv_gloss_mismatches": 0
+  },
+  "task3_padding_and_batch_invariance": {
+    "short_sample_T": 50,
+    "padded_batch_T_max": 192,
+    "architectures": {
+      "transformer": {
+        "out_len": 25,
+        "frontend_proj_nonzero_on_zero_pad_l2": 10.2126,
+        "frontend_h_diff_t0": 4e-06,
+        "frontend_h_diff_interior_max": 0.000305,
+        "frontend_h_diff_t_last": 2.846964,
+        "logits_diff_t0": 0.394289,
+        "logits_diff_interior_max": 1.260315,
+        "logits_diff_t_last": 5.113277
+      },
+      "bigru": {
+        "out_len": 25,
+        "frontend_proj_nonzero_on_zero_pad_l2": 10.6218,
+        "frontend_h_diff_t0": 0.000209,
+        "frontend_h_diff_interior_max": 0.000191,
+        "frontend_h_diff_t_last": 2.480397,
+        "logits_diff_t0": 0.216739,
+        "logits_diff_interior_max": 0.625236,
+        "logits_diff_t_last": 1.500142
+      }
+    }
+  },
+  "task5_6_boundary_feature_stats": {
+    "clean_train": {
+      "num_clips": 482,
+      "raw_feature_stats": {
+        "static_l2": {
+          "t0": 12.8712,
+          "interior": 14.7097,
+          "t_last": 13.8653
+        },
+        "vel_l2": {
+          "t0": 0.0,
+          "interior": 1.4372,
+          "t_last": 1.1034
+        },
+        "either_hand_valid_rate": {
+          "t0": 0.3589,
+          "interior": 0.8305,
+          "t_last": 0.6203
+        }
+      },
+      "frontend_h_l2_first50": {
+        "transformer": {
+          "t0": 16.0615,
+          "interior": 16.0461,
+          "t_last": 16.0372
+        },
+        "bigru": {
+          "t0": 16.3241,
+          "interior": 16.3259,
+          "t_last": 16.3186
+        }
+      }
+    },
+    "augmented_train": {
+      "num_clips": 482,
+      "raw_feature_stats": {
+        "static_l2": {
+          "t0": 12.8715,
+          "interior": 14.7035,
+          "t_last": 13.8659
+        },
+        "vel_l2": {
+          "t0": 0.0,
+          "interior": 1.4338,
+          "t_last": 1.1234
+        },
+        "either_hand_valid_rate": {
+          "t0": 0.3589,
+          "interior": 0.8291,
+          "t_last": 0.6203
+        }
+      },
+      "frontend_h_l2_first50": {
+        "transformer": {
+          "t0": 16.0616,
+          "interior": 16.046,
+          "t_last": 16.0366
+        },
+        "bigru": {
+          "t0": 16.3241,
+          "interior": 16.3254,
+          "t_last": 16.3168
+        }
+      }
+    }
+  },
+  "task7_clip_1500_deep_audit": {
+    "video_frames": 4500,
+    "video_fps": 25.0,
+    "video_duration_s": 180.0,
+    "npz_frames": 1500,
+    "vel_l2_percentiles": [
+      0.0,
+      0.343,
+      0.61,
+      1.429,
+      3.304,
+      5.536
+    ],
+    "quiet_frame_frac_vel_lt_0_25": 0.1573,
+    "hidden_and_probs": {
+      "transformer": {
+        "out_steps": 750,
+        "enc_norm_t0": 45.1726,
+        "enc_norm_interior_mean": 40.7788,
+        "enc_norm_t_last": 39.5986,
+        "p_blank_t0": 0.00021,
+        "p_blank_interior_mean": 0.94029,
+        "p_blank_t_last": 0.14583,
+        "top1_t0": [
+          "HOW",
+          0.3981
+        ],
+        "top1_t_last": [
+          "CARE",
+          0.4089
+        ]
+      },
+      "bigru": {
+        "out_steps": 750,
+        "enc_norm_t0": 17.2328,
+        "enc_norm_interior_mean": 17.2541,
+        "enc_norm_t_last": 17.1679,
+        "p_blank_t0": 4e-05,
+        "p_blank_interior_mean": 0.99585,
+        "p_blank_t_last": 0.00192,
+        "top1_t0": [
+          "I",
+          0.8878
+        ],
+        "top1_t_last": [
+          "FOOD",
+          0.3596
+        ]
+      }
+    }
+  }
+}

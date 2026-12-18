@@ -52,7 +52,9 @@
     .err-box { background: var(--err-bg); border: 1px solid var(--err-border); color: #fecaca; padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
     .gloss-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .gloss-pill { padding: 3px 9px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; background: #1e293b; border: 1px solid #475569; }
+    .gloss-pill.active { background: #fde047; color: #000; border-color: #fde047; }
     .gloss-pill.missing { border-style: dashed; border-color: #f59e0b; color: var(--warn-text); }
+    #doc-preview-canvas { width: 100%; height: 190px; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 6px; }
     .meta { font-size: 0.79rem; color: var(--muted); }
   </style>
 </head>
@@ -64,6 +66,8 @@
       <button id="btn-connect" class="secondary">Connect</button>
       <span class="badge" id="ws-status">Connecting...</span>
       <span class="badge" id="peer-status">Patient: offline</span>
+      <span class="badge" id="mic-badge">Mic: idle</span>
+      <span class="badge warn" title="Development prototype only">Prototype (Not Clinically Validated)</span>
       <a class="badge" href="/api/v1/ai/demo/patient?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Patient View</a>
     </div>
   </header>
@@ -92,6 +96,23 @@
       <div class="btn-row">
         <button id="btn-mic-start">Start Mic</button>
         <button id="btn-mic-stop" class="warnbtn" disabled>Stop &amp; Transcribe</button>
+        <button id="btn-live-mic-start">Live Stream Mic</button>
+        <button id="btn-live-mic-interrupt" class="danger" disabled>Interrupt Mic</button>
+      </div>
+      <div class="meta" style="display:flex;align-items:center;gap:8px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--warn-text);">
+          <input id="chk-doc-confirm" type="checkbox" checked style="width:auto;" />
+          Doctor confirmation: verified clinical English meaning (auto-unchecked on speech recognition until reviewed)
+        </label>
+      </div>
+      <div class="meta" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:#7dd3fc;">
+          <input id="chk-english-fingerspell" type="checkbox" checked style="width:auto;" />
+          English Fingerspelling Fallback (Word animation priority &rarr; A-Z spelling; NOT ISL)
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;">Letter transition (ms): <span id="doc-letter-pause-val">250</span>
+          <input id="doc-letter-pause-range" type="range" min="0" max="1000" step="50" value="250" style="width:90px;" />
+        </label>
       </div>
       <div class="btn-row">
         <label class="secondary" style="display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:#334155;font-size:0.85rem;font-weight:600;padding:8px;">
@@ -105,34 +126,68 @@
       </div>
       <div class="meta" id="stt-status">Mic idle. You can also type directly below.</div>
 
-      <label class="meta" for="doc-text">Editable Doctor English Message (review/edit before sending):</label>
-      <textarea id="doc-text" rows="3" placeholder="Example: Do not take 500 mg tablet for 3 days">You have time at home</textarea>
+      <div class="card" style="padding:9px 10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+          <strong style="font-size:0.84rem;color:var(--accent);">15 Clinical Expressions Registry</strong>
+          <span class="meta" id="expr-registry-summary">Loading 15 expressions...</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select id="expr-select" style="flex:1;">
+            <option value="">Loading 15 clinical phrases...</option>
+          </select>
+          <button id="btn-load-expr" class="secondary" style="padding:7px 10px;white-space:nowrap;">Load &amp; Preview</button>
+        </div>
+      </div>
 
-      <div class="btn-row">
-        <button id="btn-preview-isl" class="secondary">Preview ISL Glosses</button>
-        <button id="btn-send-patient">Send Signed Response to Patient</button>
+      <label class="meta" for="doc-text">Editable Doctor English Message (review/edit/confirm before sending):</label>
+      <textarea id="doc-text" rows="3" placeholder="Example: Do you have a fever?">Do you have a fever?</textarea>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+        <button id="btn-preview-isl" class="secondary">Match &amp; Preview</button>
+        <button id="btn-clear-transcript" class="secondary">Clear Transcript</button>
+        <button id="btn-send-patient">Confirm &amp; Send</button>
       </div>
 
       <div class="card">
-        <div class="meta">Original Doctor English vs Generated ISL Glosses:</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="meta">Original Doctor English vs Expression Match &amp; Playback Steps:</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge" id="doc-playback-mode">English Fingerspelling</span>
+            <span class="badge" id="preview-expr-badge">unmatched</span>
+          </div>
+        </div>
         <div id="preview-english" style="margin-top:4px;font-weight:600;">—</div>
+        <div class="meta" id="preview-expr-detail" style="margin-top:3px;">Expression match: —</div>
         <div class="gloss-strip" id="preview-glosses"></div>
+        <div class="meta" id="preview-coverage" style="margin-top:6px;">Animation Coverage: —</div>
         <div class="warn-box" id="preview-warn" style="display:none;margin-top:8px;"></div>
+
+        <div style="display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+          <button id="btn-doc-play" class="secondary" style="padding:5px 10px;font-size:0.8rem;" disabled>Play Preview</button>
+          <button id="btn-doc-replay" class="secondary" style="padding:5px 10px;font-size:0.8rem;" disabled>Replay Preview</button>
+          <button id="btn-doc-reset" class="secondary" style="padding:5px 10px;font-size:0.8rem;">Neutral Pose</button>
+          <span class="meta" id="doc-preview-progress">Preview idle (neutral / caption-only ready)</span>
+        </div>
+        <div id="doc-preview-canvas"></div>
       </div>
 
       <hr style="border-color:var(--border); width:100%;" />
       <h2>Judge Demo Mode Controls</h2>
-      <div class="meta">Sample buttons trigger clearly badged <strong>PREPARED SAMPLES</strong> (never presented as live sensor recognition).</div>
+      <div class="meta">Sample buttons trigger clearly badged <strong>PREPARED SAMPLES</strong> (never presented as live sensor recognition). Quick presets let you test realistic Doctor &rarr; Patient sentences.</div>
       <div class="btn-row">
         <button class="secondary" onclick="triggerSample('supported_doctor')">Sample Patient: DOCTOR</button>
         <button class="secondary" onclick="triggerSample('doctor_dosage_negation')">Sample Doctor: 500mg + NOT</button>
         <button class="secondary" onclick="triggerSample('ambiguous_cold')">Sample Ambiguous: COLD</button>
         <button class="danger" onclick="resetConsultation()">Reset Consultation</button>
+        <button class="secondary" onclick="fillDemoBSentence('You have time at home')">Demo B: Time at Home (75% Anim)</button>
+        <button class="secondary" onclick="fillDemoBSentence('When should you eat food and wait?')">Demo B: WH Question + Wait</button>
       </div>
       <div class="meta" id="service-flags">Checking service status...</div>
     </section>
   </div>
 
+  <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
+  <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
   <script>
     const qs = new URLSearchParams(window.location.search);
     const sessionInput = document.getElementById("session-id");
@@ -153,12 +208,31 @@
 
     const btnMicStart = document.getElementById("btn-mic-start");
     const btnMicStop = document.getElementById("btn-mic-stop");
+    const btnLiveMicStart = document.getElementById("btn-live-mic-start");
+    const btnLiveMicInterrupt = document.getElementById("btn-live-mic-interrupt");
+    const chkDocConfirm = document.getElementById("chk-doc-confirm");
     const audioUploadEl = document.getElementById("audio-upload");
     const sttStatusEl = document.getElementById("stt-status");
+    const exprSummaryEl = document.getElementById("expr-registry-summary");
+    const exprSelectEl = document.getElementById("expr-select");
+    const btnLoadExpr = document.getElementById("btn-load-expr");
     const docTextEl = document.getElementById("doc-text");
+    const btnClearTranscript = document.getElementById("btn-clear-transcript");
+    const previewExprBadgeEl = document.getElementById("preview-expr-badge");
     const previewEngEl = document.getElementById("preview-english");
+    const previewExprDetailEl = document.getElementById("preview-expr-detail");
     const previewGlossesEl = document.getElementById("preview-glosses");
+    const previewCoverageEl = document.getElementById("preview-coverage");
     const previewWarnEl = document.getElementById("preview-warn");
+    const btnDocPlay = document.getElementById("btn-doc-play");
+    const btnDocReplay = document.getElementById("btn-doc-replay");
+    const btnDocReset = document.getElementById("btn-doc-reset");
+    const docPreviewProgressEl = document.getElementById("doc-preview-progress");
+    const docPreviewWrap = document.getElementById("doc-preview-canvas");
+    const chkEnglishFingerspell = document.getElementById("chk-english-fingerspell");
+    const docLetterPauseInput = document.getElementById("doc-letter-pause-range");
+    const docLetterPauseValEl = document.getElementById("doc-letter-pause-val");
+    const docPlaybackModeEl = document.getElementById("doc-playback-mode");
     const serviceFlagsEl = document.getElementById("service-flags");
 
     const seenMessageIds = new Set();
@@ -167,6 +241,9 @@
     let mediaRecorder = null;
     let micStream = null;
     let micChunks = [];
+    let liveAudioCtx = null;
+    let liveAudioProc = null;
+    let liveMicActive = false;
     let lastSourceMode = "typed";
     let lastSttConfidence = null;
 
@@ -179,13 +256,23 @@
     function appendHistoryItem(msg) {
       const div = document.createElement("div");
       div.className = "msg-item " + (msg.sender_role === "patient" ? "patient" : "");
-      const sampleTag = msg.is_prepared_sample ? ` [PREPARED SAMPLE]` : "";
+      const sampleTag = msg.is_prepared_sample ? " [PREPARED SAMPLE]" : "";
+      const titleEl = document.createElement("strong");
       if (msg.event_kind === "patient_recognition") {
-        const p = msg.payload;
-        div.innerHTML = `<strong>Patient${sampleTag} (${p.recognized_sign || "NONE"}, ${Math.round((p.confidence || 0) * 100)}%):</strong> ${p.clinical_english || "(needs confirmation)"}`;
+        const p = msg.payload || {};
+        titleEl.textContent = `Patient${sampleTag} (${p.recognized_sign || "NONE"}, ${Math.round((p.confidence || 0) * 100)}%): `;
+        div.appendChild(titleEl);
+        div.appendChild(document.createTextNode(p.clinical_english || "(needs confirmation)"));
       } else if (msg.event_kind === "doctor_signed_response") {
-        const p = msg.payload;
-        div.innerHTML = `<strong>Doctor${sampleTag}:</strong> "${p.transcript}"<br/><span class="meta">ISL Glosses: ${(p.isl_glosses || []).join(" -> ")}</span>`;
+        const p = msg.payload || {};
+        titleEl.textContent = `Doctor${sampleTag}: `;
+        div.appendChild(titleEl);
+        div.appendChild(document.createTextNode(`"${p.transcript || ""}"`));
+        div.appendChild(document.createElement("br"));
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "meta";
+        metaSpan.textContent = `ISL Glosses: ${(p.isl_glosses || []).join(" -> ")}`;
+        div.appendChild(metaSpan);
       }
       historyListEl.prepend(div);
     }
@@ -237,6 +324,31 @@
         seenMessageIds.add(m.message_id);
         appendHistoryItem(m);
         if (m.event_kind === "patient_recognition") updateLatestPatientCard(m);
+      } else if (evt.type === "partial_recognition" && evt.partial_gloss) {
+        latGlossEl.textContent = `[STREAM ${evt.is_stable ? "STABLE" : "PARTIAL"}] ${evt.partial_gloss}`;
+        latStatusEl.textContent = evt.is_isolated_baseline ? "isolated_partial" : "streaming_partial";
+        latStatusEl.className = "badge warn";
+        latTopkEl.textContent = `Backend: ${evt.backend || "openhands"} | Latency: ${evt.inference_latency_ms || 0} ms`;
+      } else if (evt.type === "uncertainty_confirmation" && evt.clarification_prompt) {
+        latClarifyEl.style.display = "block";
+        latClarifyEl.textContent = evt.clarification_prompt;
+      } else if (evt.type === "doctor_audio_ack") {
+        if (evt.transcript) {
+          docTextEl.value = evt.transcript;
+          sttStatusEl.textContent = `Live partial transcript (${evt.chunks_received} chunks, ${evt.duplicate_partials_suppressed} deduped)`;
+        }
+      } else if (evt.type === "doctor_audio_finalized" && evt.transcript_event) {
+        const te = evt.transcript_event;
+        if (te.transcript) {
+          docTextEl.value = te.transcript;
+          lastSourceMode = "mic_edited";
+          lastSttConfidence = te.stt_confidence;
+          chkDocConfirm.checked = false;
+          sttStatusEl.textContent = `Speech recognized (${Math.round((te.stt_confidence || 0) * 100)}% conf) — REVIEW & CHECK confirmation before sending.`;
+          previewISL();
+        } else if (te.warnings && te.warnings.length) {
+          sttStatusEl.textContent = te.warnings.join(" | ");
+        }
       }
     }
 
@@ -251,7 +363,7 @@
       ws.onopen = () => { wsStatusEl.textContent = "Connected"; wsStatusEl.className = "badge ok"; showBackendError(""); };
       ws.onmessage = (e) => { try { handleRoomEvent(JSON.parse(e.data)); } catch (err) { console.error(err); } };
       ws.onerror = () => { showBackendError("Backend WebSocket disconnected. Retrying..."); };
-      ws.onclose = () => { wsStatusEl.textContent = "Disconnected — retrying..."; wsStatusEl.className = "badge err"; reconnectTimer = setTimeout(connectWS, 2500); };
+      ws.onclose = () => { if (liveMicActive) stopLiveMic(false); wsStatusEl.textContent = "Disconnected — retrying..."; wsStatusEl.className = "badge err"; reconnectTimer = setTimeout(connectWS, 2500); };
     }
 
     async function transcribeAudioOnly(blob, encodingName) {
@@ -267,7 +379,8 @@
           docTextEl.value = data.transcript;
           lastSourceMode = "mic_edited";
           lastSttConfidence = data.stt_confidence;
-          sttStatusEl.textContent = `Transcribed (${Math.round(data.stt_confidence * 100)}% conf, ${data.stt_inference_ms} ms)` + (data.is_uncertain ? " [UNCERTAIN — please edit before sending]" : " — edit below if needed");
+          chkDocConfirm.checked = false;
+          sttStatusEl.textContent = `Transcribed (${Math.round(data.stt_confidence * 100)}% conf, ${data.stt_inference_ms} ms) — REVIEW & CHECK confirmation box before sending.`;
           await previewISL();
         } else {
           sttStatusEl.textContent = (data.warnings && data.warnings.length) ? data.warnings.join(" | ") : "No speech transcribed; please type message.";
@@ -277,28 +390,217 @@
       }
     }
 
+    // Compact Three.js Doctor Preview Avatar
+    const docPreviewState = {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(30, Math.max(docPreviewWrap.clientWidth, 320) / 190, 0.1, 1000),
+      renderer: new THREE.WebGLRenderer({ antialias: true }),
+      avatar: null,
+      initialBones: new Map(),
+      lastPlan: null,
+      queue: [],
+      running: false,
+      waitingPause: false,
+      pauseTimer: null,
+      genId: 0,
+    };
+    docPreviewState.scene.background = new THREE.Color(0x0f172a);
+    docPreviewState.camera.position.set(0, 1.38, 1.65);
+    docPreviewState.scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    const docKeyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    docKeyLight.position.set(1.2, 2.2, 2.0);
+    docPreviewState.scene.add(docKeyLight);
+    docPreviewState.renderer.setSize(Math.max(docPreviewWrap.clientWidth, 320), 190);
+    docPreviewWrap.appendChild(docPreviewState.renderer.domElement);
+
+    function applyDocNeutralPoseBaseline() {
+      if (!docPreviewState.avatar) return;
+      for (const [obj, t] of docPreviewState.initialBones.entries()) {
+        obj.position.set(t.px, t.py, t.pz);
+        obj.quaternion.set(t.qx, t.qy, t.qz, t.qw);
+        obj.scale.set(t.sx, t.sy, t.sz);
+      }
+      const poseRows = (docPreviewState.lastPlan && docPreviewState.lastPlan.default_pose && docPreviewState.lastPlan.default_pose[0]) || [];
+      poseRows.forEach(([bn, act, ax, lim]) => {
+        const obj = docPreviewState.avatar.getObjectByName(bn);
+        if (obj && obj[act] && typeof obj[act][ax] === "number") obj[act][ax] = lim;
+      });
+      docPreviewState.renderer.render(docPreviewState.scene, docPreviewState.camera);
+    }
+
+    function resetDocPreviewPose() {
+      if (docPreviewState.pauseTimer) { clearTimeout(docPreviewState.pauseTimer); docPreviewState.pauseTimer = null; }
+      docPreviewState.genId += 1;
+      docPreviewState.queue = [];
+      docPreviewState.running = false;
+      docPreviewState.waitingPause = false;
+      document.querySelectorAll("#preview-glosses .gloss-pill").forEach((el) => el.classList.remove("active"));
+      applyDocNeutralPoseBaseline();
+      docPreviewProgressEl.textContent = "Preview neutral rest pose.";
+    }
+
+    function loadDocPreviewAvatar(avatarId) {
+      docPreviewState.initialBones.clear();
+      if (docPreviewState.avatar) { docPreviewState.scene.remove(docPreviewState.avatar); docPreviewState.avatar = null; }
+      new THREE.GLTFLoader().load(`/api/v1/ai/signkit/assets/${avatarId}.glb`, (gltf) => {
+        gltf.scene.traverse((c) => {
+          if (c.type === "SkinnedMesh") c.frustumCulled = false;
+          if (c.isBone) docPreviewState.initialBones.set(c, { px: c.position.x, py: c.position.y, pz: c.position.z, qx: c.quaternion.x, qy: c.quaternion.y, qz: c.quaternion.z, qw: c.quaternion.w, sx: c.scale.x, sy: c.scale.y, sz: c.scale.z });
+        });
+        docPreviewState.avatar = gltf.scene;
+        docPreviewState.scene.add(docPreviewState.avatar);
+        resetDocPreviewPose();
+      });
+    }
+
+    function docTick(expectedGen) {
+      if (!docPreviewState.running || expectedGen !== docPreviewState.genId) return;
+      if (docPreviewState.queue.length === 0) {
+        docPreviewState.running = false;
+        resetDocPreviewPose();
+        docPreviewProgressEl.textContent = "Preview playback complete.";
+        return;
+      }
+      requestAnimationFrame(() => docTick(expectedGen));
+      if (docPreviewState.waitingPause) { docPreviewState.renderer.render(docPreviewState.scene, docPreviewState.camera); return; }
+      const item = docPreviewState.queue[0];
+      if (item && item.type === "marker") {
+        document.querySelectorAll("#preview-glosses .gloss-pill").forEach((el, i) => el.classList.toggle("active", i === item.index));
+        const modePrefix = item.step_kind === "alphabet"
+          ? `Word: ${item.source_word} | Letter: ${item.letter} (${(item.letter_index || 0) + 1}/${item.word_length || 1})`
+          : (item.step_kind === "word" && item.available ? `Word: ${item.gloss} (Word Animation)` : `Token: ${item.gloss} (Sign animation unavailable)`);
+        docPreviewProgressEl.textContent = `Step ${item.index + 1}/${item.total} | ${modePrefix}`;
+        docPreviewState.queue.shift();
+        return;
+      }
+      if (item && item.type === "neutral_reset") {
+        applyDocNeutralPoseBaseline();
+        docPreviewState.queue.shift();
+        return;
+      }
+      if (item && item.type === "pause") {
+        docPreviewState.waitingPause = true;
+        docPreviewState.queue.shift();
+        docPreviewState.pauseTimer = setTimeout(() => { if (expectedGen === docPreviewState.genId) docPreviewState.waitingPause = false; }, item.ms || 250);
+        docPreviewState.renderer.render(docPreviewState.scene, docPreviewState.camera);
+        return;
+      }
+      if (item && item.length > 0 && docPreviewState.avatar) {
+        const sp = 0.12;
+        for (let i = 0; i < item.length;) {
+          const [bn, act, ax, lim, sign] = item[i];
+          const obj = docPreviewState.avatar.getObjectByName(bn);
+          if (!obj || !obj[act]) { item.splice(i, 1); continue; }
+          if (sign === "+" && obj[act][ax] < lim) { obj[act][ax] = Math.min(obj[act][ax] + sp, lim); i++; }
+          else if (sign === "-" && obj[act][ax] > lim) { obj[act][ax] = Math.max(obj[act][ax] - sp, lim); i++; }
+          else { item.splice(i, 1); }
+        }
+      } else {
+        docPreviewState.waitingPause = true;
+        docPreviewState.queue.shift();
+        docPreviewState.pauseTimer = setTimeout(() => { if (expectedGen === docPreviewState.genId) docPreviewState.waitingPause = false; }, 250);
+      }
+      docPreviewState.renderer.render(docPreviewState.scene, docPreviewState.camera);
+    }
+
+    function playDocPreviewPlan(plan) {
+      if (!plan) return;
+      docPreviewState.lastPlan = plan;
+      resetDocPreviewPose();
+      const total = (plan.steps || []).length;
+      (plan.steps || []).forEach((s, idx) => {
+        docPreviewState.queue.push({
+          type: "marker", index: idx, total, gloss: s.gloss, available: s.available,
+          step_kind: s.step_kind || (s.available ? "word" : "caption_only"),
+          source_word: s.source_word || s.gloss, letter: s.letter, letter_index: s.letter_index, word_length: s.word_length,
+        });
+        if (s.available && s.keyframes && s.keyframes.length > 0) {
+          s.keyframes.forEach((ph) => { docPreviewState.queue.push(ph.map((c) => [...c])); docPreviewState.queue.push({ type: "pause", ms: 80 }); });
+          if (s.reset_neutral_after) docPreviewState.queue.push({ type: "neutral_reset" });
+          docPreviewState.queue.push({ type: "pause", ms: s.pause_after_ms ?? 250 });
+        } else {
+          docPreviewState.queue.push({ type: "pause", ms: s.pause_after_ms ?? 500 });
+        }
+      });
+      docPreviewState.running = true;
+      docTick(docPreviewState.genId);
+    }
+
+    async function loadClinical15Registry() {
+      try {
+        const resp = await fetch("/api/v1/ai/signkit/clinical-expressions");
+        const reg = await resp.json();
+        if (!resp.ok) return;
+        exprSummaryEl.textContent = `${reg.total_target_expressions} Target | ${reg.fully_animated_expressions} Fully Anim | ${reg.caption_only_expressions} Caption-Only | ${reg.expert_approved_expressions} Expert Approved`;
+        exprSelectEl.textContent = "";
+        (reg.expressions || []).forEach((e) => {
+          const opt = document.createElement("option");
+          opt.value = e.english_phrase;
+          opt.textContent = `#${e.order_index} ${e.english_phrase} [${e.coverage_status}]`;
+          exprSelectEl.appendChild(opt);
+        });
+      } catch (_) {}
+    }
+
     async function previewISL() {
       const txt = docTextEl.value.trim();
       if (!txt) return;
       try {
-        const resp = await fetch("/api/v1/ai/signkit/playback-plan", {
+        const resp = await fetch("/api/v1/ai/signkit/clinical-expressions/match", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: txt, avatar_id: document.getElementById("avatar-select").value }),
+          body: JSON.stringify({
+            text: txt,
+            stt_confidence: lastSourceMode === "mic_edited" ? lastSttConfidence : null,
+            fallback_mode: chkEnglishFingerspell.checked ? "english_fingerspelling" : "caption_only",
+            letter_pause_ms: Number(docLetterPauseInput.value || 250),
+            avatar_id: document.getElementById("avatar-select").value,
+          }),
         });
-        const plan = await resp.json();
-        if (!resp.ok) throw new Error(plan.message || plan.detail || `HTTP ${resp.status}`);
-        previewEngEl.textContent = `Doctor English: "${txt}"`;
-        previewGlossesEl.innerHTML = "";
+        const res = await resp.json();
+        if (!resp.ok) throw new Error(res.message || res.detail || `HTTP ${resp.status}`);
+        const plan = res.playback_plan;
+        const mr = res.match_result || {};
+        docPreviewState.lastPlan = plan;
+        btnDocPlay.disabled = false;
+        btnDocReplay.disabled = false;
+
+        docPlaybackModeEl.textContent = plan.mode_label || (chkEnglishFingerspell.checked ? "English Fingerspelling" : "Caption Fallback");
+        docPlaybackModeEl.className = "badge " + (plan.playback_mode === "english_fingerspelling_fallback" ? "ok" : "warn");
+
+        previewEngEl.textContent = `Doctor English: "${res.english_text}"`;
+        if (mr.matched && mr.expression) {
+          previewExprBadgeEl.textContent = `${mr.expression.expression_id} (${mr.coverage_status})`;
+          previewExprBadgeEl.className = "badge " + (mr.coverage_status === "fully_animated" ? "ok" : "warn");
+          previewExprDetailEl.textContent = `Registry Match: #${mr.expression.order_index} "${mr.expression.english_phrase}" | Playback: ${plan.mode_label} | Expert ISL: ${mr.expression.expert_validation_status}`;
+        } else {
+          previewExprBadgeEl.textContent = mr.match_reason || "custom_phrase";
+          previewExprBadgeEl.className = "badge warn";
+          previewExprDetailEl.textContent = `No locked registry match (${mr.match_reason || "custom"}); preserving exact clinical text (${plan.mode_label}).`;
+        }
+
+        previewGlossesEl.textContent = "";
         (plan.steps || []).forEach((s) => {
           const span = document.createElement("span");
           span.className = "gloss-pill" + (s.available ? "" : " missing");
-          span.textContent = s.available ? s.gloss : `${s.gloss} (caption fallback)`;
+          if (s.step_kind === "alphabet" && s.available) {
+            span.textContent = `${s.source_word}:${s.gloss}`;
+          } else if (s.available) {
+            span.textContent = `${s.gloss} (Word Anim)`;
+          } else {
+            span.textContent = `${s.gloss} (Sign animation unavailable)`;
+          }
           previewGlossesEl.appendChild(span);
         });
-        if (plan.warnings && plan.warnings.length) {
+        const total = (plan.steps || []).length;
+        const mapped = (plan.steps || []).filter((s) => s.available).length;
+        const expVal = Number(plan.expert_validated_animated_count || 0);
+        const pct = total ? Math.round((mapped / total) * 100) : 0;
+        previewCoverageEl.textContent = `${plan.mode_label}: ${mapped} / ${total} animated steps (${pct}%, unverified Sign-Kit) | Verified ISL Signs: ${expVal} | Unavailable/Caption-only: ${total - mapped}`;
+        const warns = res.warnings || [];
+        if (warns.length) {
           previewWarnEl.style.display = "block";
-          previewWarnEl.textContent = plan.warnings.join(" | ");
+          previewWarnEl.textContent = warns.join(" | ");
         } else {
           previewWarnEl.style.display = "none";
         }
@@ -310,6 +612,10 @@
     async function sendDoctorResponse() {
       const txt = docTextEl.value.trim();
       if (!txt) { showBackendError("Enter or transcribe a doctor message before sending."); return; }
+      if (!chkDocConfirm.checked) {
+        showBackendError("Doctor confirmation required: review the English transcript and check the confirmation box before sending to Patient.");
+        return;
+      }
       try {
         const msgId = `doc-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
         const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/doctor-response`, {
@@ -320,6 +626,9 @@
             text: txt,
             source_mode: lastSourceMode,
             stt_confidence: lastSttConfidence,
+            doctor_confirmed: true,
+            fallback_mode: chkEnglishFingerspell.checked ? "english_fingerspelling" : "caption_only",
+            letter_pause_ms: Number(docLetterPauseInput.value || 250),
             avatar_id: document.getElementById("avatar-select").value,
           }),
         });
@@ -347,19 +656,115 @@
           await transcribeAudioOnly(blob, "webm");
         };
         mediaRecorder.start(250);
+        const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: listening"; mb.className = "badge ok"; }
         btnMicStart.disabled = true;
         btnMicStop.disabled = false;
+        btnLiveMicStart.disabled = true;
         sttStatusEl.textContent = "Listening to doctor microphone...";
       } catch (err) {
+        const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: unavailable"; mb.className = "badge err"; }
+        btnMicStart.disabled = false;
+        btnMicStop.disabled = true;
+        btnLiveMicStart.disabled = false;
         sttStatusEl.textContent = `Microphone error: ${err.message || err}. Use typed fallback.`;
       }
     });
 
     btnMicStop.addEventListener("click", () => {
+      if (liveMicActive) { stopLiveMic(false); return; }
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: idle"; mb.className = "badge"; }
       btnMicStart.disabled = false;
       btnMicStop.disabled = true;
+      btnLiveMicStart.disabled = false;
     });
+
+    function downsampleFloat32ToInt16Base64(floatBuf, inRate, outRate = 16000) {
+      const ratio = inRate / outRate;
+      const outLen = Math.max(1, Math.floor(floatBuf.length / ratio));
+      const pcm = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const s = Math.max(-1, Math.min(1, floatBuf[Math.floor(i * ratio)] || 0));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      const bytes = new Uint8Array(pcm.buffer);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function stopLiveMic(interrupted = false) {
+      liveMicActive = false;
+      if (liveAudioProc) { try { liveAudioProc.disconnect(); } catch (_) {} liveAudioProc = null; }
+      if (liveAudioCtx) { try { liveAudioCtx.close(); } catch (_) {} liveAudioCtx = null; }
+      if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+      btnLiveMicStart.disabled = false;
+      btnLiveMicInterrupt.disabled = true;
+      btnMicStart.disabled = false;
+      btnMicStop.disabled = true;
+      const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: idle"; mb.className = "badge"; }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        if (interrupted) {
+          ws.send(JSON.stringify({ type: "doctor_audio_interrupt" }));
+          sttStatusEl.textContent = "Live mic stream interrupted; edit below or use typed fallback.";
+        } else {
+          ws.send(JSON.stringify({
+            type: "doctor_audio_stop",
+            auto_send: false,
+            avatar_id: document.getElementById("avatar-select").value,
+          }));
+          sttStatusEl.textContent = "Finalizing live mic speech...";
+        }
+      }
+    }
+
+    btnLiveMicStart.addEventListener("click", async () => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { showBackendError("WebSocket is not connected yet."); return; }
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Microphone API unavailable; use audio upload or typed fallback.");
+        }
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (liveAudioCtx.state === "suspended") await liveAudioCtx.resume();
+        const src = liveAudioCtx.createMediaStreamSource(micStream);
+        liveAudioProc = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+        let acc = [];
+        liveAudioProc.onaudioprocess = (e) => {
+          if (!liveMicActive || !ws || ws.readyState !== WebSocket.OPEN) return;
+          const ch = e.inputBuffer.getChannelData(0);
+          acc.push(new Float32Array(ch));
+          const totalLen = acc.reduce((a, b) => a + b.length, 0);
+          if (totalLen >= liveAudioCtx.sampleRate * 0.5) {
+            const merged = new Float32Array(totalLen);
+            let off = 0;
+            for (const c of acc) { merged.set(c, off); off += c.length; }
+            acc = [];
+            ws.send(JSON.stringify({
+              type: "doctor_audio_chunk",
+              encoding: "pcm_s16le",
+              sample_rate_hz: 16000,
+              audio_b64: downsampleFloat32ToInt16Base64(merged, liveAudioCtx.sampleRate, 16000),
+            }));
+          }
+        };
+        src.connect(liveAudioProc);
+        liveAudioProc.connect(liveAudioCtx.destination);
+        liveMicActive = true;
+        btnLiveMicStart.disabled = true;
+        btnLiveMicInterrupt.disabled = false;
+        btnMicStart.disabled = true;
+        btnMicStop.disabled = false;
+        btnLiveMicStart.disabled = true;
+        const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: live WS"; mb.className = "badge ok"; }
+        sttStatusEl.textContent = "Streaming live audio chunks -> Faster-Whisper STT...";
+      } catch (err) {
+        stopLiveMic(false);
+        sttStatusEl.textContent = `Live mic error: ${err.message || err}. Use typed fallback.`;
+      }
+    });
+
+    btnLiveMicInterrupt.addEventListener("click", () => stopLiveMic(true));
 
     audioUploadEl.addEventListener("change", async (e) => {
       const f = e.target.files[0];
@@ -368,6 +773,14 @@
       await transcribeAudioOnly(f, ["wav", "webm", "opus"].includes(ext) ? ext : "wav");
       audioUploadEl.value = "";
     });
+
+    async function fillDemoBSentence(text) {
+      docTextEl.value = text;
+      lastSourceMode = "typed";
+      lastSttConfidence = null;
+      chkDocConfirm.checked = true;
+      await previewISL();
+    }
 
     async function triggerSample(scenarioId) {
       try {
@@ -391,11 +804,33 @@
       }
     }
 
-    docTextEl.addEventListener("input", () => { if (lastSourceMode !== "mic_edited") lastSourceMode = "typed"; });
+    docLetterPauseInput.addEventListener("input", () => { docLetterPauseValEl.textContent = String(docLetterPauseInput.value); });
+    chkEnglishFingerspell.addEventListener("change", () => { if (docTextEl.value.trim()) previewISL(); });
+    docTextEl.addEventListener("input", () => { if (lastSourceMode !== "mic_edited") { lastSourceMode = "typed"; chkDocConfirm.checked = true; } });
+    document.getElementById("avatar-select").addEventListener("change", (e) => loadDocPreviewAvatar(e.target.value));
+    btnLoadExpr.addEventListener("click", () => { if (exprSelectEl.value) fillDemoBSentence(exprSelectEl.value); });
+    btnClearTranscript.addEventListener("click", () => {
+      docTextEl.value = "";
+      lastSourceMode = "typed";
+      lastSttConfidence = null;
+      chkDocConfirm.checked = false;
+      previewEngEl.textContent = "—";
+      previewExprBadgeEl.textContent = "cleared";
+      previewExprDetailEl.textContent = "Transcript cleared.";
+      previewGlossesEl.textContent = "";
+      previewCoverageEl.textContent = "Animation Coverage: —";
+      previewWarnEl.style.display = "none";
+      resetDocPreviewPose();
+    });
+    btnDocPlay.addEventListener("click", () => { if (docPreviewState.lastPlan) playDocPreviewPlan(docPreviewState.lastPlan); });
+    btnDocReplay.addEventListener("click", () => { if (docPreviewState.lastPlan) playDocPreviewPlan(docPreviewState.lastPlan); });
+    btnDocReset.addEventListener("click", resetDocPreviewPose);
     document.getElementById("btn-preview-isl").addEventListener("click", previewISL);
     document.getElementById("btn-send-patient").addEventListener("click", sendDoctorResponse);
     document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); historyListEl.innerHTML = ""; connectWS(); });
 
+    loadDocPreviewAvatar("ybot");
+    loadClinical15Registry();
     connectWS();
   </script>
 </body>

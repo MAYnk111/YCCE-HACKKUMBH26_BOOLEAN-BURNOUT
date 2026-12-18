@@ -3,17 +3,28 @@
 from __future__ import annotations
 
 import logging
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, Field
 
 from cedalion.api.deps import AppContainer, get_container
 from cedalion.core.security import AuthContext, get_current_user
 from cedalion.language.gloss_reconstructor import GlossReconstructor
 from cedalion.ml.clinical_recognition import ClinicalRecognitionPipeline
+from cedalion.ml.model_comparison import INTERNAL_SPLIT_WARNING, extract_video_landmarks_once
+from cedalion.signkit.vocabulary_expansion import build_vocabulary_expansion_report
+from cedalion.vision.diagnostics import (
+    get_mediapipe_landmark_schema,
+    inspect_feature_pipeline,
+    inspect_landmark_frame,
+)
+from cedalion.vision.features import frames_to_raw_sequence
+from cedalion.schemas.sign_recognition import LandmarkFrame
 from cedalion.schemas.consultation_live import (
     ConsultationMessageRecord,
     ConsultationRoomStateResponse,
@@ -36,8 +47,8 @@ def _service_status_snapshot(container: AppContainer) -> dict[str, Any]:
         "signkit_ready": container.signkit_adapter.is_ready,
         "cedalion_ctc_trained": container.sign_recognizer._model_loaded,  # noqa: SLF001
         "limitations": [
-            "CedalionCTCTransformer has 0 trained checkpoints on disk.",
-            "OpenHands SL-GCN is an isolated-sign baseline (263 INCLUDE classes, 15-video Electronics test evaluation only).",
+            "OpenHands SL-GCN is active as an isolated-sign baseline (263 INCLUDE classes, 15-video Electronics evaluation only).",
+            "Experimental Phase 4G CTC models (Transformer/BiGRU) remain disabled pending compositional/signer-verified data.",
             "Clinical vocabulary coverage is incomplete (53/89 clinical glosses uncollected; no continuous clinical validation).",
         ],
     }
@@ -53,34 +64,7 @@ def _build_doctor_signed_payload(
     req: DoctorResponseBroadcastRequest,
     container: AppContainer,
 ) -> DoctorSignedBroadcastPayload:
-    t0 = time.perf_counter()
-    conv = container.text_to_isl.convert(req.text)
-    plan = container.signkit_adapter.build_playback_plan(
-        conv.glosses,
-        caption_text=conv.high_contrast_caption,
-        non_manual_cues=conv.non_manual_cues,
-        avatar_id=req.avatar_id,
-        speed=req.speed,
-        pause_ms=req.pause_ms,
-    )
-    warnings = list(conv.warnings)
-    for w in plan.warnings:
-        if w not in warnings:
-            warnings.append(w)
-    if req.is_prepared_sample:
-        warnings.insert(0, "PREPARED DEMO SAMPLE — not live microphone speech.")
-    delivery_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-    return DoctorSignedBroadcastPayload(
-        transcript=req.text,
-        source_mode=req.source_mode,
-        stt_confidence=req.stt_confidence,
-        isl_glosses=conv.glosses,
-        non_manual_cues=conv.non_manual_cues,
-        clinical_slots=conv.clinical_slots,
-        playback_plan=plan,
-        warnings=warnings,
-        delivery_latency_ms=delivery_ms,
-    )
+    return container.realtime_bridge.build_doctor_signed_payload(req)
 
 
 def _html_file(filename: str) -> str:
@@ -224,6 +208,12 @@ async def post_doctor_response(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    if not payload.doctor_confirmed:
+        raise HTTPException(
+            status_code=422,
+            detail="Doctor confirmation is required before transmitting recognized speech or clinical text to the patient.",
+        )
+
     signed = _build_doctor_signed_payload(payload, container)
     rec = ConsultationMessageRecord(
         message_id=payload.message_id,
@@ -329,4 +319,350 @@ async def reset_consultation(
         cid = validate_consultation_id(consultation_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    container.realtime_bridge.reset_room(cid)
     return await container.consultation_hub.reset_room(cid)
+
+
+class MentoringTestClipRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01")
+    clip_id: str = Field(min_length=3, max_length=300)
+
+
+class DebugSequenceInspectRequest(BaseModel):
+    frames: list[LandmarkFrame] = Field(min_length=1, max_length=600)
+    window_size: int = Field(default=16, ge=2, le=64)
+    frame_sample_index: int = Field(default=-1, ge=-1, le=599)
+
+
+class DebugReplayRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01")
+    frames: list[LandmarkFrame] = Field(min_length=1, max_length=600)
+    window_size: int = Field(default=16, ge=2, le=64)
+    stride: int = Field(default=8, ge=1, le=32)
+    frame_sample_index: int = Field(default=-1, ge=-1, le=599)
+    live_predictions: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+
+
+@router.get(
+    "/mentoring/models-status",
+    summary="Mentoring-only inspection of checkpoint readiness and held-out test clip catalog",
+)
+async def mentoring_models_status(
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    clin_rec = container.ensure_openhands_clinical_recognizer()
+    clips = container.model_comparison.list_held_out_test_clips()
+    return {
+        "mentoring_only": True,
+        "protocol_warning": INTERNAL_SPLIT_WARNING,
+        "models": container.model_comparison.checkpoint_status_summary(clinical_recognizer=clin_rec),
+        "held_out_test_clips": [
+            {
+                "clip_id": c.clip_id,
+                "dataset": c.dataset,
+                "label_summary": c.label_summary,
+                "ground_truth_glosses": c.ground_truth_glosses,
+                "protocol": c.protocol,
+            }
+            for c in clips
+        ],
+    }
+
+
+@router.get(
+    "/mentoring/vocabulary-plan",
+    summary="Mentoring-only Sign-Kit inventory, licensing audit, rig limits, and 10-category expansion plan",
+)
+async def mentoring_vocabulary_plan(
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    clinical_manifest = container.settings.data_dir / "clinical_eval" / "phrases_manifest.json"
+    if not clinical_manifest.is_file():
+        clinical_manifest = Path(__file__).resolve().parents[4] / "data" / "clinical_eval" / "phrases_manifest.json"
+    return {
+        "mentoring_only": True,
+        "signkit_coverage": container.signkit_adapter.coverage_report(clinical_manifest_path=clinical_manifest),
+        "expansion_plan": build_vocabulary_expansion_report(),
+    }
+
+
+@router.get(
+    "/mentoring/clip-video",
+    summary="Stream an allowlisted held-out test clip read-only for Demo A mentoring video preview",
+)
+async def mentoring_clip_video(
+    clip_id: str = Query(..., min_length=3, max_length=300),
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> FileResponse:
+    clip = container.model_comparison.get_held_out_clip(clip_id)
+    if clip is None or not clip.video_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Held-out clip '{clip_id}' not found.")
+    ext = clip.video_path.suffix.lower()
+    media = "video/mp4" if ext == ".mp4" else ("video/quicktime" if ext == ".mov" else "application/octet-stream")
+    return FileResponse(clip.video_path, media_type=media, filename=clip.video_path.name)
+
+
+@router.post(
+    "/mentoring/compare-models/video",
+    summary="Mentoring-only 3-model comparison on a single patient video upload (experimental models stay isolated)",
+)
+async def mentoring_compare_video(
+    video: UploadFile = File(...),
+    session_id: str = Form(default="cedalion-demo-01"),
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        cid = validate_consultation_id(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_bytes = await video.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=422, detail="Uploaded video file is empty.")
+
+    mp_model = container.landmark_processor._model_path  # noqa: SLF001
+    if not container.landmark_processor.is_mediapipe_ready or mp_model is None:
+        raise HTTPException(status_code=503, detail="MediaPipe HolisticLandmarker model bundle is unavailable.")
+
+    suffix = Path(video.filename or "clip.mp4").suffix or ".mp4"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(raw_bytes)
+            tmp_path = Path(tmp.name)
+        _, raw_seq, valid_hands = extract_video_landmarks_once(tmp_path, mp_model)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Video decoding/extraction failed: {exc}") from exc
+    finally:
+        if tmp_path is not None and tmp_path.is_file():
+            tmp_path.unlink(missing_ok=True)
+
+    clin_rec = container.ensure_openhands_clinical_recognizer()
+    return container.model_comparison.compare_raw_sequence(
+        raw_seq,
+        clinical_recognizer=clin_rec,
+        session_id=cid,
+        input_source=f"uploaded_video:{video.filename or 'webcam_sign.webm'}",
+        valid_hand_frames=valid_hands,
+    )
+
+
+@router.post(
+    "/mentoring/compare-models/test-clip",
+    summary="Mentoring-only 3-model comparison on a held-out labelled test clip (never edits clinical room history)",
+)
+async def mentoring_compare_test_clip(
+    payload: MentoringTestClipRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        cid = validate_consultation_id(payload.session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    clip = container.model_comparison.get_held_out_clip(payload.clip_id)
+    if clip is None:
+        raise HTTPException(status_code=404, detail=f"Held-out test clip '{payload.clip_id}' not found on disk.")
+
+    mp_model = container.landmark_processor._model_path  # noqa: SLF001
+    if not container.landmark_processor.is_mediapipe_ready or mp_model is None:
+        raise HTTPException(status_code=503, detail="MediaPipe HolisticLandmarker model bundle is unavailable.")
+
+    try:
+        frames, raw_seq, valid_hands = extract_video_landmarks_once(clip.video_path, mp_model)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Held-out test clip extraction failed: {exc}") from exc
+
+    clin_rec = container.ensure_openhands_clinical_recognizer()
+    comparison = container.model_comparison.compare_raw_sequence(
+        raw_seq,
+        clinical_recognizer=clin_rec,
+        session_id=cid,
+        input_source=clip.clip_id,
+        valid_hand_frames=valid_hands,
+        ground_truth_glosses=clip.ground_truth_glosses,
+        ground_truth_protocol=clip.protocol,
+    )
+    return comparison
+
+
+@router.get(
+    "/mentoring/debug/schema",
+    summary="Authoritative MediaPipe landmark topology and tensor schema for Recognition Debug Mode",
+)
+def mentoring_debug_schema(_: AuthContext = Depends(get_current_user)) -> dict[str, Any]:
+    return get_mediapipe_landmark_schema()
+
+
+@router.post(
+    "/mentoring/debug/inspect-sequence",
+    summary="Read-only inspection of captured LandmarkFrames and (T,654)/(2,T,27) features",
+)
+def mentoring_debug_inspect_sequence(
+    payload: DebugSequenceInspectRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    raw_seq = frames_to_raw_sequence(payload.frames)
+    features = inspect_feature_pipeline(
+        raw_seq,
+        buffer_depth=len(payload.frames),
+        window_size=payload.window_size,
+        frame_sample_index=payload.frame_sample_index,
+    )
+    frame_stats = [
+        {
+            "frame_index": f.frame_index,
+            "timestamp_ms": f.timestamp_ms,
+            "counts": diag["counts"],
+            "tracking_status": diag["tracking_status"],
+            "non_finite_coordinate_count": diag["validity"]["non_finite_coordinate_count"],
+        }
+        for f in payload.frames
+        for diag in [inspect_landmark_frame(f)]
+    ]
+    return {
+        "frame_count": len(payload.frames),
+        "features": features,
+        "frame_summaries": frame_stats,
+        "isolated_from_clinical_history": True,
+    }
+
+
+@router.post(
+    "/mentoring/debug/replay",
+    summary="Local-only landmark replay through existing streaming & OpenHands pipeline without modifying clinical room history",
+)
+def mentoring_debug_replay(
+    payload: DebugReplayRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    try:
+        cid = validate_consultation_id(payload.session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    frames = list(payload.frames)
+    raw_seq = frames_to_raw_sequence(frames)
+    features = inspect_feature_pipeline(
+        raw_seq,
+        buffer_depth=len(frames),
+        window_size=payload.window_size,
+        frame_sample_index=payload.frame_sample_index,
+    )
+
+    backend, stream_pipe = container.realtime_bridge.create_isolated_debug_pipeline(
+        window_size=payload.window_size,
+        stride=payload.stride,
+    )
+    window_events: list[dict[str, Any]] = []
+    for fr in frames:
+        partials, uncertainties = stream_pipe.push_frames([fr])
+        if partials:
+            snap = stream_pipe.debug_snapshot()
+            for p_evt in partials:
+                window_events.append(
+                    {
+                        "window_id": p_evt.window_id,
+                        "timestamp_ms": fr.timestamp_ms,
+                        "partial_gloss": p_evt.partial_gloss,
+                        "confidence": p_evt.confidence,
+                        "is_stable": p_evt.is_stable,
+                        "latency_ms": p_evt.inference_latency_ms,
+                        "top_predictions": snap.get("top_predictions", []),
+                        "stability_progress": snap.get("stability_progress"),
+                        "low_or_unknown": bool(p_evt.partial_gloss is None or p_evt.confidence < 0.55),
+                        "uncertainty_count": len(uncertainties),
+                    }
+                )
+    finalized = stream_pipe.finalize_utterance()
+
+    full_clip_out: dict[str, Any]
+    if backend.model_mode == "mock" or not container.clinical_recognizer.is_ready:
+        win_pred = backend.predict_window(raw_seq)
+        full_clip_out = {
+            "backend": backend.name,
+            "recognized_sign": win_pred.gloss,
+            "confidence": round(float(win_pred.confidence), 4),
+            "top_predictions": [
+                {"canonical_gloss": g, "confidence": round(float(c), 4)}
+                for g, c in win_pred.top_k[:5]
+            ],
+            "clinical_english": win_pred.clinical_english,
+            "needs_confirmation": win_pred.needs_confirmation,
+            "clarification_prompt": win_pred.clarification_prompt,
+            "warnings": win_pred.warnings,
+            "latency_ms": win_pred.inference_latency_ms,
+        }
+    else:
+        clin_rec = container.ensure_openhands_clinical_recognizer()
+        rec_out = clin_rec.recognize_raw_sequence(raw_seq, top_k=5)
+        full_clip_out = {
+            "backend": "openhands_slgcn_isolated",
+            "recognized_sign": rec_out.recognized_sign,
+            "raw_label": rec_out.raw_label,
+            "confidence": rec_out.confidence,
+            "confidence_level": rec_out.confidence_level.value,
+            "clinical_mapping_status": rec_out.clinical_mapping_status,
+            "top_predictions": [
+                {
+                    "canonical_gloss": c.canonical_gloss,
+                    "raw_label": c.raw_label,
+                    "confidence": c.confidence,
+                    "clinical_status": c.clinical_status,
+                    "clinical_note": c.clinical_note,
+                }
+                for c in rec_out.top_predictions[:5]
+            ],
+            "clinical_english": rec_out.clinical_english,
+            "needs_confirmation": rec_out.needs_confirmation,
+            "clarification_prompt": rec_out.clarification_prompt,
+            "warnings": rec_out.warnings,
+            "latency_ms": rec_out.latency_ms,
+        }
+
+    live_glosses = [str(item.get("raw_gloss") or item.get("partial_gloss") or "") for item in payload.live_predictions if item]
+    replay_glosses = [str(w.get("partial_gloss") or "") for w in window_events]
+    exact_parity = bool(live_glosses) and (live_glosses == replay_glosses)
+
+    frame_summaries = [
+        {
+            "frame_index": f.frame_index,
+            "timestamp_ms": f.timestamp_ms,
+            "completeness_pct": diag["counts"]["completeness_pct"],
+            "missing_left_hand": diag["counts"]["missing_left_hand"],
+            "missing_right_hand": diag["counts"]["missing_right_hand"],
+            "non_finite_coordinate_count": diag["validity"]["non_finite_coordinate_count"],
+        }
+        for f in frames
+        for diag in [inspect_landmark_frame(f)]
+    ]
+
+    return {
+        "session_id": cid,
+        "isolated_from_clinical_history": True,
+        "persisted_to_disk": False,
+        "calibration_note": "Model confidence values are uncalibrated OpenHands SL-GCN softmax scores (not calibrated probabilities or clinical certainty).",
+        "frame_count": len(frames),
+        "full_sequence_prediction": full_clip_out,
+        "streaming_replay": {
+            "window_size": payload.window_size,
+            "stride": payload.stride,
+            "windows": window_events,
+            "finalized": finalized.model_dump(mode="json"),
+        },
+        "live_vs_replay": {
+            "live_window_glosses": live_glosses,
+            "replay_window_glosses": replay_glosses,
+            "exact_window_parity": exact_parity if live_glosses else None,
+        },
+        "features": features,
+        "frame_summaries": frame_summaries,
+    }

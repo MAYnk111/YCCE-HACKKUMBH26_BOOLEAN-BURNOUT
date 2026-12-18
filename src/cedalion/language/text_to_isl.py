@@ -180,12 +180,21 @@ class TextToISLConverter:
 
         non_manual_cues: list[str] = []
         sentence_type = "statement"
+        is_neg_imperative = (
+            len(raw_tokens) >= 2
+            and raw_tokens[0] == "do"
+            and raw_tokens[1] in _NEGATION_TOKENS
+        )
         if negations:
             non_manual_cues.append("head_shake")
         if wh_words:
             sentence_type = "wh_question"
             non_manual_cues.append("brow_furrow_wh_question")
-        elif "?" in normalized_caption or (raw_tokens and raw_tokens[0] in {"do", "does", "did", "are", "is", "can", "will"}):
+        elif "?" in normalized_caption or (
+            raw_tokens
+            and raw_tokens[0] in {"do", "does", "did", "are", "is", "can", "will"}
+            and not is_neg_imperative
+        ):
             sentence_type = "yes_no_question"
             non_manual_cues.append("eyebrow_raise_yes_no_question")
 

@@ -1,0 +1,40 @@
+{
+  "extraction_status_counts": {
+    "extracted": 679
+  },
+  "total_npz_size_mb": 33.06,
+  "quality_ok_ratio_mean": 0.933,
+  "quality_ok_ratio_min": 0.0625,
+  "sequence_frames_min": 25,
+  "sequence_frames_mean": 95.94,
+  "sequence_frames_max": 1500,
+  "pose_valid_rate_mean": 1.0,
+  "either_hand_valid_rate_mean": 0.7649,
+  "face_valid_rate_mean": 0.9929,
+  "zero_hand_clips": 0,
+  "vocab_num_classes_with_specials": 170,
+  "blank_id": 0,
+  "unk_id": 1,
+  "ctc_manifest_validation": {
+    "manifest_path": "C:\\Users\\ADMIN\\cedalion_data\\datasets\\isl_csltr\\metadata\\internal_benchmark_manifest.json",
+    "total_samples": 679,
+    "valid_samples": 679,
+    "issue_count": 0,
+    "issues": [],
+    "vocab_size": 170,
+    "path_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "val_test": 0
+    },
+    "signer_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "val_test": 0
+    },
+    "passed": true
+  },
+  "ram_avail_gb": 0.93,
+  "disk_free_gb": 121.03,
+  "demo_health": "ok"
+}

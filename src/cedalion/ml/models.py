@@ -46,6 +46,10 @@ class SinusoidalPositionalEncoding(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         seq_len = x.size(1)
+        if seq_len > self.pe.size(1):
+            raise ValueError(
+                f"Sequence length {seq_len} exceeds SinusoidalPositionalEncoding max_len={self.pe.size(1)}."
+            )
         return x + self.pe[:, :seq_len]
 
 

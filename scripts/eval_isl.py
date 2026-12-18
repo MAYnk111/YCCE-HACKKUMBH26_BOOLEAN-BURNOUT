@@ -20,7 +20,8 @@ def main() -> int:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--split", default="test")
     parser.add_argument("--task", choices=["isolated", "ctc"], default="ctc")
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--max-frames", type=int, default=0, help="Max sequence frames (<=0 disables truncation).")
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
 
@@ -48,7 +49,13 @@ def main() -> int:
         print(f"No samples found for split='{args.split}' in {args.manifest}.", file=sys.stderr)
         return 2
 
-    loader = DataLoader(NPZLandmarkDataset(samples, vocab), batch_size=args.batch_size, shuffle=False, collate_fn=collate_sequence_batch)
+    max_frames = None if args.max_frames <= 0 else args.max_frames
+    loader = DataLoader(
+        NPZLandmarkDataset(samples, vocab, max_frames=max_frames),
+        batch_size=args.batch_size,
+        shuffle=False,
+        collate_fn=collate_sequence_batch,
+    )
     val_loss, metrics = evaluate_model(
         model,
         loader,

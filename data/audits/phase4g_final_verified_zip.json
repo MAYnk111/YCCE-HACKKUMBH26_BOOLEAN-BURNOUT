@@ -1,0 +1,18 @@
+{
+  "zip_path": "C:\\Users\\ADMIN\\Downloads\\ISL_CSLRT_Corpus (1).zip",
+  "zip_size_bytes": 8905822924,
+  "total_central_directory_entries": 22073,
+  "directory_entries": 999,
+  "file_entries_tested": 21074,
+  "compression_methods": {
+    "8": 21074
+  },
+  "passed_entries": 21074,
+  "failed_entries": 0,
+  "passed_before_first_failure": 21074,
+  "passed_after_first_failure": 0,
+  "failure_span_header_min_offset": null,
+  "failure_span_end_max_offset": null,
+  "failure_error_summary": {},
+  "first_recorded_failures": []
+}

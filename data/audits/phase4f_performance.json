@@ -1,0 +1,16 @@
+{
+  "hardware": {
+    "device": "cuda",
+    "stt_ready": true
+  },
+  "patient_mock_capture_to_events_ms_20_frames": 0.929,
+  "patient_mock_peak_window_inf_ms": 0.015,
+  "patient_buffer_max_depth": 20,
+  "patient_overlap_dups_suppressed": 1,
+  "patient_backpressure_frames_dropped": 21,
+  "doctor_whisper_1_5s_audio_stt_ms": 56.35,
+  "doctor_text_to_isl_plus_signkit_ms": 0.463,
+  "avatar_queue_scheduling_ms": 0.142,
+  "ws_ephemeral_delivery_ms": 0.38,
+  "note": "Capture/backpressure timings use MockStreamingRecognizer; OpenHands real 15-clip post-extraction baseline is 719.64 ms mean in phase4e_15clips_eval.json."
+}
