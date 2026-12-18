@@ -143,3 +143,64 @@ class OpenHandsSubprocessRunner:
             check=True,
         )
         return json.loads(res.stdout.strip().splitlines()[-1])
+
+    def predict_batch_pose27(
+        self,
+        clips_ctv: list[np.ndarray],
+        *,
+        top_k: int = 5,
+    ) -> dict[str, object]:
+        """Load SL-GCN once in .venv_openhands and return logits, top-k predictions, and GPU timings."""
+        if not self.is_available:
+            raise FileNotFoundError("OpenHands venv or checkpoint files not found.")
+
+        script = "\n".join(
+            [
+                "import json, sys, time, torch, omegaconf",
+                "from openhands.models.loader import get_model",
+                "payload = json.loads(sys.stdin.read())",
+                "cfg = omegaconf.OmegaConf.load(payload['cfg'])",
+                "dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu')",
+                "t_load0 = time.perf_counter()",
+                "ckpt = torch.load(payload['ckpt'], map_location='cpu', weights_only=False)",
+                "sd = {k.replace('model.', '', 1): v for k, v in ckpt['state_dict'].items() if k.startswith('model.')}",
+                "m = get_model(cfg.model, in_channels=2, num_class=263)",
+                "m.load_state_dict(sd, strict=False)",
+                "m.to(dev).eval()",
+                "load_ms = round((time.perf_counter() - t_load0) * 1000.0, 2)",
+                "if dev.type == 'cuda': torch.cuda.reset_peak_memory_stats(dev)",
+                "logits_list, infer_ms_list, top_idxs, top_probs = [], [], [], []",
+                "top_k = int(payload['top_k'])",
+                "with torch.no_grad():",
+                "    for frames in payload['clips']:",
+                "        x = torch.tensor(frames, dtype=torch.float32, device=dev).unsqueeze(0)",
+                "        if dev.type == 'cuda': torch.cuda.synchronize(dev)",
+                "        t0 = time.perf_counter()",
+                "        out = m(x)[0]",
+                "        if dev.type == 'cuda': torch.cuda.synchronize(dev)",
+                "        infer_ms_list.append(round((time.perf_counter() - t0) * 1000.0, 2))",
+                "        probs = torch.softmax(out, dim=-1)",
+                "        vals, idxs = torch.topk(probs, k=top_k)",
+                "        logits_list.append(out.detach().cpu().tolist())",
+                "        top_idxs.append(idxs.detach().cpu().tolist())",
+                "        top_probs.append([round(float(v), 4) for v in vals.detach().cpu().tolist()])",
+                "peak_vram_mb = round((torch.cuda.max_memory_allocated(dev) / (1024 ** 2)) if dev.type == 'cuda' else 0.0, 2)",
+                "print(json.dumps({'device': str(dev), 'load_ms': load_ms, 'peak_vram_mb': peak_vram_mb, 'infer_ms_per_clip': infer_ms_list, 'logits': logits_list, 'top_indices': top_idxs, 'top_probs': top_probs}))",
+            ]
+        )
+        req = json.dumps(
+            {
+                "cfg": str(self.config_path),
+                "ckpt": str(self.checkpoint_path),
+                "clips": [clip.tolist() for clip in clips_ctv],
+                "top_k": top_k,
+            }
+        )
+        res = subprocess.run(
+            [str(self.python_exe), "-c", script],
+            input=req,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return json.loads(res.stdout.strip().splitlines()[-1])

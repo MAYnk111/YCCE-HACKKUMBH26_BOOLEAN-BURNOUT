@@ -1,21 +1,28 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4A Added on Top of Phases 1–7)
-After Phase 4A on branch `aiml`, the workspace includes the Phase 1–7 foundation plus the AI4Bharat OpenHands compatibility adapter (`ml/openhands_adapter.py`), `Settings.recognizer_backend` configuration, `scripts/eval_openhands_include.py`, `PHASE4A_OPENHANDS_EVALUATION.md`, and `tests/test_openhands_adapter.py` (64 pytest checks total):
+## Current State (Phase 4B Added on Top of Phases 1–7)
+After Phase 4B on branch `aiml`, the workspace includes Phases 1–7, Phase 4A, plus resumable Zenodo HTTP-Range test acquisition (`scripts/download_include_test_subset.py`), `compute_subset_classification_report` in `ml/metrics.py`, persistent batch SL-GCN inference in `ml/openhands_adapter.py`, `scripts/eval_phase4b_real_data.py`, `data/audits/phase4b_real_eval.json`, `PHASE4B_REAL_DATA_EVALUATION.md`, and `tests/test_phase4b_eval.py` (68 pytest checks total):
 
 ```
 ycce_aiml/
 ├── PHASE4A_OPENHANDS_EVALUATION.md
+├── PHASE4B_REAL_DATA_EVALUATION.md
 ├── PHASE7_SPEECH_TO_ISL.md
 ├── ... (Phase 0-6 docs, manifests, pyproject.toml, .env.example, .gitignore)
+├── data/
+│   └── audits/
+│       └── phase4b_real_eval.json
 ├── scripts/
 │   ├── ...
 │   ├── benchmark_speech_to_isl.py
-│   └── eval_openhands_include.py
+│   ├── download_include_test_subset.py
+│   ├── eval_openhands_include.py
+│   └── eval_phase4b_real_data.py
 ├── src/
 │   └── cedalion/
 │       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
 │       ├── ml/
+│       │   ├── metrics.py
 │       │   └── openhands_adapter.py # OpenHands 75/27-keypoint adapter & SL-GCN runner
 │       ├── speech/
 │       │   ├── __init__.py
@@ -25,6 +32,7 @@ ycce_aiml/
 │       └── ... (core, api, schemas, data, vision, ml, language, signkit, safety, rag, agents)
 └── tests/
     ├── test_openhands_adapter.py
+    ├── test_phase4b_eval.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)
 ```
