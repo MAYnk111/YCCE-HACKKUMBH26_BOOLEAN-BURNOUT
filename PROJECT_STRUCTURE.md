@@ -1,7 +1,7 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4C.2 / 4C.2-R Added on Top of Phases 1–7, 4A, 4B, 4C.1)
-After Phase 4C.2 / 4C.2-R on branch `aiml`, the workspace includes safe ISL-CSLTR verification/annotation parsing (`data/isl_csltr.py`, `prepare_isl_csltr.py`), selective clinical INCLUDE train/val selector (`scripts/download_include_clinical_subset.py`), unified manifest tooling (`scripts/build_dataset_manifest.py`, `ISL_DATASET_MANIFEST.json`), `PHASE4C2_DATA_ACQUISITION.md`, `CLINICAL_RECORDING_PROTOCOL.md`, `DATA_QUALITY_REPORT.md`, `DATA_SPLIT_REPORT.md`, and `tests/test_phase4c2_acquisition.py`:
+## Current State (Phase 4C.3 Added on Top of Phases 1–7, 4A, 4B, 4C.1, 4C.2-R)
+After Phase 4C.3 on branch `aiml`, the workspace includes OpenHands SL-GCN + clinical safety NLP integration (`ml/clinical_recognition.py`, `PersistentOpenHandsWorker` in `openhands_adapter.py`, `SignRecognitionEngine` wiring, `POST /api/v1/ai/recognize/landmarks` & `/video` in `api/v1/recognition.py`, `/ws/sign-recognition` OpenHands dispatch, patient sign UI in `signkit/player.html`), `scripts/eval_phase4c3_integration.py`, `data/audits/phase4c3_eval.json`, `PHASE4C3_INTEGRATION.md`, `PHASE4C3_EVALUATION.md`, and `tests/test_phase4c3_integration.py`:
 
 ```
 ycce_aiml/
@@ -14,13 +14,16 @@ ycce_aiml/
 ├── PHASE4A_OPENHANDS_EVALUATION.md
 ├── PHASE4B_REAL_DATA_EVALUATION.md
 ├── PHASE4C2_DATA_ACQUISITION.md
+├── PHASE4C3_EVALUATION.md
+├── PHASE4C3_INTEGRATION.md
 ├── PHASE4C_TRAINING_READINESS.md
 ├── PHASE7_SPEECH_TO_ISL.md
 ├── clinical_vocabulary_coverage.json
 ├── ... (Phase 0-6 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── data/
 │   └── audits/
-│       └── phase4b_real_eval.json
+│       ├── phase4b_real_eval.json
+│       └── phase4c3_eval.json
 ├── scripts/
 │   ├── ...
 │   ├── audit_clinical_coverage.py
@@ -29,17 +32,22 @@ ycce_aiml/
 │   ├── download_include_clinical_subset.py
 │   ├── download_include_test_subset.py
 │   ├── eval_openhands_include.py
-│   └── eval_phase4b_real_data.py
+│   ├── eval_phase4b_real_data.py
+│   └── eval_phase4c3_integration.py
 ├── src/
 │   └── cedalion/
+│       ├── api/v1/recognition.py    # POST /recognize/landmarks & /recognize/video
 │       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
 │       ├── data/
 │       │   ├── clinical_coverage.py
 │       │   ├── isl_csltr.py
 │       │   └── splitting.py
 │       ├── ml/
+│       │   ├── clinical_recognition.py
 │       │   ├── metrics.py
-│       │   └── openhands_adapter.py # OpenHands 75/27-keypoint adapter & SL-GCN runner
+│       │   └── openhands_adapter.py # OpenHands 75/27 adapter & persistent worker
+│       ├── signkit/
+│       │   └── player.html          # Doctor STT->Avatar + Patient Sign->Clinical UI
 │       ├── speech/
 │       │   ├── __init__.py
 │       │   ├── audio_utils.py
@@ -50,6 +58,7 @@ ycce_aiml/
     ├── test_openhands_adapter.py
     ├── test_phase4b_eval.py
     ├── test_phase4c2_acquisition.py
+    ├── test_phase4c3_integration.py
     ├── test_phase4c_readiness.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)

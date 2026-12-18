@@ -204,3 +204,122 @@ class OpenHandsSubprocessRunner:
             check=True,
         )
         return json.loads(res.stdout.strip().splitlines()[-1])
+
+
+class PersistentOpenHandsWorker:
+    """Long-lived .venv_openhands worker avoiding repeated ~8s checkpoint reload latency."""
+
+    def __init__(self, python_exe: Path, config_path: Path, checkpoint_path: Path) -> None:
+        self.python_exe = python_exe
+        self.config_path = config_path
+        self.checkpoint_path = checkpoint_path
+        self._proc: subprocess.Popen[str] | None = None
+        self.load_ms: float | None = None
+        self.device: str = "cpu"
+
+    @property
+    def is_available(self) -> bool:
+        try:
+            return self.python_exe.is_file() and self.config_path.is_file() and self.checkpoint_path.is_file()
+        except PermissionError:
+            return False
+
+    @property
+    def is_running(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def start(self) -> None:
+        if self.is_running:
+            return
+        if not self.is_available:
+            raise FileNotFoundError("OpenHands venv or checkpoint files not found.")
+
+        worker_script = "\n".join(
+            [
+                "import json, sys, time, torch, omegaconf",
+                "from openhands.models.loader import get_model",
+                "t0 = time.perf_counter()",
+                "cfg = omegaconf.OmegaConf.load(sys.argv[1])",
+                "ckpt = torch.load(sys.argv[2], map_location='cpu', weights_only=False)",
+                "sd = {k.replace('model.', '', 1): v for k, v in ckpt['state_dict'].items() if k.startswith('model.')}",
+                "m = get_model(cfg.model, in_channels=2, num_class=263)",
+                "m.load_state_dict(sd, strict=False)",
+                "dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu')",
+                "m.to(dev).eval()",
+                "print(json.dumps({'status': 'ready', 'device': str(dev), 'load_ms': round((time.perf_counter()-t0)*1000, 2)}), flush=True)",
+                "for line in sys.stdin:",
+                "    line = line.strip()",
+                "    if not line: continue",
+                "    req = json.loads(line)",
+                "    x = torch.tensor(req['frames'], dtype=torch.float32, device=dev).unsqueeze(0)",
+                "    t1 = time.perf_counter()",
+                "    with torch.no_grad():",
+                "        logits = m(x)[0]",
+                "        probs = torch.softmax(logits, dim=-1)",
+                "        vals, idxs = torch.topk(probs, k=int(req.get('top_k', 5)))",
+                "    inf_ms = round((time.perf_counter() - t1) * 1000.0, 2)",
+                "    print(json.dumps({'top_indices': idxs.detach().cpu().tolist(), 'top_probs': [round(float(v), 4) for v in vals.detach().cpu().tolist()], 'infer_ms': inf_ms}), flush=True)",
+            ]
+        )
+        self._proc = subprocess.Popen(
+            [str(self.python_exe), "-u", "-c", worker_script, str(self.config_path), str(self.checkpoint_path)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if self._proc.stdout is None:
+            raise RuntimeError("Failed to attach stdout pipe for OpenHands worker.")
+        hello_line = self._proc.stdout.readline().strip()
+        if not hello_line:
+            err = self._proc.stderr.read() if self._proc.stderr else ""
+            self.close()
+            raise RuntimeError(f"OpenHands worker failed on startup: {err}")
+        hello = json.loads(hello_line)
+        self.device = str(hello.get("device", "cpu"))
+        self.load_ms = float(hello.get("load_ms", 0.0))
+
+    def predict_from_pose27(self, pose_27_ctv: np.ndarray, *, top_k: int = 5) -> dict[str, object]:
+        if not self.is_running:
+            self.start()
+        assert self._proc is not None and self._proc.stdin is not None and self._proc.stdout is not None
+        self._proc.stdin.write(json.dumps({"frames": pose_27_ctv.tolist(), "top_k": top_k}) + "\n")
+        self._proc.stdin.flush()
+        resp_line = self._proc.stdout.readline().strip()
+        if not resp_line:
+            err = self._proc.stderr.read() if self._proc.stderr else ""
+            self.close()
+            raise RuntimeError(f"OpenHands worker terminated unexpectedly: {err}")
+        return json.loads(resp_line)
+
+    def close(self) -> None:
+        if self._proc is not None:
+            try:
+                if self._proc.stdin:
+                    self._proc.stdin.close()
+                self._proc.terminate()
+                self._proc.wait(timeout=3)
+            except Exception:  # noqa: BLE001
+                self._proc.kill()
+            finally:
+                self._proc = None
+
+
+def resolve_openhands_artifacts(
+    data_dir: Path,
+    *,
+    python_path: Path | None = None,
+    checkpoint_dir: Path | None = None,
+) -> dict[str, Path]:
+    """Resolve isolated OpenHands interpreter, SL-GCN config/ckpt, and INCLUDE train CSV paths."""
+    py_exe = python_path or (data_dir / ".venv_openhands" / "Scripts" / "python.exe")
+    ckpt_base = checkpoint_dir or (data_dir / "models" / "openhands" / "include_slgcn" / "include" / "sl_gcn")
+    cfg_path = ckpt_base / "config.yaml"
+    ckpt_path = ckpt_base / "epoch=112-step=12203.ckpt"
+    train_csv = data_dir / "models" / "openhands" / "include_metadata" / "Train_Test_Split" / "train_include.csv"
+    return {
+        "python_exe": py_exe,
+        "config_path": cfg_path,
+        "checkpoint_path": ckpt_path,
+        "train_csv": train_csv,
+    }

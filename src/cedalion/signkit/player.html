@@ -136,6 +136,21 @@
 
     <div id="warn-box" class="warn-box" style="display:none;"></div>
     <div class="meta" id="playback-meta">Idle</div>
+
+    <hr style="border-color: var(--border); width: 100%;" />
+    <label>Patient Sign Recognition (SL-GCN &rarr; Clinical English)</label>
+    <div class="btn-row">
+      <button id="btn-cam-start" class="secondary">Record Sign</button>
+      <button id="btn-cam-stop" class="secondary" disabled>Stop &amp; Recognize</button>
+    </div>
+    <input id="sign-video-file" type="file" accept="video/*,.mov,.mp4,.webm" />
+    <div class="meta" id="recog-status">Upload ISL clip or record webcam</div>
+    <div class="caption-box" id="recog-result" style="display:none; padding:10px; font-size:0.85rem;">
+      <div><strong>Sign:</strong> <span id="recog-sign">-</span> (<span id="recog-conf">0%</span>)</div>
+      <div style="margin-top:4px;"><strong>Clinical English:</strong> <span id="recog-english">-</span></div>
+      <div id="recog-topk" class="meta" style="margin-top:4px;"></div>
+      <div id="recog-clarify" class="warn-box" style="display:none; margin-top:6px;"></div>
+    </div>
   </aside>
 
   <main>
@@ -427,6 +442,90 @@
     document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
     speedInput.addEventListener("input", () => { document.getElementById("speed-val").textContent = speedInput.value; });
     pauseInput.addEventListener("input", () => { document.getElementById("pause-val").textContent = pauseInput.value; });
+
+    // Patient Sign Recognition -> Clinical English UI handler (safe error boundary)
+    const btnCamStart = document.getElementById("btn-cam-start");
+    const btnCamStop = document.getElementById("btn-cam-stop");
+    const signVideoEl = document.getElementById("sign-video-file");
+    const recogStatusEl = document.getElementById("recog-status");
+    const recogResultEl = document.getElementById("recog-result");
+    const recogSignEl = document.getElementById("recog-sign");
+    const recogConfEl = document.getElementById("recog-conf");
+    const recogEnglishEl = document.getElementById("recog-english");
+    const recogTopkEl = document.getElementById("recog-topk");
+    const recogClarifyEl = document.getElementById("recog-clarify");
+    let camRecorder = null;
+    let camChunks = [];
+    let camStream = null;
+
+    async function sendSignVideo(fileOrBlob, filename) {
+      recogStatusEl.textContent = "Running MediaPipe + OpenHands SL-GCN...";
+      recogClarifyEl.style.display = "none";
+      try {
+        const fd = new FormData();
+        fd.append("video", fileOrBlob, filename || "sign.mp4");
+        const resp = await fetch("/api/v1/ai/recognize/video", { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.message || data.detail || `HTTP ${resp.status}`);
+        }
+        recogResultEl.style.display = "block";
+        recogSignEl.textContent = data.recognized_sign || "UNRECOGNIZED";
+        recogConfEl.textContent = `${Math.round((data.confidence || 0) * 100)}% (${data.confidence_level || "low"})`;
+        recogEnglishEl.textContent = data.clinical_english || "(suppressed pending confirmation)";
+        const topList = (data.top_predictions || [])
+          .map((p) => `${p.canonical_gloss}: ${Math.round(p.confidence * 100)}% [${p.clinical_status}]`)
+          .join(" | ");
+        recogTopkEl.textContent = topList ? `Top predictions: ${topList}` : "";
+        const alerts = [];
+        if (data.clarification_prompt) alerts.push(data.clarification_prompt);
+        if (data.warnings && data.warnings.length) alerts.push(...data.warnings);
+        if (alerts.length) {
+          recogClarifyEl.style.display = "block";
+          recogClarifyEl.textContent = alerts.join(" | ");
+        }
+        recogStatusEl.textContent = `Completed (${data.latency_ms || 0} ms, ${data.frames_processed || 0} frames)`;
+      } catch (err) {
+        recogStatusEl.textContent = "Recognition error (app remains active)";
+        recogResultEl.style.display = "block";
+        recogSignEl.textContent = "ERROR";
+        recogConfEl.textContent = "0%";
+        recogEnglishEl.textContent = "";
+        recogClarifyEl.style.display = "block";
+        recogClarifyEl.textContent = `Recognition unavailable: ${err.message || err}`;
+      }
+    }
+
+    signVideoEl.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (f) await sendSignVideo(f, f.name);
+    });
+
+    btnCamStart.addEventListener("click", async () => {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        camChunks = [];
+        camRecorder = new MediaRecorder(camStream);
+        camRecorder.ondataavailable = (e) => { if (e.data.size > 0) camChunks.push(e.data); };
+        camRecorder.onstop = async () => {
+          const blob = new Blob(camChunks, { type: camRecorder.mimeType || "video/webm" });
+          if (camStream) camStream.getTracks().forEach((t) => t.stop());
+          await sendSignVideo(blob, "webcam_sign.webm");
+        };
+        camRecorder.start(250);
+        btnCamStart.disabled = true;
+        btnCamStop.disabled = false;
+        recogStatusEl.textContent = "Recording patient sign webcam...";
+      } catch (err) {
+        recogStatusEl.textContent = `Camera unavailable: ${err.message || err}`;
+      }
+    });
+
+    btnCamStop.addEventListener("click", () => {
+      if (camRecorder && camRecorder.state !== "inactive") camRecorder.stop();
+      btnCamStart.disabled = false;
+      btnCamStop.disabled = true;
+    });
 
     loadAvatar("ybot");
   </script>

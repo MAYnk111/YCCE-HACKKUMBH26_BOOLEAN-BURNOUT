@@ -41,10 +41,28 @@ class SignRecognitionEngine:
         self._model_config: ModelConfig | None = None
         self._vocab: SignVocabulary | None = None
         self._loaded_checkpoint_path: Path | None = None
+        self._openhands_pipeline: object | None = None
 
     @property
     def is_model_loaded(self) -> bool:
-        return self._model_loaded
+        oh_ready = bool(getattr(self._openhands_pipeline, "is_ready", False))
+        return self._model_loaded or oh_ready
+
+    def set_openhands_pipeline(self, pipeline: object) -> None:
+        """Attach an isolated OpenHands ClinicalRecognitionPipeline backend."""
+        self._openhands_pipeline = pipeline
+
+    def get_buffered_frames(self, session_id: str) -> list[LandmarkFrame]:
+        return list(self._session_buffers.get(session_id, ()))
+
+    def recognize_clinical_buffered(self, session_id: str) -> object | None:
+        """Run attached OpenHands clinical recognition pipeline if ready and no CTC checkpoint loaded."""
+        if self._model_loaded:
+            return None
+        if self._openhands_pipeline is None or not getattr(self._openhands_pipeline, "is_ready", False):
+            return None
+        frames = list(self._session_buffers.get(session_id, ()))
+        return self._openhands_pipeline.recognize_frames(frames)  # type: ignore[attr-defined]
 
     def load_checkpoint(self, checkpoint_path: Path) -> None:
         """Load a trained PyTorch ISL checkpoint for live inference."""
@@ -109,13 +127,18 @@ class SignRecognitionEngine:
         return tokens, confidence
 
     def readiness(self) -> ComponentReadiness:
+        if self._model_loaded and self._model_config is not None:
+            detail = f"Continuous ISL model loaded ({self._model_config.arch} from {self._loaded_checkpoint_path})."
+            phase = "Phase 4"
+        elif self._openhands_pipeline is not None and getattr(self._openhands_pipeline, "is_ready", False):
+            detail = "OpenHands isolated SL-GCN clinical backend active (263 INCLUDE classes, native-T preprocessing)."
+            phase = "Phase 4C.3"
+        else:
+            detail = f"No trained ISL checkpoint loaded in {self._checkpoints_dir}; scheduled for Phase 4 training on dataset."
+            phase = "Phase 4"
         return ComponentReadiness(
             name="sign_recognition",
-            status=ComponentStatus.READY if self._model_loaded else ComponentStatus.NOT_LOADED,
-            phase="Phase 4",
-            detail=(
-                f"Continuous ISL model loaded ({self._model_config.arch} from {self._loaded_checkpoint_path})."
-                if self._model_loaded and self._model_config is not None
-                else f"No trained ISL checkpoint loaded in {self._checkpoints_dir}; scheduled for Phase 4 training on dataset."
-            ),
+            status=ComponentStatus.READY if self.is_model_loaded else ComponentStatus.NOT_LOADED,
+            phase=phase,
+            detail=detail,
         )

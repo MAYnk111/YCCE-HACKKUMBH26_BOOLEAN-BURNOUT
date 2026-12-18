@@ -116,7 +116,6 @@ async def ws_sign_recognition(websocket: WebSocket) -> None:
                     ).model_dump(mode="json")
                 )
             elif payload.type == "end_of_utterance":
-                tokens, confidence = container.sign_recognizer.recognize_buffered(session.session_id)
                 if not container.sign_recognizer.is_model_loaded:
                     await websocket.send_json(
                         SignRecognitionWSServerEvent(
@@ -133,6 +132,38 @@ async def ws_sign_recognition(websocket: WebSocket) -> None:
                     )
                     continue
 
+                oh_out = container.sign_recognizer.recognize_clinical_buffered(session.session_id)
+                if oh_out is not None:
+                    sov_payload = dict(oh_out.sov_frame)
+                    sov_payload["top_predictions"] = [
+                        {
+                            "canonical_gloss": c.canonical_gloss,
+                            "raw_label": c.raw_label,
+                            "confidence": c.confidence,
+                            "clinical_status": c.clinical_status,
+                        }
+                        for c in oh_out.top_predictions
+                    ]
+                    sov_payload["clinical_mapping_status"] = oh_out.clinical_mapping_status
+                    await websocket.send_json(
+                        SignRecognitionWSServerEvent(
+                            type="clarification_required" if oh_out.needs_confirmation else "final_translation",
+                            session_id=session.session_id,
+                            sequence_id=payload.sequence_id,
+                            gloss_sequence=oh_out.gloss_sequence,
+                            clinical_english=oh_out.clinical_english,
+                            sov_frame=sov_payload,
+                            confidence=oh_out.confidence,
+                            confidence_level=oh_out.confidence_level,
+                            needs_confirmation=oh_out.needs_confirmation,
+                            clarification_prompt=oh_out.clarification_prompt,
+                            warnings=oh_out.warnings,
+                            model_ready=True,
+                        ).model_dump(mode="json")
+                    )
+                    continue
+
+                tokens, confidence = container.sign_recognizer.recognize_buffered(session.session_id)
                 recon = container.gloss_reconstructor.reconstruct_clinical(
                     tokens,
                     utterance_confidence=confidence,

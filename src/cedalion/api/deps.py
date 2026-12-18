@@ -12,6 +12,7 @@ from cedalion.core.config import Settings
 from cedalion.core.security import FirebaseAuthVerifier
 from cedalion.language.gloss_reconstructor import GlossReconstructor
 from cedalion.language.text_to_isl import TextToISLConverter
+from cedalion.ml.clinical_recognition import ClinicalRecognitionPipeline
 from cedalion.ml.sign_recognizer import SignRecognitionEngine
 from cedalion.rag.retriever import ClinicalRAGRetriever
 from cedalion.safety.clinical_safety import ClinicalSafetyGuard
@@ -35,6 +36,22 @@ class AppContainer:
     safety_guard: ClinicalSafetyGuard
     rag_retriever: ClinicalRAGRetriever
     consultation_workflow: ConsultationWorkflowService
+    clinical_recognizer: ClinicalRecognitionPipeline
+
+    def ensure_openhands_clinical_recognizer(self) -> ClinicalRecognitionPipeline:
+        """Lazily initialize isolated OpenHands SL-GCN pipeline when assets exist."""
+        if not self.clinical_recognizer.is_ready:
+            self.clinical_recognizer = ClinicalRecognitionPipeline(
+                self.gloss_reconstructor,
+                data_dir=self.settings.data_dir,
+                python_path=self.settings.openhands_python_path,
+                checkpoint_dir=self.settings.openhands_checkpoint_dir,
+                confidence_high=self.settings.confidence_high,
+                confidence_confirm=self.settings.confidence_confirm,
+            )
+            if self.clinical_recognizer.is_ready and self.settings.recognizer_backend == "openhands_slgcn":
+                self.sign_recognizer.set_openhands_pipeline(self.clinical_recognizer)
+        return self.clinical_recognizer
 
     @classmethod
     def build(cls, settings: Settings) -> "AppContainer":
@@ -42,10 +59,30 @@ class AppContainer:
         mp_model = settings.mediapipe_model_path or (
             settings.data_dir / "models" / "mediapipe" / "holistic_landmarker.task"
         )
+        gloss_recon = GlossReconstructor(safety_guard=safety)
         recognizer = SignRecognitionEngine(settings.checkpoints_dir, device=settings.device)
         best_ckpt = settings.checkpoints_dir / "best.pt"
         if best_ckpt.is_file():
             recognizer.load_checkpoint(best_ckpt)
+
+        if settings.recognizer_backend == "openhands_slgcn":
+            clinical_rec = ClinicalRecognitionPipeline(
+                gloss_recon,
+                data_dir=settings.data_dir,
+                python_path=settings.openhands_python_path,
+                checkpoint_dir=settings.openhands_checkpoint_dir,
+                confidence_high=settings.confidence_high,
+                confidence_confirm=settings.confidence_confirm,
+            )
+            if clinical_rec.is_ready:
+                recognizer.set_openhands_pipeline(clinical_rec)
+        else:
+            clinical_rec = ClinicalRecognitionPipeline(
+                gloss_recon,
+                confidence_high=settings.confidence_high,
+                confidence_confirm=settings.confidence_confirm,
+            )
+
         whisper_dir = settings.whisper_download_dir or (
             settings.data_dir / "models" / "whisper"
         )
@@ -62,13 +99,14 @@ class AppContainer:
             ws_manager=WebSocketConnectionManager(),
             landmark_processor=LandmarkProcessor(model_path=mp_model),
             sign_recognizer=recognizer,
-            gloss_reconstructor=GlossReconstructor(safety_guard=safety),
+            gloss_reconstructor=gloss_recon,
             text_to_isl=TextToISLConverter(),
             speech_processor=speech_proc,
             signkit_adapter=SignKitAdapter(settings.signkit_dir),
             safety_guard=safety,
             rag_retriever=ClinicalRAGRetriever(),
             consultation_workflow=ConsultationWorkflowService(safety),
+            clinical_recognizer=clinical_rec,
         )
 
     def readiness_report(self) -> ReadinessResponse:

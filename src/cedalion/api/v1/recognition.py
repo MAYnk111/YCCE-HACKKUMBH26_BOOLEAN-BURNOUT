@@ -1,0 +1,186 @@
+"""Patient sign recognition endpoints integrating OpenHands SL-GCN with clinical safety NLP."""
+
+from __future__ import annotations
+
+import logging
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import cv2
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from cedalion.api.deps import AppContainer, get_container
+from cedalion.core.security import AuthContext, get_current_user
+from cedalion.ml.clinical_recognition import ClinicalRecognitionOutput
+from cedalion.schemas.common import ConfidenceLevel
+from cedalion.schemas.sign_recognition import GlossToken, LandmarkFrame
+from cedalion.vision.extractor import MediaPipeHolisticExtractor
+from cedalion.vision.features import frames_to_raw_sequence
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/recognize", tags=["recognition"])
+
+
+class RecognizeLandmarksRequest(BaseModel):
+    frames: list[LandmarkFrame] = Field(min_length=1, max_length=1500)
+    non_manual_cues: list[str] = Field(default_factory=list)
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+class CandidatePredictionSchema(BaseModel):
+    canonical_gloss: str
+    raw_label: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    clinical_status: str
+    clinical_note: str
+
+
+class ClinicalRecognizeResponse(BaseModel):
+    recognized_sign: str | None = None
+    raw_label: str | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    confidence_level: ConfidenceLevel
+    clinical_mapping_status: str
+    top_predictions: list[CandidatePredictionSchema] = Field(default_factory=list)
+    gloss_sequence: list[GlossToken] = Field(default_factory=list)
+    clinical_english: str = ""
+    sov_frame: dict[str, Any] = Field(default_factory=dict)
+    needs_confirmation: bool = True
+    clarification_prompt: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    latency_ms: float = 0.0
+    frames_processed: int = 0
+    valid_hand_frames: int = 0
+    backend: str = "openhands_slgcn"
+    model_ready: bool = False
+
+
+def _to_response(res: ClinicalRecognitionOutput, *, model_ready: bool) -> ClinicalRecognizeResponse:
+    return ClinicalRecognizeResponse(
+        recognized_sign=res.recognized_sign,
+        raw_label=res.raw_label,
+        confidence=res.confidence,
+        confidence_level=res.confidence_level,
+        clinical_mapping_status=res.clinical_mapping_status,
+        top_predictions=[
+            CandidatePredictionSchema(
+                canonical_gloss=c.canonical_gloss,
+                raw_label=c.raw_label,
+                confidence=c.confidence,
+                clinical_status=c.clinical_status,
+                clinical_note=c.clinical_note,
+            )
+            for c in res.top_predictions
+        ],
+        gloss_sequence=res.gloss_sequence,
+        clinical_english=res.clinical_english,
+        sov_frame=res.sov_frame,
+        needs_confirmation=res.needs_confirmation,
+        clarification_prompt=res.clarification_prompt,
+        warnings=res.warnings,
+        latency_ms=res.latency_ms,
+        frames_processed=res.frames_processed,
+        valid_hand_frames=res.valid_hand_frames,
+        backend=res.backend,
+        model_ready=model_ready,
+    )
+
+
+@router.post(
+    "/landmarks",
+    response_model=ClinicalRecognizeResponse,
+    summary="Recognize isolated patient ISL sign landmarks with clinical vocabulary safety",
+)
+async def recognize_landmarks(
+    payload: RecognizeLandmarksRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> ClinicalRecognizeResponse:
+    if not container.clinical_recognizer.is_ready:
+        container.ensure_openhands_clinical_recognizer()
+    try:
+        out = container.clinical_recognizer.recognize_frames(
+            payload.frames,
+            non_manual_cues=payload.non_manual_cues or None,
+            top_k=payload.top_k,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Clinical landmark recognition failed cleanly: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Sign recognition execution failed: {exc}") from exc
+    return _to_response(out, model_ready=container.clinical_recognizer.is_ready)
+
+
+@router.post(
+    "/video",
+    response_model=ClinicalRecognizeResponse,
+    summary="Decode patient ISL video/webcam clip -> MediaPipe Holistic -> OpenHands SL-GCN -> clinical English",
+)
+async def recognize_video(
+    video: UploadFile = File(...),
+    non_manual_cues: str = Form(default=""),
+    top_k: int = Form(default=5),
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> ClinicalRecognizeResponse:
+    raw_bytes = await video.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=422, detail="Uploaded video file is empty.")
+
+    if not container.landmark_processor.is_mediapipe_ready or container.landmark_processor._model_path is None:  # noqa: SLF001
+        raise HTTPException(status_code=503, detail="MediaPipe HolisticLandmarker model bundle is not available on server.")
+
+    if not container.clinical_recognizer.is_ready:
+        container.ensure_openhands_clinical_recognizer()
+
+    suffix = Path(video.filename or "clip.mp4").suffix or ".mp4"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(raw_bytes)
+            tmp_path = Path(tmp.name)
+
+        cap = cv2.VideoCapture(str(tmp_path))
+        if not cap.isOpened():
+            cap.release()
+            raise HTTPException(status_code=422, detail="Uploaded video could not be decoded by OpenCV.")
+
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+        if fps <= 1.0 or fps > 240.0:
+            fps = 25.0
+        frames: list[LandmarkFrame] = []
+        with MediaPipeHolisticExtractor(container.landmark_processor._model_path, video_mode=False) as extractor:  # noqa: SLF001
+            idx = 0
+            while len(frames) < 600:
+                ok, bgr = cap.read()
+                if not ok:
+                    break
+                ts_ms = int(round((idx * 1000.0) / fps))
+                frames.append(extractor.process_bgr_frame(bgr, frame_index=idx, timestamp_ms=ts_ms))
+                idx += 1
+        cap.release()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Video landmark extraction failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Video extraction unavailable: {exc}") from exc
+    finally:
+        if tmp_path is not None and tmp_path.is_file():
+            tmp_path.unlink(missing_ok=True)
+
+    if not frames:
+        raise HTTPException(status_code=422, detail="Uploaded video contained zero decodable frames.")
+
+    cues = [c.strip() for c in non_manual_cues.split(",") if c.strip()] or None
+    seq = frames_to_raw_sequence(frames)
+    try:
+        out = container.clinical_recognizer.recognize_raw_sequence(
+            seq,
+            non_manual_cues=cues,
+            top_k=max(1, min(top_k, 20)),
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"Sign recognition execution failed: {exc}") from exc
+
+    return _to_response(out, model_ready=container.clinical_recognizer.is_ready)
