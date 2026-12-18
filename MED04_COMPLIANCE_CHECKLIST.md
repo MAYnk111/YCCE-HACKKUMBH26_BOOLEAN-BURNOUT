@@ -29,13 +29,13 @@
 - [x] Zero fabricated samples, metrics, or benchmark results
 
 ## 3. Sign Kit Repository Requirements
-- [ ] `https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit.git` cloned and audited
-- [ ] `main` and `api` branches inspected
-- [ ] Repository licence and third-party avatar/asset licences documented
-- [ ] Supported ISL signs and exact animation identifiers inventoried
-- [ ] Gloss-to-animation adapter built without inventing animation IDs
-- [ ] Unsupported-sign fallback implemented (preserves captions + safe clarification)
-- [ ] Real avatar playback verified end-to-end
+- [x] `https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit.git` cloned and audited (`external/Sign-Kit`)
+- [x] `main` and `api` branches inspected (plus `hand` branch checked)
+- [x] Repository licence and third-party avatar/asset licences documented (`SIGN_KIT_INTEGRATION.md`: no `LICENSE` file in repo; Mixamo `xbot.glb`/`ybot.glb` with `0` morph targets)
+- [x] Supported ISL signs and exact animation identifiers inventoried (`4` words: `HOME`, `PERSON`, `TIME`, `YOU`; `26` alphabets `A`–`Z`)
+- [x] Gloss-to-animation adapter built without inventing animation IDs (`src/cedalion/signkit/registry.py`, `adapter.py`)
+- [x] Unsupported-sign fallback implemented (preserves captions + safe clarification, zero silent substitution)
+- [x] Real avatar playback verified end-to-end (`ybot.glb` Three.js `0.136.0` playback, `YOU`/`TIME`/`HOME` bone keyframes, Play/Pause/Resume/Replay, synchronized captions & unsupported-sign warning verified in browser)
 
 ## 4. Architecture & AI Safety Guardrails
 - [ ] Raw video frames are **never** sent to an LLM for sign recognition (CV + temporal ML only)
@@ -63,7 +63,7 @@
 - [x] **Phase 3:** Computer vision & landmark extraction (`opencv-python 5.1.0`, `mediapipe 1.4.0` `HolisticLandmarker`, `(T, 654)` CTC-Transformer feature pipeline, streaming & batch `.npz` extractors, 33 pytest checks passing)
 - [x] **Phase 4:** AI/ML model for ISL recognition (`CedalionCTCTransformer`, `TCNBiGRURecognizer`, `BiLSTMRecognizer`, CTC timestamp/confidence decoder, training/eval scripts, RTX 4050 GPU benchmarked; real-dataset training pending video downloads)
 - [x] **Phase 5:** Continuous ISL & clinical language reconstruction (controlled clinical lexicon, transition filtering, SOV parser, deterministic + fidelity-checked LLM reconstruction, 15/15 clinical phrase evaluation)
-- [ ] **Phase 6:** Sign Kit integration
+- [x] **Phase 6:** Sign Kit integration (`external/Sign-Kit` audited, `registry.py` + `adapter.py` + Three.js `0.136.0` player with Play/Pause/Resume/Replay + synchronized captions & head/neck cues)
 - [ ] **Phase 7:** Doctor speech to patient signed output
 - [ ] **Phase 8:** LangChain, LangGraph & RAG
 - [ ] **Phase 9:** Smart Care Memos & clinical workflow

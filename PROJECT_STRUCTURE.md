@@ -1,28 +1,26 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 5 Completed)
-After Phase 5 completion on branch `aiml`, the workspace includes the Phase 1–4 foundation plus the controlled clinical lexicon, SOV parser, transition filtering, clinical English reconstruction + fidelity verifier, end-to-end `ContinuousClinicalISLPipeline`, `PHASE5_CLINICAL_RECONSTRUCTION.md`, `eval_clinical_reconstruction.py`, and 47 pytest checks:
+## Current State (Phase 6 Completed)
+After Phase 6 completion on branch `aiml`, the workspace includes the Phase 1–5 foundation plus the cloned Sign-Kit repository (`external/Sign-Kit/`, gitignored), `src/cedalion/signkit/` (`registry.py`, `adapter.py`, `player.html`), `/api/v1/ai/signkit/*` endpoints, `SIGN_KIT_INTEGRATION.md`, `SIGN_VOCABULARY_COVERAGE.md`, and 55 pytest checks:
 
 ```
 ycce_aiml/
-├── PHASE5_CLINICAL_RECONSTRUCTION.md
-├── ... (Phase 0-4 docs, manifests, pyproject.toml, .env.example, .gitignore)
-├── scripts/
-│   ├── ...
-│   └── eval_clinical_reconstruction.py
+├── SIGN_KIT_INTEGRATION.md
+├── SIGN_VOCABULARY_COVERAGE.md
+├── ... (Phase 0-5 docs, manifests, pyproject.toml, .env.example, .gitignore)
+├── external/Sign-Kit/               # Cloned Sign-Kit repo + local three@0.136.0 vendor (gitignored)
 ├── src/
 │   └── cedalion/
-│       ├── language/
+│       ├── api/v1/signkit.py        # /vocabulary, /playback-plan, /player, /assets/{avatar}.glb
+│       ├── signkit/
 │       │   ├── __init__.py
-│       │   ├── clinical_lexicon.py
-│       │   ├── gloss_reconstructor.py
-│       │   ├── pipeline.py
-│       │   ├── sov_parser.py
-│       │   └── text_to_isl.py
-│       └── ... (core, api, schemas, data, vision, ml, speech, signkit, safety, rag, agents)
+│       │   ├── adapter.py
+│       │   ├── player.html
+│       │   └── registry.py
+│       └── ... (core, api, schemas, data, vision, ml, language, speech, safety, rag, agents)
 └── tests/
-    ├── test_clinical_reconstruction.py
-    ├── ... (Phase 1-4 test suites)
+    ├── test_signkit_integration.py
+    ├── ... (Phase 1-5 test suites)
 ```
 
 ---

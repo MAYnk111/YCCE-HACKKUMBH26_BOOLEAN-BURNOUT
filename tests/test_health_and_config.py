@@ -23,7 +23,7 @@ def test_readiness_endpoint_reports_honest_phase_status(client):
     assert names["clinical_safety"]["status"] == "ready"
     assert names["sign_recognition"]["status"] == "not_loaded"
     assert names["speech_recognition"]["status"] == "not_loaded"
-    assert names["signkit_adapter"]["status"] == "not_loaded"
+    assert names["signkit_adapter"]["status"] == "ready"
 
 
 def test_openapi_docs_accessible(client):

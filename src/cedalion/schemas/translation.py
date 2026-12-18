@@ -13,8 +13,31 @@ class SignKitAnimationStep(BaseModel):
     gloss: str
     animation_id: str | None = None
     available: bool = False
+    start_ms: int = Field(default=0, ge=0)
+    end_ms: int = Field(default=900, ge=0)
     duration_ms: int = Field(default=900, ge=100)
     fallback_mode: Literal["none", "caption_and_clarification"] = "caption_and_clarification"
+    keyframes: list[list[list[object]]] = Field(default_factory=list)
+    non_manual_cue: str | None = None
+    non_manual_keyframes: list[list[list[object]]] = Field(default_factory=list)
+
+
+class SignKitPlaybackPlan(BaseModel):
+    """Synchronized Sign-Kit 3D avatar playback plan with timing and captions."""
+
+    avatar_id: Literal["ybot", "xbot"] = "ybot"
+    avatar_note: str
+    caption_text: str
+    isl_glosses: list[str]
+    speed: float = Field(default=0.12, ge=0.05, le=0.50)
+    pause_ms: int = Field(default=600, ge=0, le=2000)
+    total_duration_ms: int = Field(ge=0)
+    coverage_ratio: float = Field(ge=0.0, le=1.0)
+    signkit_ready: bool
+    missing_glosses: list[str] = Field(default_factory=list)
+    default_pose: list[list[list[object]]] = Field(default_factory=list)
+    steps: list[SignKitAnimationStep]
+    warnings: list[str] = Field(default_factory=list)
 
 
 class TranslateToISLRequest(BaseModel):

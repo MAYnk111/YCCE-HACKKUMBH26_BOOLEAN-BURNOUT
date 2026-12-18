@@ -10,10 +10,13 @@ def test_translate_to_isl_sov_and_honest_signkit_fallback(client):
     body = resp.json()
     assert body["isl_glosses"] == ["YOU", "CHEST", "PAIN"]
     assert body["sov_structure"]["subject"] == ["YOU"]
-    assert body["signkit_ready"] is False
-    assert body["coverage_ratio"] == 0.0
+    assert body["signkit_ready"] is True
+    assert body["coverage_ratio"] == 0.3333
     assert body["high_contrast_caption"] == "Do you have chest pain?"
-    assert all(step["available"] is False for step in body["animations"])
+    assert body["animations"][0]["available"] is True
+    assert body["animations"][0]["animation_id"] == "signkit:word:YOU"
+    assert body["animations"][1]["available"] is False
+    assert body["animations"][2]["available"] is False
 
 
 def test_validate_translation_requires_confirmation_below_high_threshold(client):

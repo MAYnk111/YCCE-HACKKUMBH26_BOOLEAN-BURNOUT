@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from cedalion.api.v1 import consultation, health, translation, websockets
+from cedalion.api.v1 import consultation, health, signkit, translation, websockets
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(translation.router)
 api_v1_router.include_router(consultation.router)
+api_v1_router.include_router(signkit.router)
 api_v1_router.include_router(websockets.router)

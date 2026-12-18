@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cedalion — Sign-Kit Patient ISL Avatar Player</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --panel: #121826;
+      --border: #2b364d;
+      --text: #f8fafc;
+      --accent: #38bdf8;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+    }
+    h1 { font-size: 1.1rem; margin: 0; color: var(--accent); }
+    textarea, select, input[type="range"] {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .btn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #canvas-wrap {
+      flex: 1;
+      min-height: 440px;
+      background: #1e293b;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+    }
+    .caption-box {
+      background: #000;
+      border: 2px solid #fff;
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+    .caption-text { font-size: 1.5rem; font-weight: 700; color: #fff; margin: 0 0 8px 0; }
+    .gloss-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gloss-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: #1e293b;
+      border: 1px solid #475569;
+    }
+    .gloss-pill.active { background: #fde047; color: #000; border-color: #fde047; }
+    .gloss-pill.missing { border-style: dashed; border-color: #f59e0b; color: #fde68a; }
+    .warn-box {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .meta { font-size: 0.8rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Cedalion Sign-Kit Player</h1>
+    <div class="meta" id="avatar-status">Loading Sign-Kit Mixamo avatar...</div>
+
+    <label>Doctor Utterance / Clinical Glosses</label>
+    <textarea id="input-text" rows="3">You have time at home</textarea>
+
+    <label>Avatar Model (Sign-Kit GLB)</label>
+    <select id="avatar-select">
+      <option value="ybot">ybot.glb (Sign-Kit Default)</option>
+      <option value="xbot">xbot.glb (Sign-Kit Alt)</option>
+    </select>
+
+    <label>Speed: <span id="speed-val">0.12</span></label>
+    <input id="speed-range" type="range" min="0.05" max="0.50" step="0.01" value="0.12" />
+
+    <label>Inter-sign Pause (ms): <span id="pause-val">600</span></label>
+    <input id="pause-range" type="range" min="0" max="2000" step="100" value="600" />
+
+    <div class="btn-row">
+      <button id="btn-play">Play Translation</button>
+      <button id="btn-pause" class="secondary" disabled>Pause</button>
+      <button id="btn-resume" class="secondary" disabled>Resume</button>
+      <button id="btn-replay" class="secondary" disabled>Replay</button>
+    </div>
+
+    <div id="warn-box" class="warn-box" style="display:none;"></div>
+    <div class="meta" id="playback-meta">Idle</div>
+  </aside>
+
+  <main>
+    <div id="canvas-wrap"></div>
+    <div class="caption-box" role="region" aria-live="polite" aria-label="High-contrast patient captions">
+      <p class="caption-text" id="caption-text">Ready for translation.</p>
+      <div class="gloss-strip" id="gloss-strip"></div>
+    </div>
+  </main>
+
+  <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
+  <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
+  <script>
+    const wrap = document.getElementById("canvas-wrap");
+    const statusEl = document.getElementById("avatar-status");
+    const captionEl = document.getElementById("caption-text");
+    const glossStripEl = document.getElementById("gloss-strip");
+    const warnBoxEl = document.getElementById("warn-box");
+    const metaEl = document.getElementById("playback-meta");
+    const speedInput = document.getElementById("speed-range");
+    const pauseInput = document.getElementById("pause-range");
+    const btnPlay = document.getElementById("btn-play");
+    const btnPause = document.getElementById("btn-pause");
+    const btnResume = document.getElementById("btn-resume");
+    const btnReplay = document.getElementById("btn-replay");
+
+    const state = {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(30, Math.max(wrap.clientWidth, 640) / Math.max(wrap.clientHeight, 440), 0.1, 1000),
+      renderer: new THREE.WebGLRenderer({ antialias: true }),
+      avatar: null,
+      avatarReady: false,
+      queue: [],
+      paused: false,
+      waitingPause: false,
+      pauseTimer: null,
+      running: false,
+      lastPlan: null,
+    };
+
+    state.scene.background = new THREE.Color(0x1e293b);
+    const light = new THREE.SpotLight(0xffffff, 2.2);
+    light.position.set(0, 5, 5);
+    state.scene.add(light);
+    state.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    state.camera.position.set(0, 1.4, 1.6);
+    state.renderer.setSize(Math.max(wrap.clientWidth, 640), Math.max(wrap.clientHeight, 440));
+    wrap.appendChild(state.renderer.domElement);
+
+    function applyImmediatePose(phases) {
+      if (!state.avatar || !phases) return;
+      for (const phase of phases) {
+        for (const [boneName, action, axis, limit] of phase) {
+          const obj = state.avatar.getObjectByName(boneName);
+          if (obj && obj[action]) obj[action][axis] = limit;
+        }
+      }
+      state.renderer.render(state.scene, state.camera);
+    }
+
+    function loadAvatar(avatarId) {
+      state.avatarReady = false;
+      statusEl.textContent = `Loading ${avatarId}.glb...`;
+      if (state.avatar) {
+        state.scene.remove(state.avatar);
+        state.avatar = null;
+      }
+      const loader = new THREE.GLTFLoader();
+      loader.load(
+        `/api/v1/ai/signkit/assets/${avatarId}.glb`,
+        (gltf) => {
+          gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
+          state.avatar = gltf.scene;
+          state.scene.add(state.avatar);
+          state.avatarReady = true;
+          statusEl.textContent = `Sign-Kit Mixamo avatar '${avatarId}.glb' loaded (0 facial morph targets; head/neck cues active).`;
+          applyImmediatePose([
+            [["mixamorigNeck", "rotation", "x", Math.PI / 12, "+"],
+             ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3, "-"],
+             ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5, "-"],
+             ["mixamorigRightArm", "rotation", "z", Math.PI / 3, "+"],
+             ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5, "+"]]
+          ]);
+        },
+        undefined,
+        (err) => { statusEl.textContent = `Failed to load ${avatarId}.glb: ${err}`; }
+      );
+    }
+
+    function highlightGloss(idx) {
+      document.querySelectorAll(".gloss-pill").forEach((el, i) => {
+        el.classList.toggle("active", i === idx);
+      });
+    }
+
+    function tick() {
+      if (!state.running || state.paused) return;
+      if (state.queue.length === 0) {
+        state.running = false;
+        btnPause.disabled = true;
+        btnResume.disabled = true;
+        highlightGloss(-1);
+        metaEl.textContent = "Playback complete";
+        return;
+      }
+      requestAnimationFrame(tick);
+      if (state.waitingPause) {
+        state.renderer.render(state.scene, state.camera);
+        return;
+      }
+      const item = state.queue[0];
+      if (item && item.type === "marker") {
+        highlightGloss(item.index);
+        metaEl.textContent = `Signing: ${item.gloss} (${item.available ? "Sign-Kit animated" : "Caption fallback"})`;
+        state.queue.shift();
+        return;
+      }
+      if (item && item.length > 0 && state.avatar) {
+        const speed = parseFloat(speedInput.value);
+        for (let i = 0; i < item.length;) {
+          const [boneName, action, axis, limit, sign] = item[i];
+          const obj = state.avatar.getObjectByName(boneName);
+          if (!obj || !obj[action]) { item.splice(i, 1); continue; }
+          if (sign === "+" && obj[action][axis] < limit) {
+            obj[action][axis] = Math.min(obj[action][axis] + speed, limit);
+            i++;
+          } else if (sign === "-" && obj[action][axis] > limit) {
+            obj[action][axis] = Math.max(obj[action][axis] - speed, limit);
+            i++;
+          } else {
+            item.splice(i, 1);
+          }
+        }
+      } else {
+        state.waitingPause = true;
+        const pMs = parseInt(pauseInput.value, 10);
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, pMs);
+      }
+      state.renderer.render(state.scene, state.camera);
+    }
+
+    function enqueuePlan(plan) {
+      if (state.pauseTimer) clearTimeout(state.pauseTimer);
+      state.queue = [];
+      state.paused = false;
+      state.waitingPause = false;
+      captionEl.textContent = plan.caption_text;
+      glossStripEl.innerHTML = "";
+      plan.steps.forEach((step, idx) => {
+        const pill = document.createElement("span");
+        pill.className = "gloss-pill" + (step.available ? "" : " missing");
+        pill.textContent = step.available ? step.gloss : `${step.gloss} (caption only)`;
+        glossStripEl.appendChild(pill);
+        state.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: step.available });
+        if (step.available && step.keyframes) {
+          step.keyframes.forEach((ph) => {
+            state.queue.push(ph.map((cmd) => [...cmd]));
+            state.queue.push([]);
+          });
+        } else {
+          state.queue.push([]);
+        }
+        if (step.non_manual_keyframes) {
+          step.non_manual_keyframes.forEach((ph) => state.queue.push(ph.map((cmd) => [...cmd])));
+        }
+      });
+
+      if (plan.warnings && plan.warnings.length > 0) {
+        warnBoxEl.style.display = "block";
+        warnBoxEl.textContent = plan.warnings.join(" | ");
+      } else {
+        warnBoxEl.style.display = "none";
+      }
+
+      state.running = true;
+      btnPause.disabled = false;
+      btnResume.disabled = true;
+      btnReplay.disabled = false;
+      tick();
+    }
+
+    async function fetchAndPlay() {
+      const resp = await fetch("/api/v1/ai/signkit/playback-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: document.getElementById("input-text").value,
+          avatar_id: document.getElementById("avatar-select").value,
+          speed: parseFloat(speedInput.value),
+          pause_ms: parseInt(pauseInput.value, 10),
+        }),
+      });
+      const plan = await resp.json();
+      state.lastPlan = plan;
+      enqueuePlan(plan);
+    }
+
+    btnPlay.addEventListener("click", fetchAndPlay);
+    btnPause.addEventListener("click", () => {
+      state.paused = true;
+      btnPause.disabled = true;
+      btnResume.disabled = false;
+      metaEl.textContent = "Paused";
+    });
+    btnResume.addEventListener("click", () => {
+      if (!state.running) return;
+      state.paused = false;
+      btnPause.disabled = false;
+      btnResume.disabled = true;
+      tick();
+    });
+    btnReplay.addEventListener("click", () => {
+      if (state.lastPlan) enqueuePlan(state.lastPlan);
+    });
+    document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
+    speedInput.addEventListener("input", () => { document.getElementById("speed-val").textContent = speedInput.value; });
+    pauseInput.addEventListener("input", () => { document.getElementById("pause-val").textContent = pauseInput.value; });
+
+    loadAvatar("ybot");
+  </script>
+</body>
+</html>
