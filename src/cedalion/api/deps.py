@@ -39,11 +39,14 @@ class AppContainer:
     @classmethod
     def build(cls, settings: Settings) -> "AppContainer":
         safety = ClinicalSafetyGuard(settings)
+        mp_model = settings.mediapipe_model_path or (
+            settings.data_dir / "models" / "mediapipe" / "holistic_landmarker.task"
+        )
         return cls(
             settings=settings,
             auth_verifier=FirebaseAuthVerifier(settings),
             ws_manager=WebSocketConnectionManager(),
-            landmark_processor=LandmarkProcessor(),
+            landmark_processor=LandmarkProcessor(model_path=mp_model),
             sign_recognizer=SignRecognitionEngine(settings.checkpoints_dir),
             gloss_reconstructor=GlossReconstructor(),
             text_to_isl=TextToISLConverter(),

@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     checkpoints_dir: Path = Path("./checkpoints")
     signkit_dir: Path = Path("./external/Sign-Kit")
+    mediapipe_model_path: Path | None = None
 
     # Confidence thresholds for clinical translation safety
     confidence_high: float = Field(default=0.80, ge=0.0, le=1.0)

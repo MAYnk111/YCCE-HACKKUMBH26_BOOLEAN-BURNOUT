@@ -1,42 +1,38 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 2 Completed)
-After Phase 2 completion on branch `aiml`, the workspace includes the Phase 1 backend, `src/cedalion/data/` modules, reproducible dataset scripts, `data/` audit summaries and 15-phrase clinical eval manifest, Phase 2 reports, and 27 pytest checks. Large raw datasets are stored outside Git and OneDrive at `C:\Users\ADMIN\cedalion_data`:
+## Current State (Phase 3 Completed)
+After Phase 3 completion on branch `aiml`, the workspace includes the Phase 1–2 foundation plus the OpenCV + MediaPipe `HolisticLandmarker` CV extraction, normalization, unified `(T, 654)` CTC-Transformer feature pipeline, batch/streaming scripts, feature schema docs, and 33 pytest checks. MediaPipe `holistic_landmarker.task` (`13.05 MB`) and dataset metadata reside externally at `C:\Users\ADMIN\cedalion_data`:
 
 ```
 ycce_aiml/
-├── .env.example
-├── .gitignore
-├── pyproject.toml
-├── API_CONTRACTS.md
-├── CLINICAL_VOCABULARY_PROTOCOL.md
-├── DATA_PREPROCESSING_SPEC.md
-├── DATA_SPLIT_STRATEGY.md
-├── DATASET_AUDIT_REPORT.md
-├── DATASET_CATALOG.md
-├── DATASET_LICENSE_AND_ACCESS.md
-├── DATASET_METADATA.json
-├── IMPLEMENTATION_ROADMAP.md
-├── MED04_COMPLIANCE_CHECKLIST.md
-├── PROJECT_AUDIT.md
-├── PROJECT_STRUCTURE.md
-├── data/
-│   ├── audits/ (include_class_counts.csv, include50_class_counts.csv)
-│   └── clinical_eval/ (phrases_manifest.json)
+├── FEATURE_SCHEMA.md
+├── PHASE3_VALIDATION_REPORT.md
+├── ... (Phase 0-2 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── scripts/
 │   ├── audit_datasets.py
 │   ├── download_include.py
-│   └── prepare_isl_csltr.py
+│   ├── download_mediapipe_models.py
+│   ├── extract_landmarks.py
+│   ├── prepare_isl_csltr.py
+│   └── webcam_landmark_preview.py
 ├── src/
 │   └── cedalion/
-│       ├── data/ (schemas.py, loaders.py, audit.py, splitting.py)
-│       └── ... (Phase 1 core, api, schemas, domain modules)
+│       ├── vision/
+│       │   ├── __init__.py
+│       │   ├── constants.py
+│       │   ├── extractor.py
+│       │   ├── features.py
+│       │   ├── landmark_processor.py
+│       │   ├── normalization.py
+│       │   └── pipeline.py
+│       └── ... (core, api, schemas, data, ml, language, speech, signkit, safety, rag, agents)
 └── tests/
     ├── conftest.py
     ├── test_dataset_audit_and_leakage.py
     ├── test_health_and_config.py
     ├── test_security.py
     ├── test_translation_and_safety.py
+    ├── test_vision_landmarks.py
     └── test_websockets.py
 ```
 

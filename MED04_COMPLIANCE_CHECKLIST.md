@@ -5,8 +5,8 @@
 ---
 
 ## 1. Core MED-04 Functional Requirements
-- [ ] Live webcam input (no prerecorded video substitution or static A–Z cheat buttons)
-- [ ] Hands, pose, and facial landmark processing (non-manual ISL cues only; no emotion/medical diagnosis from faces)
+- [~] Live webcam input (no prerecorded video substitution or static A–Z cheat buttons) — *Streaming CV & WebSocket frame pipeline implemented; live camera hardware verification pending on webcam-equipped patient device*
+- [x] Hands, pose, and facial landmark processing (non-manual ISL cues only; no emotion/medical diagnosis from faces) — *MediaPipe `HolisticLandmarker` (`IMAGE`/`VIDEO` modes), 40 non-manual facial keypoints, coordinate normalization, `(T, 654)` CTC-Transformer features verified*
 - [ ] Continuous ISL recognition including inter-sign transitions
 - [ ] Multi-sign sequence recognition (beyond isolated single-sign classification)
 - [ ] ISL Subject-Object-Verb (SOV) grammar handling
@@ -60,7 +60,7 @@
 - [x] **Phase 0:** Workspace audit, hardware inventory, compliance checklist, and roadmap created
 - [x] **Phase 1:** Backend architecture & API foundation (`src/cedalion/`, REST + WebSocket contracts, safety/auth core, 18 pytest checks passing)
 - [x] **Phase 2:** Dataset acquisition & data science (official metadata acquired & audited, leakage checks, 15-phrase clinical protocol, scripts & docs; raw video downloads pending bandwidth/manual Mendeley browser download)
-- [ ] **Phase 3:** Computer vision & landmark extraction
+- [x] **Phase 3:** Computer vision & landmark extraction (`opencv-python 5.1.0`, `mediapipe 1.4.0` `HolisticLandmarker`, `(T, 654)` CTC-Transformer feature pipeline, streaming & batch `.npz` extractors, 33 pytest checks passing)
 - [ ] **Phase 4:** AI/ML model for ISL recognition
 - [ ] **Phase 5:** Continuous ISL & clinical language reconstruction
 - [ ] **Phase 6:** Sign Kit integration
