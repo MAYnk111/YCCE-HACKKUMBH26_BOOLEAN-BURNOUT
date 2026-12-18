@@ -1,10 +1,8 @@
-import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'env_loader_stub.dart' if (dart.library.io) 'env_loader_io.dart';
 
 /// Runtime environment configuration for Supabase, TURN, Demo Mode, and FastAPI AI services.
-/// Reads compile-time `--dart-define` / `--dart-define-from-file=.env` values
-/// first, then falls back to local `.env` (gitignored) when available on desktop/tests.
+/// Web-safe: uses conditional import so `dart:io` is never compiled into Web builds.
 class AppEnv {
   AppEnv._({
     required this.supabaseUrl,
@@ -72,34 +70,17 @@ class AppEnv {
     String fastWs = _defineFastApiWs;
 
     if (!kIsWeb && (url.isEmpty || key.isEmpty || demoRaw.isEmpty)) {
-      try {
-        final envFile = File('.env');
-        if (await envFile.exists()) {
-          await dotenv.load(fileName: '.env');
-          url = url.isEmpty ? (dotenv.env['SUPABASE_URL'] ?? '') : url;
-          key = key.isEmpty
-              ? (dotenv.env['SUPABASE_PUBLISHABLE_KEY'] ?? '')
-              : key;
-          demoRaw = demoRaw.isEmpty
-              ? (dotenv.env['HACKATHON_DEMO_MODE'] ?? '')
-              : demoRaw;
-          turnUrl = turnUrl.isEmpty
-              ? (dotenv.env['TURN_SERVER_URL'] ?? '')
-              : turnUrl;
-          turnUser = turnUser.isEmpty
-              ? (dotenv.env['TURN_USERNAME'] ?? '')
-              : turnUser;
-          turnCred = turnCred.isEmpty
-              ? (dotenv.env['TURN_CREDENTIAL'] ?? '')
-              : turnCred;
-          fastHttp = fastHttp.isEmpty
-              ? (dotenv.env['FASTAPI_BASE_URL'] ?? '')
-              : fastHttp;
-          fastWs = fastWs.isEmpty
-              ? (dotenv.env['FASTAPI_WS_URL'] ?? '')
-              : fastWs;
-        }
-      } catch (_) {}
+      final envMap = await loadLocalEnvMap();
+      url = url.isEmpty ? (envMap['SUPABASE_URL'] ?? '') : url;
+      key = key.isEmpty ? (envMap['SUPABASE_PUBLISHABLE_KEY'] ?? '') : key;
+      demoRaw =
+          demoRaw.isEmpty ? (envMap['HACKATHON_DEMO_MODE'] ?? '') : demoRaw;
+      turnUrl = turnUrl.isEmpty ? (envMap['TURN_SERVER_URL'] ?? '') : turnUrl;
+      turnUser = turnUser.isEmpty ? (envMap['TURN_USERNAME'] ?? '') : turnUser;
+      turnCred = turnCred.isEmpty ? (envMap['TURN_CREDENTIAL'] ?? '') : turnCred;
+      fastHttp =
+          fastHttp.isEmpty ? (envMap['FASTAPI_BASE_URL'] ?? '') : fastHttp;
+      fastWs = fastWs.isEmpty ? (envMap['FASTAPI_WS_URL'] ?? '') : fastWs;
     }
 
     _instance = AppEnv._(
@@ -128,13 +109,11 @@ class AppEnv {
       supabaseUrl: supabaseUrl.trim(),
       supabasePublishableKey: supabasePublishableKey.trim(),
       hackathonDemoMode: hackathonDemoMode,
-      turnServerUrl: turnUrlOrEmpty(turnServerUrl),
+      turnServerUrl: turnServerUrl.trim(),
       turnUsername: turnUsername.trim(),
       turnCredential: turnCredential.trim(),
       fastApiBaseUrl: _defineFastApiHttp,
       fastApiWsUrl: _defineFastApiWs,
     );
   }
-
-  static String turnUrlOrEmpty(String v) => v.trim();
 }

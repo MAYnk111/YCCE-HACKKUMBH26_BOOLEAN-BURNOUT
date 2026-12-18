@@ -123,20 +123,27 @@ class WebRtcCallController extends ChangeNotifier {
         }
       }
 
-      // 2. Capture genuine local camera + mic MediaStream
-      _localStream = await navigator.mediaDevices.getUserMedia({
-        'audio': {
-          'echoCancellation': true,
-          'noiseSuppression': true,
-          'autoGainControl': true,
-        },
-        'video': {
-          'facingMode': 'user',
-          'width': {'ideal': 960},
-          'height': {'ideal': 720},
-          'frameRate': {'ideal': 24},
-        },
-      });
+      // 2. Capture genuine local camera + mic MediaStream (with Web webcam fallback)
+      try {
+        _localStream = await navigator.mediaDevices.getUserMedia({
+          'audio': {
+            'echoCancellation': true,
+            'noiseSuppression': true,
+            'autoGainControl': true,
+          },
+          'video': {
+            'facingMode': 'user',
+            'width': {'ideal': 960},
+            'height': {'ideal': 720},
+            'frameRate': {'ideal': 24},
+          },
+        });
+      } catch (_) {
+        _localStream = await navigator.mediaDevices.getUserMedia({
+          'audio': true,
+          'video': true,
+        });
+      }
       localRenderer.srcObject = _localStream;
 
       _updateState(
@@ -333,7 +340,7 @@ class WebRtcCallController extends ChangeNotifier {
     switch (type) {
       case 'peer_ready':
         if (isInitiator) {
-          await _createAndSendOffer();
+          await _createAndSendOffer(iceRestart: _offerSent);
         }
       case 'offer':
         await _handleOffer(data);
@@ -472,8 +479,12 @@ class WebRtcCallController extends ChangeNotifier {
   Future<void> switchCamera() async {
     final videoTracks = _localStream?.getVideoTracks() ?? const [];
     if (videoTracks.isEmpty) return;
-    await Helper.switchCamera(videoTracks.first);
-    _updateState(_state.copyWith(isFrontCamera: !_state.isFrontCamera));
+    try {
+      await Helper.switchCamera(videoTracks.first);
+      _updateState(_state.copyWith(isFrontCamera: !_state.isFrontCamera));
+    } catch (_) {
+      // Desktop browsers with a single webcam do not support camera switching.
+    }
   }
 
   Future<void> endCall() async {
@@ -496,16 +507,30 @@ class WebRtcCallController extends ChangeNotifier {
   @override
   Future<void> dispose() async {
     _disposed = true;
-    await _signalingChannel?.unsubscribe();
-    await _sessionDbChannel?.unsubscribe();
+    try {
+      await _signalingChannel?.unsubscribe();
+    } catch (_) {}
+    try {
+      await _sessionDbChannel?.unsubscribe();
+    } catch (_) {}
     for (final track in _localStream?.getTracks() ?? const []) {
-      await track.stop();
+      try {
+        await track.stop();
+      } catch (_) {}
     }
-    await _localStream?.dispose();
-    await _peerConnection?.close();
-    await _peerConnection?.dispose();
-    await localRenderer.dispose();
-    await remoteRenderer.dispose();
+    try {
+      await _localStream?.dispose();
+    } catch (_) {}
+    try {
+      await _peerConnection?.close();
+      await _peerConnection?.dispose();
+    } catch (_) {}
+    try {
+      await localRenderer.dispose();
+    } catch (_) {}
+    try {
+      await remoteRenderer.dispose();
+    } catch (_) {}
     super.dispose();
   }
 }
