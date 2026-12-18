@@ -1,7 +1,7 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 1 Completed)
-After Phase 1 completion, the workspace `c:\Users\ADMIN\OneDrive\Desktop\ycce_aiml` is initialized as a Git repository and contains the modular FastAPI backend, API contract documentation, and test suite:
+## Current State (Phase 2 Completed)
+After Phase 2 completion on branch `aiml`, the workspace includes the Phase 1 backend, `src/cedalion/data/` modules, reproducible dataset scripts, `data/` audit summaries and 15-phrase clinical eval manifest, Phase 2 reports, and 27 pytest checks. Large raw datasets are stored outside Git and OneDrive at `C:\Users\ADMIN\cedalion_data`:
 
 ```
 ycce_aiml/
@@ -9,48 +9,31 @@ ycce_aiml/
 ├── .gitignore
 ├── pyproject.toml
 ├── API_CONTRACTS.md
-├── PROJECT_AUDIT.md
+├── CLINICAL_VOCABULARY_PROTOCOL.md
+├── DATA_PREPROCESSING_SPEC.md
+├── DATA_SPLIT_STRATEGY.md
+├── DATASET_AUDIT_REPORT.md
+├── DATASET_CATALOG.md
+├── DATASET_LICENSE_AND_ACCESS.md
+├── DATASET_METADATA.json
 ├── IMPLEMENTATION_ROADMAP.md
 ├── MED04_COMPLIANCE_CHECKLIST.md
+├── PROJECT_AUDIT.md
 ├── PROJECT_STRUCTURE.md
+├── data/
+│   ├── audits/ (include_class_counts.csv, include50_class_counts.csv)
+│   └── clinical_eval/ (phrases_manifest.json)
+├── scripts/
+│   ├── audit_datasets.py
+│   ├── download_include.py
+│   └── prepare_isl_csltr.py
 ├── src/
 │   └── cedalion/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── core/
-│       │   ├── __init__.py
-│       │   ├── config.py
-│       │   ├── exceptions.py
-│       │   ├── logging.py
-│       │   └── security.py
-│       ├── api/
-│       │   ├── __init__.py
-│       │   ├── deps.py
-│       │   ├── ws_manager.py
-│       │   └── v1/
-│       │       ├── __init__.py
-│       │       ├── router.py
-│       │       ├── health.py
-│       │       ├── translation.py
-│       │       ├── consultation.py
-│       │       └── websockets.py
-│       ├── schemas/
-│       │   ├── __init__.py
-│       │   ├── common.py
-│       │   ├── sign_recognition.py
-│       │   ├── speech.py
-│       │   ├── translation.py
-│       │   └── consultation.py
-│       ├── vision/ (landmark_processor.py)
-│       ├── ml/ (sign_recognizer.py)
-│       ├── language/ (gloss_reconstructor.py, text_to_isl.py)
-│       ├── speech/ (speech_processor.py)
-│       ├── signkit/ (adapter.py)
-│       ├── safety/ (clinical_safety.py)
-│       ├── rag/ (retriever.py)
-│       └── agents/ (workflow.py)
+│       ├── data/ (schemas.py, loaders.py, audit.py, splitting.py)
+│       └── ... (Phase 1 core, api, schemas, domain modules)
 └── tests/
     ├── conftest.py
+    ├── test_dataset_audit_and_leakage.py
     ├── test_health_and_config.py
     ├── test_security.py
     ├── test_translation_and_safety.py

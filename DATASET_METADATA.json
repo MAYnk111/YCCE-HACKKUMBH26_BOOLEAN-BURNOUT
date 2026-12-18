@@ -1,0 +1,251 @@
+{
+  "external_data_dir": "C:\\Users\\ADMIN\\cedalion_data",
+  "datasets": [
+    {
+      "dataset": "AI4Bharat INCLUDE",
+      "source_url": "https://zenodo.org/records/4010759",
+      "license_id": "CC-BY-4.0 (code: MIT)",
+      "metadata_present": true,
+      "raw_videos_present": false,
+      "raw_video_count_on_disk": 0,
+      "metadata_sample_count": 4292,
+      "split_counts": {
+        "train": 3127,
+        "val": 348,
+        "test": 817
+      },
+      "class_distribution": {
+        "num_classes": 263,
+        "total_samples": 4292,
+        "min_samples_per_class": 4,
+        "max_samples_per_class": 25,
+        "mean_samples_per_class": 16.32,
+        "imbalance_ratio": 6.25,
+        "bottom_5_classes": {
+          "nice": 4,
+          "thin": 4,
+          "alive": 8,
+          "blind": 8,
+          "cheap": 8
+        },
+        "top_5_classes": {
+          "bird": 25,
+          "court": 23,
+          "bank": 22,
+          "goodafternoon": 22,
+          "location": 22
+        }
+      },
+      "signer_count": null,
+      "leakage": {
+        "dataset": "include_github",
+        "internal_duplicate_paths": 0,
+        "conflicting_label_paths": 0,
+        "train_val_path_overlap": 0,
+        "train_test_path_overlap": 0,
+        "val_test_path_overlap": 0,
+        "signer_metadata_available": false,
+        "train_test_signer_overlap": null,
+        "held_out_clinical_overlap": 0,
+        "passed": true,
+        "notes": [
+          "Signer metadata is unavailable in this dataset release; signer-independent split cannot be guaranteed from metadata alone."
+        ]
+      },
+      "warnings": [
+        "Raw video zips on Zenodo total 52.85 GB across 44 zips; metadata/splits downloaded, raw videos pending full download.",
+        "Official INCLUDE metadata lacks signer IDs; signer-independent splitting is not verifiable from filenames."
+      ],
+      "audited_at": "2026-12-18T08:36:34.428936Z"
+    },
+    {
+      "dataset": "AI4Bharat INCLUDE-50",
+      "source_url": "https://github.com/AI4Bharat/INCLUDE",
+      "license_id": "CC-BY-4.0 (code: MIT)",
+      "metadata_present": true,
+      "raw_videos_present": false,
+      "raw_video_count_on_disk": 0,
+      "metadata_sample_count": 958,
+      "split_counts": {
+        "train": 689,
+        "val": 77,
+        "test": 192
+      },
+      "class_distribution": {
+        "num_classes": 50,
+        "total_samples": 958,
+        "min_samples_per_class": 14,
+        "max_samples_per_class": 25,
+        "mean_samples_per_class": 19.16,
+        "imbalance_ratio": 1.79,
+        "bottom_5_classes": {
+          "cellphone": 14,
+          "death": 14,
+          "election": 14,
+          "monday": 14,
+          "pen": 14
+        },
+        "top_5_classes": {
+          "bird": 25,
+          "court": 23,
+          "bank": 22,
+          "short": 22,
+          "smalllittle": 22
+        }
+      },
+      "signer_count": null,
+      "leakage": {
+        "dataset": "include50_github",
+        "internal_duplicate_paths": 0,
+        "conflicting_label_paths": 0,
+        "train_val_path_overlap": 0,
+        "train_test_path_overlap": 0,
+        "val_test_path_overlap": 0,
+        "signer_metadata_available": false,
+        "train_test_signer_overlap": null,
+        "held_out_clinical_overlap": 0,
+        "passed": true,
+        "notes": [
+          "Signer metadata is unavailable in this dataset release; signer-independent split cannot be guaranteed from metadata alone."
+        ]
+      },
+      "warnings": [
+        "INCLUDE-50 shares underlying videos with INCLUDE; cross-dataset evaluation must not mix INCLUDE train with INCLUDE-50 test (133 train50/test_inc overlap)."
+      ],
+      "audited_at": "2026-12-18T08:36:34.428936Z"
+    },
+    {
+      "dataset": "ISL-CSLTR",
+      "source_url": "https://data.mendeley.com/datasets/kcmpdxky7p/1",
+      "license_id": "CC-BY-4.0",
+      "metadata_present": true,
+      "raw_videos_present": false,
+      "raw_video_count_on_disk": 0,
+      "metadata_sample_count": 0,
+      "split_counts": {},
+      "class_distribution": null,
+      "signer_count": null,
+      "leakage": null,
+      "warnings": [
+        "Mendeley direct download URL returns HTTP 403 due to Cloudflare browser challenge; manual browser download of ISL_CSLRT_Corpus.zip (8.91 GB) required."
+      ],
+      "audited_at": "2026-12-18T08:36:34.428936Z"
+    },
+    {
+      "dataset": "Cedalion Clinical Vocabulary Evaluation Set",
+      "source_url": "local:data/clinical_eval/phrases_manifest.json",
+      "license_id": "Project-internal evaluation protocol",
+      "metadata_present": true,
+      "raw_videos_present": false,
+      "raw_video_count_on_disk": 0,
+      "metadata_sample_count": 15,
+      "split_counts": {
+        "held_out_eval": 15
+      },
+      "class_distribution": null,
+      "signer_count": 0,
+      "leakage": null,
+      "warnings": [
+        "Protocol and 15 multi-sign phrase definitions created; independent signer video recordings have not been collected yet (0 recordings)."
+      ],
+      "audited_at": "2026-12-18T08:36:34.428936Z"
+    }
+  ],
+  "huggingface_mirror_audit": {
+    "total_rows": 5250,
+    "leakage": {
+      "dataset": "include_huggingface_mirror",
+      "internal_duplicate_paths": 969,
+      "conflicting_label_paths": 47,
+      "train_val_path_overlap": 120,
+      "train_test_path_overlap": 277,
+      "val_test_path_overlap": 27,
+      "signer_metadata_available": false,
+      "train_test_signer_overlap": null,
+      "held_out_clinical_overlap": 0,
+      "passed": false,
+      "notes": [
+        "Found 969 duplicate relative_path entries.",
+        "Found 47 paths mapped to multiple conflicting labels.",
+        "Cross-split path overlap detected (train-val=120, train-test=277, val-test=27).",
+        "Signer metadata is unavailable in this dataset release; signer-independent split cannot be guaranteed from metadata alone."
+      ]
+    }
+  },
+  "vocabulary_overlap": {
+    "clinical_vs_include": {
+      "count_a": 40,
+      "count_b": 263,
+      "shared_count": 12,
+      "jaccard": 0.0412,
+      "shared_sample": [
+        "doctor",
+        "fast",
+        "good",
+        "hard",
+        "high",
+        "hospital",
+        "i",
+        "medicine",
+        "morning",
+        "night",
+        "today",
+        "yesterday"
+      ],
+      "only_a_count": 28,
+      "only_b_count": 251
+    },
+    "clinical_vs_include50": {
+      "count_a": 40,
+      "count_b": 50,
+      "shared_count": 2,
+      "jaccard": 0.0227,
+      "shared_sample": [
+        "good",
+        "i"
+      ],
+      "only_a_count": 38,
+      "only_b_count": 48
+    },
+    "include_vs_include50": {
+      "count_a": 263,
+      "count_b": 50,
+      "shared_count": 50,
+      "jaccard": 0.1901,
+      "shared_sample": [
+        "bank",
+        "biglarge",
+        "bird",
+        "black",
+        "boy",
+        "brother",
+        "car",
+        "cellphone",
+        "court",
+        "cow",
+        "death",
+        "dog",
+        "dry",
+        "election",
+        "fall",
+        "fan",
+        "father",
+        "girl",
+        "good",
+        "goodmorning",
+        "happy",
+        "hat",
+        "hello",
+        "hot",
+        "house",
+        "i",
+        "it",
+        "long",
+        "loud",
+        "monday"
+      ],
+      "only_a_count": 213,
+      "only_b_count": 0
+    }
+  }
+}

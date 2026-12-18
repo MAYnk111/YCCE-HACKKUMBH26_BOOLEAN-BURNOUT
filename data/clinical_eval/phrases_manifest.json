@@ -1,0 +1,144 @@
+{
+  "version": "1.0.0",
+  "status": "pending_collection",
+  "description": "Held-out 15-phrase clinical ISL evaluation protocol (3-5 chained signs each). Strictly excluded from all training splits.",
+  "total_phrases": 15,
+  "recordings_collected": 0,
+  "phrases": [
+    {
+      "phrase_id": "CLIN-01",
+      "category": "Pain & Body Location",
+      "clinical_english": "I have chest pain since yesterday.",
+      "isl_gloss_sequence": ["I", "YESTERDAY", "CHEST", "PAIN"],
+      "expected_non_manual_cues": ["grimace_or_discomfort_optional_not_diagnostic", "shoulder_lean"],
+      "notes": "Time marker + body location + symptom (SOV)",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-02",
+      "category": "Duration & Symptom",
+      "clinical_english": "I have had fever for three days.",
+      "isl_gloss_sequence": ["I", "FEVER", "THREE", "DAY"],
+      "expected_non_manual_cues": ["duration_emphasis"],
+      "notes": "Symptom + numeric duration",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-03",
+      "category": "Negation",
+      "clinical_english": "I do not have cough.",
+      "isl_gloss_sequence": ["I", "COUGH", "HAVE", "NO"],
+      "expected_non_manual_cues": ["head_shake"],
+      "notes": "Clause-final negation with head shake",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-04",
+      "category": "Pain & Body Location",
+      "clinical_english": "My head hurts badly today.",
+      "isl_gloss_sequence": ["TODAY", "MY", "HEAD", "PAIN", "HIGH"],
+      "expected_non_manual_cues": ["brow_furrow"],
+      "notes": "5-sign chained temporal + possessive + location + severity",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-05",
+      "category": "GI & Nutrition",
+      "clinical_english": "After eating food my stomach hurts.",
+      "isl_gloss_sequence": ["FOOD", "EAT", "FINISH", "STOMACH", "PAIN"],
+      "expected_non_manual_cues": ["topic_raise"],
+      "notes": "5-sign temporal clause with FINISH marker",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-06",
+      "category": "Medication History",
+      "clinical_english": "I took medicine this morning.",
+      "isl_gloss_sequence": ["TODAY", "MORNING", "I", "MEDICINE", "TAKE"],
+      "expected_non_manual_cues": ["neutral_statement"],
+      "notes": "5-sign SOV past event",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-07",
+      "category": "Negation & Medication",
+      "clinical_english": "Medicine did not help me.",
+      "isl_gloss_sequence": ["MEDICINE", "HELP", "NOT"],
+      "expected_non_manual_cues": ["head_shake"],
+      "notes": "3-sign clinical efficacy negation",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-08",
+      "category": "Respiratory",
+      "clinical_english": "I cannot breathe easily at night.",
+      "isl_gloss_sequence": ["NIGHT", "I", "BREATHE", "HARD"],
+      "expected_non_manual_cues": ["brow_furrow", "mouth_open_effort"],
+      "notes": "4-sign nocturnal dyspnea report",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-09",
+      "category": "Neurological",
+      "clinical_english": "I feel dizzy since morning.",
+      "isl_gloss_sequence": ["MORNING", "I", "DIZZY", "FEEL"],
+      "expected_non_manual_cues": ["eye_squint"],
+      "notes": "4-sign onset + symptom",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-10",
+      "category": "Patient Question",
+      "clinical_english": "Doctor, do I need hospital care?",
+      "isl_gloss_sequence": ["DOCTOR", "I", "HOSPITAL", "NEED"],
+      "expected_non_manual_cues": ["eyebrow_raise_yes_no_question"],
+      "notes": "4-sign polar question marked by brow raise",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-11",
+      "category": "Patient Question",
+      "clinical_english": "When should I take this medicine?",
+      "isl_gloss_sequence": ["THIS", "MEDICINE", "TAKE", "WHEN"],
+      "expected_non_manual_cues": ["brow_furrow_wh_question"],
+      "notes": "4-sign wh-question at clause end",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-12",
+      "category": "Allergy & Safety",
+      "clinical_english": "I am allergic to this tablet.",
+      "isl_gloss_sequence": ["THIS", "TABLET", "I", "ALLERGY", "HAVE"],
+      "expected_non_manual_cues": ["emphatic_warning"],
+      "notes": "5-sign allergy disclosure",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-13",
+      "category": "Sleep & Fatigue",
+      "clinical_english": "I could not sleep last night.",
+      "isl_gloss_sequence": ["YESTERDAY", "NIGHT", "I", "SLEEP", "NO"],
+      "expected_non_manual_cues": ["head_shake"],
+      "notes": "5-sign negated sleep report",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-14",
+      "category": "Emergency",
+      "clinical_english": "Please call the doctor urgently.",
+      "isl_gloss_sequence": ["DOCTOR", "CALL", "FAST", "PLEASE"],
+      "expected_non_manual_cues": ["rapid_signing_urgency"],
+      "notes": "4-sign urgent request",
+      "recordings_collected": 0
+    },
+    {
+      "phrase_id": "CLIN-15",
+      "category": "Follow-up & Recovery",
+      "clinical_english": "Today my cough is better.",
+      "isl_gloss_sequence": ["TODAY", "MY", "COUGH", "GOOD"],
+      "expected_non_manual_cues": ["head_nod"],
+      "notes": "4-sign symptom improvement",
+      "recordings_collected": 0
+    }
+  ]
+}

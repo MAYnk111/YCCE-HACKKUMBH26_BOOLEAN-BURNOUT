@@ -19,14 +19,14 @@
 - [ ] Live two-machine WebRTC demonstration (Machine 1 Patient ↔ Machine 2 Doctor)
 
 ## 2. Mandatory Datasets & Evaluation Hygiene
-- [ ] AI4Bharat INCLUDE audited (official source, licence, splits, signer metadata) and integrated
-- [ ] AI4Bharat INCLUDE-50 audited and evaluated separately
-- [ ] ISL-CSLTR audited and integrated for continuous sequence recognition
-- [ ] Separate held-out clinical vocabulary evaluation set created (15 phrases, 3–5 chained signs each)
-- [ ] Strict train/val/test separation with signer-independent splits where metadata permits
-- [ ] Duplicate and signer leakage checks executed and logged
-- [ ] Zero training on the held-out clinical evaluation set
-- [ ] Zero fabricated samples, metrics, or benchmark results
+- [~] AI4Bharat INCLUDE audited (official source, `CC-BY-4.0` licence, `4,292` splits, missing signer metadata documented; metadata on disk, raw `52.85 GB` Zenodo videos pending full download via `scripts/download_include.py`)
+- [~] AI4Bharat INCLUDE-50 audited (`958` splits, `50` classes; metadata on disk, videos inside Zenodo `4010759`)
+- [~] ISL-CSLTR audited (`CC-BY-4.0`, Mendeley metadata + SHA-256 acquired; `ISL_CSLRT_Corpus.zip` `8.91 GB` blocked by `HTTP 403` Cloudflare challenge requiring manual browser download)
+- [~] Separate held-out clinical vocabulary evaluation set protocol & 15-phrase manifest created (`data/clinical_eval/phrases_manifest.json`; `0` recordings collected yet)
+- [x] Strict train/val/test separation & HF mirror leakage audit executed (`src/cedalion/data/splitting.py`, caught `277` HF train/test overlaps)
+- [x] Duplicate and leakage checks executed and logged (`DATASET_METADATA.json`, `DATASET_AUDIT_REPORT.md`)
+- [x] Zero training on the held-out clinical evaluation set
+- [x] Zero fabricated samples, metrics, or benchmark results
 
 ## 3. Sign Kit Repository Requirements
 - [ ] `https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit.git` cloned and audited
@@ -59,7 +59,7 @@
 ## 6. Security, Privacy & Phase Progress
 - [x] **Phase 0:** Workspace audit, hardware inventory, compliance checklist, and roadmap created
 - [x] **Phase 1:** Backend architecture & API foundation (`src/cedalion/`, REST + WebSocket contracts, safety/auth core, 18 pytest checks passing)
-- [ ] **Phase 2:** Dataset acquisition & data science
+- [x] **Phase 2:** Dataset acquisition & data science (official metadata acquired & audited, leakage checks, 15-phrase clinical protocol, scripts & docs; raw video downloads pending bandwidth/manual Mendeley browser download)
 - [ ] **Phase 3:** Computer vision & landmark extraction
 - [ ] **Phase 4:** AI/ML model for ISL recognition
 - [ ] **Phase 5:** Continuous ISL & clinical language reconstruction
