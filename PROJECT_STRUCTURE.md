@@ -1,14 +1,19 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4C.1 Added on Top of Phases 1–7, 4A, 4B)
-After Phase 4C.1 on branch `aiml`, the workspace includes Phases 1–7, 4A, 4B, plus clinical vocabulary & semantic-equivalence coverage (`data/clinical_coverage.py`, `scripts/audit_clinical_coverage.py`, `clinical_vocabulary_coverage.json`), byte-hash duplicate detection in `data/splitting.py`, `CLINICAL_VOCABULARY_COVERAGE.md`, `CLINICAL_DATASET_PLAN.md`, `PHASE4C_TRAINING_READINESS.md`, and `tests/test_phase4c_readiness.py`:
+## Current State (Phase 4C.2 / 4C.2-R Added on Top of Phases 1–7, 4A, 4B, 4C.1)
+After Phase 4C.2 / 4C.2-R on branch `aiml`, the workspace includes safe ISL-CSLTR verification/annotation parsing (`data/isl_csltr.py`, `prepare_isl_csltr.py`), selective clinical INCLUDE train/val selector (`scripts/download_include_clinical_subset.py`), unified manifest tooling (`scripts/build_dataset_manifest.py`, `ISL_DATASET_MANIFEST.json`), `PHASE4C2_DATA_ACQUISITION.md`, `CLINICAL_RECORDING_PROTOCOL.md`, `DATA_QUALITY_REPORT.md`, `DATA_SPLIT_REPORT.md`, and `tests/test_phase4c2_acquisition.py`:
 
 ```
 ycce_aiml/
 ├── CLINICAL_DATASET_PLAN.md
+├── CLINICAL_RECORDING_PROTOCOL.md
 ├── CLINICAL_VOCABULARY_COVERAGE.md
+├── DATA_QUALITY_REPORT.md
+├── DATA_SPLIT_REPORT.md
+├── ISL_DATASET_MANIFEST.json
 ├── PHASE4A_OPENHANDS_EVALUATION.md
 ├── PHASE4B_REAL_DATA_EVALUATION.md
+├── PHASE4C2_DATA_ACQUISITION.md
 ├── PHASE4C_TRAINING_READINESS.md
 ├── PHASE7_SPEECH_TO_ISL.md
 ├── clinical_vocabulary_coverage.json
@@ -20,6 +25,8 @@ ycce_aiml/
 │   ├── ...
 │   ├── audit_clinical_coverage.py
 │   ├── benchmark_speech_to_isl.py
+│   ├── build_dataset_manifest.py
+│   ├── download_include_clinical_subset.py
 │   ├── download_include_test_subset.py
 │   ├── eval_openhands_include.py
 │   └── eval_phase4b_real_data.py
@@ -28,6 +35,7 @@ ycce_aiml/
 │       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
 │       ├── data/
 │       │   ├── clinical_coverage.py
+│       │   ├── isl_csltr.py
 │       │   └── splitting.py
 │       ├── ml/
 │       │   ├── metrics.py
@@ -41,6 +49,7 @@ ycce_aiml/
 └── tests/
     ├── test_openhands_adapter.py
     ├── test_phase4b_eval.py
+    ├── test_phase4c2_acquisition.py
     ├── test_phase4c_readiness.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)

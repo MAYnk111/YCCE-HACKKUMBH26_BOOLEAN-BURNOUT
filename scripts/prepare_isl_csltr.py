@@ -1,14 +1,19 @@
-"""Verify SHA-256 and extract manually downloaded ISL-CSLTR corpus archive."""
+"""Verify SHA-256, unpack safely without Zip Slip, and build manifest for ISL-CSLTR."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
-import zipfile
 from pathlib import Path
 
-from cedalion.data.audit import verify_file_checksum
+from cedalion.data.isl_csltr import (
+    build_unified_dataset_manifest,
+    parse_isl_csltr_annotations,
+    safe_extract_zip,
+    validate_video_readable,
+)
 
 EXPECTED_SHA256 = "1a849c89c1d53b7e9ce43dc24f6d4f0afd95e707bf256febc26716782b736686"
 EXPECTED_SIZE_BYTES = 8905822924
@@ -22,6 +27,7 @@ def main() -> int:
         default=Path(os.environ.get("CEDALION_DATA_DIR", r"C:\Users\ADMIN\cedalion_data")),
     )
     parser.add_argument("--extract", action="store_true", help="Extract verified zip to isl_csltr/raw.")
+    parser.add_argument("--manifest-out", type=Path, default=None, help="Optional JSON manifest output path.")
     args = parser.parse_args()
 
     zip_path = args.data_dir / "isl_csltr" / "zips" / "ISL_CSLRT_Corpus.zip"
@@ -35,22 +41,41 @@ def main() -> int:
         )
         return 1
 
-    actual_size = zip_path.stat().st_size
-    if actual_size != EXPECTED_SIZE_BYTES:
-        print(f"Size mismatch: {actual_size} != {EXPECTED_SIZE_BYTES}", file=sys.stderr)
+    try:
+        res = safe_extract_zip(
+            zip_path,
+            args.data_dir / "isl_csltr" / "raw",
+            expected_sha256=EXPECTED_SHA256,
+            expected_size_bytes=EXPECTED_SIZE_BYTES,
+            force=False,
+        ) if args.extract else {"status": "verified_only"}
+    except Exception as exc:  # noqa: BLE001
+        print(f"ISL-CSLTR verification/extraction failed: {exc}", file=sys.stderr)
         return 2
 
-    if not verify_file_checksum(zip_path, EXPECTED_SHA256, algorithm="sha256"):
-        print("SHA-256 verification failed!", file=sys.stderr)
-        return 3
+    print(f"[VERIFIED] {zip_path} status={res['status']}")
+    raw_dir = args.data_dir / "isl_csltr" / "raw"
+    parsed = parse_isl_csltr_annotations(raw_dir)
+    enriched: list[dict[str, object]] = []
+    for item in parsed:
+        chk = validate_video_readable(Path(str(item["video_path"])))
+        enriched.append(
+            {
+                **item,
+                "split": "unassigned",
+                "frame_count": chk.frame_count,
+                "video_quality_status": chk.status,
+                "landmark_extraction_status": "pending",
+                "reviewer_verification_status": "source_dataset_annotation",
+                "consent_status": "public_cc_by_4_0",
+            }
+        )
 
-    print(f"[VERIFIED] {zip_path} ({actual_size} bytes, sha256={EXPECTED_SHA256})")
-    if args.extract:
-        raw_dir = args.data_dir / "isl_csltr" / "raw"
-        raw_dir.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(raw_dir)
-        print(f"[EXTRACTED] -> {raw_dir}")
+    manifest = build_unified_dataset_manifest(enriched)
+    out_path = args.manifest_out or (args.data_dir / "isl_csltr" / "metadata" / "isl_csltr_manifest.json")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"Parsed {len(enriched)} ISL-CSLTR video(s) -> {out_path}")
     return 0
 
 

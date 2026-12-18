@@ -1,0 +1,281 @@
+{
+  "schema_version": "1.0.0",
+  "summary": {
+    "total_records": 15,
+    "isolated_records": 15,
+    "continuous_records": 0,
+    "verified_signers": [],
+    "signer_count": 0,
+    "duplicate_content_groups": 0,
+    "held_out_leakage_count": 0
+  },
+  "duplicate_hashes": {},
+  "held_out_leakage_paths": [],
+  "records": [
+    {
+      "recording_id": "include_test:Electronics/56. Laptop/MVI_4547.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "LAPTOP"
+      ],
+      "original_annotation": "56. Laptop",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/56. Laptop/MVI_4547.MOV",
+      "frame_count": 75,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/56. Laptop/MVI_5402.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "LAPTOP"
+      ],
+      "original_annotation": "56. Laptop",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/56. Laptop/MVI_5402.MOV",
+      "frame_count": 61,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/56. Laptop/MVI_5400.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "LAPTOP"
+      ],
+      "original_annotation": "56. Laptop",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/56. Laptop/MVI_5400.MOV",
+      "frame_count": 55,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/57. Screen/MVI_5406.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "SCREEN"
+      ],
+      "original_annotation": "57. Screen",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/57. Screen/MVI_5406.MOV",
+      "frame_count": 63,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/57. Screen/MVI_4976.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "SCREEN"
+      ],
+      "original_annotation": "57. Screen",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/57. Screen/MVI_4976.MOV",
+      "frame_count": 59,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/57. Screen/MVI_9112.MP4",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "SCREEN"
+      ],
+      "original_annotation": "57. Screen",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/57. Screen/MVI_9112.MP4",
+      "frame_count": 63,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/58. Camera/MVI_9114.MP4",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "CAMERA"
+      ],
+      "original_annotation": "58. Camera",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/58. Camera/MVI_9114.MP4",
+      "frame_count": 64,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/58. Camera/MVI_4979.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "CAMERA"
+      ],
+      "original_annotation": "58. Camera",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/58. Camera/MVI_4979.MOV",
+      "frame_count": 47,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/58. Camera/MVI_5409.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "CAMERA"
+      ],
+      "original_annotation": "58. Camera",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/58. Camera/MVI_5409.MOV",
+      "frame_count": 61,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/59. Television/MVI_4986.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "TELEVISION"
+      ],
+      "original_annotation": "59. Television",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/59. Television/MVI_4986.MOV",
+      "frame_count": 49,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/59. Television/MVI_4985.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "TELEVISION"
+      ],
+      "original_annotation": "59. Television",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/59. Television/MVI_4985.MOV",
+      "frame_count": 57,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/59. Television/MVI_4982.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "TELEVISION"
+      ],
+      "original_annotation": "59. Television",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/59. Television/MVI_4982.MOV",
+      "frame_count": 52,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/60. Radio/MVI_4563.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "RADIO"
+      ],
+      "original_annotation": "60. Radio",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/60. Radio/MVI_4563.MOV",
+      "frame_count": 55,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/60. Radio/MVI_9120.MP4",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "RADIO"
+      ],
+      "original_annotation": "60. Radio",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/60. Radio/MVI_9120.MP4",
+      "frame_count": 55,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    },
+    {
+      "recording_id": "include_test:Electronics/60. Radio/MVI_4987.MOV",
+      "dataset_source": "include_zenodo_4010759",
+      "granularity": "isolated",
+      "split": "test",
+      "signer_id": null,
+      "canonical_annotation": [
+        "RADIO"
+      ],
+      "original_annotation": "60. Radio",
+      "video_path": "CEDALION_DATA_DIR/include/videos/Electronics/60. Radio/MVI_4987.MOV",
+      "frame_count": 47,
+      "video_quality_status": "ok_1920x1080",
+      "landmark_extraction_status": "extracted_654_and_27_finite",
+      "reviewer_verification_status": "official_include_test_split",
+      "consent_status": "public_cc_by_4_0"
+    }
+  ],
+  "pending_clinical_eval_protocol": {
+    "total_phrases": 15,
+    "recordings_collected": 0,
+    "status": "pending_collection"
+  },
+  "unacquired_sources_status": {
+    "include_clinical_train_val": "not_downloaded (434 metadata train clips across 27 verified equivalent glosses)",
+    "isl_csltr": "not_downloaded (HTTP 403 Mendeley Cloudflare manual browser download required)",
+    "clinical_eval_recordings": "0_recordings_collected"
+  }
+}
