@@ -1,0 +1,26 @@
+{
+  "source_dataset": "https://data.mendeley.com/datasets/kcmpdxky7p/1",
+  "metadata_api": "https://data.mendeley.com/public-api/datasets/kcmpdxky7p/files?folder_id=root&version=1",
+  "download_url": "https://data.mendeley.com/public-files/datasets/kcmpdxky7p/files/c14c8953-be53-4c7a-85d5-5bcd7e79d86e/file_downloaded",
+  "single_stream_only": true,
+  "range_headers_used": false,
+  "resume_used": false,
+  "destination": "C:\\Users\\ADMIN\\cedalion_data\\downloads\\ISL_CSLRT_Corpus_antigravity.zip",
+  "disk_free_gb_before": 148.51,
+  "expected_size_bytes": 8905822924,
+  "expected_sha256": "1a849c89c1d53b7e9ce43dc24f6d4f0afd95e707bf256febc26716782b736686",
+  "metadata_size_matches": true,
+  "metadata_sha256_matches": true,
+  "status": "BLOCKED",
+  "http_status": 403,
+  "http_reason": "Forbidden",
+  "response_headers": {
+    "content-type": "text/html; charset=UTF-8",
+    "content-length": "5379",
+    "cf-mitigated": "challenge",
+    "server": "cloudflare",
+    "cf-ray": "a6bfbca3fa7affa3-BOM"
+  },
+  "elapsed_sec": 0.127,
+  "blocker": "HTTP 403 Forbidden (cf-mitigated=challenge, cf-ray=a6bfbca3fa7affa3-BOM). Cloudflare blocked automated single-stream transfer; do not bypass."
+}
