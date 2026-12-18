@@ -1,0 +1,79 @@
+{
+  "audit_timestamp": "2026-12-19",
+  "raw_dir": "C:\\Users\\ADMIN\\cedalion_data\\datasets\\isl_csltr\\raw",
+  "extracted_files_verified": 21074,
+  "total_videos_in_Videos_Sentence_Level": 687,
+  "unreadable_videos": 0,
+  "word_image_count": 19899,
+  "word_image_classes": 121,
+  "annotations_tables": [
+    {
+      "path": "ISL_CSLRT_Corpus/corpus_csv_files/ISL Corpus sign glosses.csv",
+      "rows": 101,
+      "columns": [
+        "Sentence",
+        "SIGN GLOSSES"
+      ],
+      "timestamp_columns": []
+    },
+    {
+      "path": "ISL_CSLRT_Corpus/corpus_csv_files/ISL_CSLRT_Corpus details.xlsx",
+      "rows": 493,
+      "columns": [
+        "Sentences",
+        "File location"
+      ],
+      "timestamp_columns": []
+    },
+    {
+      "path": "ISL_CSLRT_Corpus/corpus_csv_files/ISL_CSLRT_Corpus_frame_details.xlsx",
+      "rows": 18863,
+      "columns": [
+        "Sentence",
+        "Frames path"
+      ],
+      "timestamp_columns": []
+    },
+    {
+      "path": "ISL_CSLRT_Corpus/corpus_csv_files/ISL_CSLRT_Corpus_word_details.xlsx",
+      "rows": 1036,
+      "columns": [
+        "Word",
+        "Frames path"
+      ],
+      "timestamp_columns": []
+    }
+  ],
+  "has_word_timestamps": false,
+  "gloss_csv_rows": 101,
+  "unmatched_video_folders_in_gloss_csv": {
+    "which collegeschool are you from": 7
+  },
+  "exact_sha256_duplicate_groups": [
+    [
+      "are you hiding something\\MVI_6817.MP4",
+      "do you need something\\something (2).MP4"
+    ],
+    [
+      "do not worry\\worry.MP4",
+      "No need to worry dont worry\\MVI_6496.MP4"
+    ],
+    [
+      "i do not agree\\agree.MP4",
+      "i dont agree\\MVI_6494.MP4"
+    ],
+    [
+      "i like you i love you\\love.MP4",
+      "i like you i love you\\MVI_6814.MP4"
+    ],
+    [
+      "now onwards he will never hurt you\\never hurt.MP4",
+      "what have you planned for your career\\MVI_6499.MP4"
+    ]
+  ],
+  "split_status": "blocked",
+  "split_reason": "687 usable video(s) lack verified signer_id metadata.",
+  "signer_distribution_from_official_metadata": {
+    "UNKNOWN_SIGNER": 687
+  }
+}
