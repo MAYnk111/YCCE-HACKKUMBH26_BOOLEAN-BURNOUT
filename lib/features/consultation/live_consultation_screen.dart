@@ -470,14 +470,37 @@ class _LiveConsultationScreenState
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                     child: CedalionCreamCard(
                       color: CedalionColors.sosCardBg,
-                      padding: const EdgeInsets.all(10),
-                      child: Text(
-                        rtcState.errorMessage!,
-                        style: CedalionTypography.bodySans(
-                          fontSize: 12,
-                          color: CedalionColors.emergencyRed,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              rtcState.errorMessage!,
+                              style: CedalionTypography.bodySans(
+                                fontSize: 11.5,
+                                color: CedalionColors.emergencyRed,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () => rtc?.retryConnection(),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              backgroundColor: CedalionColors.emergencyRed,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: const Size(0, 36),
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
                       ),
                     ),
                   ),

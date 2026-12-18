@@ -45,7 +45,7 @@ class WebRtcCallState {
     bool? remoteVideoReady,
     bool? localVideoReady,
     String? statusLabel,
-    String? errorMessage,
+    Object? errorMessage = _sentinel,
   }) {
     return WebRtcCallState(
       phase: phase ?? this.phase,
@@ -55,10 +55,13 @@ class WebRtcCallState {
       remoteVideoReady: remoteVideoReady ?? this.remoteVideoReady,
       localVideoReady: localVideoReady ?? this.localVideoReady,
       statusLabel: statusLabel ?? this.statusLabel,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage:
+          identical(errorMessage, _sentinel) ? this.errorMessage : errorMessage as String?,
     );
   }
 }
+
+const Object _sentinel = Object();
 
 /// Real bidirectional WebRTC video/audio engine using `flutter_webrtc` and
 /// authenticated Supabase Realtime channels for SDP & buffered ICE signaling.
@@ -83,11 +86,26 @@ class WebRtcCallController extends ChangeNotifier {
   RealtimeChannel? _sessionDbChannel;
 
   final List<RTCIceCandidate> _pendingIceCandidates = [];
+  final List<Map<String, dynamic>> _localIceCandidates = [];
+  final Set<String> _localCandidateTypes = {};
+  final Set<String> _remoteCandidateTypes = {};
   Future<void> _signalQueue = Future.value();
   Timer? _iceRestartTimer;
+  Timer? _handshakeRetryTimer;
+  Timer? _connectTimeoutTimer;
   RTCSessionDescription? _lastLocalOffer;
+  bool _signalingSubscribed = false;
   bool _hasRemoteDescription = false;
   bool _offerSent = false;
+  bool _offerReceived = false;
+  bool _answerSent = false;
+  bool _answerReceived = false;
+  int _localIceCount = 0;
+  int _remoteIceCount = 0;
+  String? _lastSignalingState;
+  String? _lastIceGatheringState;
+  String? _lastIceConnectionState;
+  String? _lastPeerConnectionState;
   bool _started = false;
   bool _disposed = false;
 
@@ -114,9 +132,20 @@ class WebRtcCallController extends ChangeNotifier {
     return _signalQueue;
   }
 
+  String _extractCandidateType(String candidateLine) {
+    final match = RegExp(r'\btyp\s+(\w+)').firstMatch(candidateLine);
+    return match?.group(1) ?? 'unknown';
+  }
+
   Future<void> start() async {
     if (_started || _disposed) return;
     _started = true;
+    debugPrint(
+      '[CedalionWebRTC] start() session=${session.id} channel=${session.channelName} '
+      'doctor=${session.doctorId} patient=${session.patientId} '
+      'initiator=${session.initiatorId} currentUser=$currentUserId '
+      'isInitiator=$isInitiator turnConfigured=${AppEnv.instance.hasTurnConfigured}',
+    );
     try {
       await localRenderer.initialize();
       await remoteRenderer.initialize();
@@ -145,38 +174,43 @@ class WebRtcCallController extends ChangeNotifier {
       }
 
       // 2. Capture genuine local camera + mic MediaStream (with Web webcam fallback)
-      MediaStream captured;
-      try {
-        captured = await navigator.mediaDevices.getUserMedia({
-          'audio': {
-            'echoCancellation': true,
-            'noiseSuppression': true,
-            'autoGainControl': true,
-          },
-          'video': {
-            'facingMode': 'user',
-            'width': {'ideal': 960},
-            'height': {'ideal': 720},
-            'frameRate': {'ideal': 24},
-          },
-        });
-      } catch (_) {
-        captured = await navigator.mediaDevices.getUserMedia({
-          'audio': true,
-          'video': true,
-        });
-      }
-
-      if (_disposed) {
-        for (final track in captured.getTracks()) {
-          await track.stop();
+      if (_localStream == null) {
+        MediaStream captured;
+        try {
+          captured = await navigator.mediaDevices.getUserMedia({
+            'audio': {
+              'echoCancellation': true,
+              'noiseSuppression': true,
+              'autoGainControl': true,
+            },
+            'video': {
+              'facingMode': 'user',
+              'width': {'ideal': 960},
+              'height': {'ideal': 720},
+              'frameRate': {'ideal': 24},
+            },
+          });
+        } catch (_) {
+          captured = await navigator.mediaDevices.getUserMedia({
+            'audio': true,
+            'video': true,
+          });
         }
-        await captured.dispose();
-        return;
-      }
 
-      _localStream = captured;
-      localRenderer.srcObject = _localStream;
+        if (_disposed) {
+          for (final track in captured.getTracks()) {
+            await track.stop();
+          }
+          await captured.dispose();
+          return;
+        }
+
+        _localStream = captured;
+        localRenderer.srcObject = _localStream;
+        debugPrint(
+          '[CedalionWebRTC] local media ready tracks=${_localStream!.getTracks().length}',
+        );
+      }
 
       if (!kIsWeb) {
         try {
@@ -188,19 +222,52 @@ class WebRtcCallController extends ChangeNotifier {
         _state.copyWith(
           localVideoReady: true,
           phase: WebRtcConnectionPhase.awaitingPeer,
-          statusLabel: isInitiator
-              ? 'Waiting for participant to join...'
-              : 'Connecting to consultation room...',
+          statusLabel: 'Subscribing to consultation channel...',
+          errorMessage: null,
         ),
       );
 
-      // 3. Build RTCPeerConnection with Google STUN + optional TURN
+      // 3. Subscribe to Supabase Realtime signaling channel BEFORE creating/exchanging offers
+      _subscribeCallSessionRow();
+      final subscribed = await _subscribeSignaling();
+      if (_disposed) return;
+      if (!subscribed) {
+        _updateState(
+          _state.copyWith(
+            phase: WebRtcConnectionPhase.error,
+            statusLabel: 'Signaling channel failed',
+            errorMessage:
+                'Could not subscribe to Supabase Realtime channel ${session.channelName}. Check internet connectivity and tap Retry.',
+          ),
+        );
+        return;
+      }
+
+      _updateState(
+        _state.copyWith(
+          phase: WebRtcConnectionPhase.awaitingPeer,
+          statusLabel: isInitiator
+              ? 'Waiting for participant to join...'
+              : 'Connecting to consultation room...',
+          errorMessage: null,
+        ),
+      );
+
+      // 4. Build RTCPeerConnection with Google STUN + optional TURN
       await _createPeerConnection();
       if (_disposed) return;
 
-      // 4. Join authenticated Supabase Realtime signaling channel
-      _subscribeSignaling();
-      _subscribeCallSessionRow();
+      // 5. Start 30-second connection timeout and begin signaling exchange
+      _startConnectionTimeout();
+      _startHandshakeHeartbeat();
+
+      await _sendSignal('peer_ready', {
+        'user_id': currentUserId,
+        'role': isInitiator ? 'initiator' : 'responder',
+      });
+      if (isInitiator && !_offerSent) {
+        await _enqueueSignal(() => _createAndSendOffer());
+      }
     } catch (e) {
       debugPrint('[CedalionWebRTC] start() error: $e');
       _updateState(
@@ -211,6 +278,65 @@ class WebRtcCallController extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  /// Retries peer signaling and WebRTC negotiation without leaving the screen.
+  Future<void> retryConnection() async {
+    if (_disposed) return;
+    debugPrint('[CedalionWebRTC] retryConnection() triggered');
+    _connectTimeoutTimer?.cancel();
+    _handshakeRetryTimer?.cancel();
+    _iceRestartTimer?.cancel();
+
+    final oldPc = _peerConnection;
+    _peerConnection = null;
+    if (oldPc != null) {
+      oldPc.onTrack = null;
+      oldPc.onIceCandidate = null;
+      oldPc.onConnectionState = null;
+      oldPc.onIceConnectionState = null;
+      oldPc.onIceGatheringState = null;
+      oldPc.onSignalingState = null;
+      try {
+        await oldPc.close();
+        await oldPc.dispose();
+      } catch (_) {}
+    }
+
+    try {
+      await _signalingChannel?.unsubscribe();
+    } catch (_) {}
+    _signalingChannel = null;
+    _signalingSubscribed = false;
+
+    _pendingIceCandidates.clear();
+    _localIceCandidates.clear();
+    _localCandidateTypes.clear();
+    _remoteCandidateTypes.clear();
+    _lastLocalOffer = null;
+    _hasRemoteDescription = false;
+    _offerSent = false;
+    _offerReceived = false;
+    _answerSent = false;
+    _answerReceived = false;
+    _localIceCount = 0;
+    _remoteIceCount = 0;
+    _started = false;
+
+    _updateState(
+      WebRtcCallState(
+        phase: WebRtcConnectionPhase.awaitingPeer,
+        micEnabled: _state.micEnabled,
+        cameraEnabled: _state.cameraEnabled,
+        isFrontCamera: _state.isFrontCamera,
+        localVideoReady: _localStream != null,
+        remoteVideoReady: false,
+        statusLabel: 'Reconnecting consultation channel...',
+        errorMessage: null,
+      ),
+    );
+
+    await start();
   }
 
   Map<String, dynamic> _iceConfig() {
@@ -250,23 +376,82 @@ class WebRtcCallController extends ChangeNotifier {
         await pc.addTrack(track, stream);
       }
     }
+    final senders = await pc.getSenders();
+    debugPrint(
+      '[CedalionWebRTC] PeerConnection created; local senders=${senders.length}',
+    );
+
+    pc.onSignalingState = (RTCSignalingState s) {
+      _lastSignalingState = s.name;
+      debugPrint('[CedalionWebRTC] signalingState=$s');
+    };
+
+    pc.onIceGatheringState = (RTCIceGatheringState s) {
+      _lastIceGatheringState = s.name;
+      debugPrint(
+        '[CedalionWebRTC] iceGatheringState=$s localTypes=$_localCandidateTypes count=$_localIceCount',
+      );
+    };
+
+    pc.onIceConnectionState = (RTCIceConnectionState s) {
+      if (_disposed) return;
+      _lastIceConnectionState = s.name;
+      debugPrint(
+        '[CedalionWebRTC] iceConnectionState=$s localTypes=$_localCandidateTypes remoteTypes=$_remoteCandidateTypes',
+      );
+      if (s == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+          s == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+        _connectTimeoutTimer?.cancel();
+        _handshakeRetryTimer?.cancel();
+        _updateState(
+          _state.copyWith(
+            phase: WebRtcConnectionPhase.connected,
+            statusLabel: 'Live Encrypted Media Connected',
+            errorMessage: null,
+          ),
+        );
+        _markSessionActive();
+      } else if (s == RTCIceConnectionState.RTCIceConnectionStateFailed) {
+        final noTurnNote = !AppEnv.instance.hasTurnConfigured
+            ? ' No TURN server is configured in .env; cross-network (Cellular/Wi-Fi) calls require TURN or same Wi-Fi.'
+            : '';
+        _updateState(
+          _state.copyWith(
+            phase: WebRtcConnectionPhase.reconnecting,
+            statusLabel: 'ICE media path failed — retrying...',
+            errorMessage:
+                'Direct ICE path failed (local=$_localCandidateTypes, remote=$_remoteCandidateTypes).$noTurnNote',
+          ),
+        );
+        _scheduleIceRestart(immediate: true);
+      }
+    };
 
     pc.onTrack = (RTCTrackEvent event) async {
       if (_disposed) return;
-      debugPrint('[CedalionWebRTC] onTrack kind=${event.track.kind}');
+      debugPrint(
+        '[CedalionWebRTC] onTrack kind=${event.track.kind} id=${event.track.id} streams=${event.streams.length}',
+      );
       if (event.streams.isNotEmpty) {
         final stream = event.streams.first;
-        if (remoteRenderer.srcObject?.id != stream.id) {
+        // On Web, assigning srcObject again when the video track arrives on an
+        // existing stream ensures HTMLVideoElement picks up both video & audio.
+        if (remoteRenderer.srcObject?.id != stream.id ||
+            event.track.kind == 'video') {
           remoteRenderer.srcObject = stream;
         }
       } else {
         _remoteFallbackStream ??= await createLocalMediaStream('remote_media');
         await _remoteFallbackStream!.addTrack(event.track);
-        if (remoteRenderer.srcObject?.id != _remoteFallbackStream!.id) {
-          remoteRenderer.srcObject = _remoteFallbackStream;
-        }
+        remoteRenderer.srcObject = _remoteFallbackStream;
+      }
+      if (kIsWeb) {
+        try {
+          remoteRenderer.muted = false;
+        } catch (_) {}
       }
       if (_disposed) return;
+      _connectTimeoutTimer?.cancel();
       final hasVideo = event.track.kind == 'video' ||
           (remoteRenderer.srcObject?.getVideoTracks().isNotEmpty ?? false);
       _updateState(
@@ -274,30 +459,44 @@ class WebRtcCallController extends ChangeNotifier {
           remoteVideoReady: hasVideo || _state.remoteVideoReady,
           phase: WebRtcConnectionPhase.connected,
           statusLabel: 'Live Encrypted Media Connected',
+          errorMessage: null,
         ),
       );
     };
 
     pc.onIceCandidate = (RTCIceCandidate candidate) {
       if (_disposed) return;
-      if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
-      _sendSignal('ice', {
-        'candidate': candidate.candidate,
+      final candStr = candidate.candidate;
+      if (candStr == null || candStr.isEmpty) return;
+      final typ = _extractCandidateType(candStr);
+      _localCandidateTypes.add(typ);
+      _localIceCount++;
+      final payload = <String, dynamic>{
+        'candidate': candStr,
         'sdpMid': candidate.sdpMid,
         'sdpMLineIndex': candidate.sdpMLineIndex,
-      });
+      };
+      _localIceCandidates.add(payload);
+      debugPrint(
+        '[CedalionWebRTC] send ice #$_localIceCount typ=$typ sdpMid=${candidate.sdpMid}',
+      );
+      _sendSignal('ice', payload);
     };
 
     pc.onConnectionState = (RTCPeerConnectionState connState) {
       if (_disposed) return;
+      _lastPeerConnectionState = connState.name;
       debugPrint('[CedalionWebRTC] connectionState=$connState');
       switch (connState) {
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          _connectTimeoutTimer?.cancel();
+          _handshakeRetryTimer?.cancel();
           _iceRestartTimer?.cancel();
           _updateState(
             _state.copyWith(
               phase: WebRtcConnectionPhase.connected,
               statusLabel: 'Connected',
+              errorMessage: null,
             ),
           );
           _markSessionActive();
@@ -330,10 +529,11 @@ class WebRtcCallController extends ChangeNotifier {
     };
   }
 
-  void _subscribeSignaling() {
+  Future<bool> _subscribeSignaling() async {
+    final completer = Completer<bool>();
     _signalingChannel = _supabase.channel(
       session.channelName,
-      opts: const RealtimeChannelConfig(self: false),
+      opts: const RealtimeChannelConfig(self: false, ack: true),
     );
 
     _signalingChannel!
@@ -344,16 +544,96 @@ class WebRtcCallController extends ChangeNotifier {
           ),
         )
         .subscribe((status, [error]) {
-      if (_disposed) return;
-      debugPrint('[CedalionWebRTC] channel=${session.channelName} status=$status');
+      debugPrint(
+        '[CedalionWebRTC] channel=${session.channelName} status=$status error=$error',
+      );
       if (status == RealtimeSubscribeStatus.subscribed) {
-        // Announce presence so caller sends or resends SDP offer cleanly
-        _sendSignal('peer_ready', {'user_id': currentUserId});
-        if (isInitiator && !_offerSent) {
-          _enqueueSignal(() => _createAndSendOffer());
-        }
+        _signalingSubscribed = true;
+        if (!completer.isCompleted) completer.complete(true);
+      } else if (status == RealtimeSubscribeStatus.channelError ||
+          status == RealtimeSubscribeStatus.timedOut) {
+        _signalingSubscribed = false;
+        if (!completer.isCompleted) completer.complete(false);
       }
     });
+
+    return completer.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        debugPrint('[CedalionWebRTC] signaling subscribe timed out after 10s');
+        return false;
+      },
+    );
+  }
+
+  void _startHandshakeHeartbeat() {
+    _handshakeRetryTimer?.cancel();
+    _handshakeRetryTimer = Timer.periodic(
+      const Duration(milliseconds: 2500),
+      (timer) {
+        if (_disposed ||
+            _hasRemoteDescription ||
+            _state.phase == WebRtcConnectionPhase.connected ||
+            _state.phase == WebRtcConnectionPhase.ended ||
+            _state.phase == WebRtcConnectionPhase.error) {
+          timer.cancel();
+          return;
+        }
+        if (isInitiator) {
+          if (_offerSent && !_answerReceived) {
+            _enqueueSignal(() => _resendOfferAndIce());
+          }
+        } else if (!_offerReceived) {
+          _sendSignal('peer_ready', {
+            'user_id': currentUserId,
+            'role': 'responder',
+          });
+        }
+      },
+    );
+  }
+
+  void _startConnectionTimeout() {
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = Timer(const Duration(seconds: 30), () {
+      if (_disposed) return;
+      if (_state.phase == WebRtcConnectionPhase.connected ||
+          _state.phase == WebRtcConnectionPhase.ended) {
+        return;
+      }
+      _handshakeRetryTimer?.cancel();
+      final diag = _buildTimeoutDiagnosticMessage();
+      debugPrint(
+        '[CedalionWebRTC] 30s timeout! signaling=$_lastSignalingState '
+        'iceGathering=$_lastIceGatheringState iceConn=$_lastIceConnectionState '
+        'conn=$_lastPeerConnectionState offerSent=$_offerSent offerRecv=$_offerReceived '
+        'ansSent=$_answerSent ansRecv=$_answerReceived localIce=$_localIceCount '
+        'remoteIce=$_remoteIceCount localTypes=$_localCandidateTypes remoteTypes=$_remoteCandidateTypes',
+      );
+      _updateState(
+        _state.copyWith(
+          phase: WebRtcConnectionPhase.error,
+          statusLabel: 'Connection timed out (30s)',
+          errorMessage: diag,
+        ),
+      );
+    });
+  }
+
+  String _buildTimeoutDiagnosticMessage() {
+    if (!_signalingSubscribed) {
+      return 'Failed to subscribe to signaling channel (${session.channelName}). Check your internet connection and tap Retry.';
+    }
+    if (isInitiator && !_answerReceived) {
+      return 'Joined room & sent offer, but no response arrived from the patient within 30s. Ensure both devices opened this exact consultation, then tap Retry.';
+    }
+    if (!isInitiator && !_offerReceived) {
+      return 'Connected to signaling room, but no call offer arrived from the doctor within 30s. Ensure the doctor started the call for this appointment, then tap Retry.';
+    }
+    if (!AppEnv.instance.hasTurnConfigured) {
+      return 'SDP & ICE exchanged (local=$_localCandidateTypes, remote=$_remoteCandidateTypes), but peer media could not connect in 30s. No TURN server is configured in .env; connect both devices to the same Wi-Fi or add TURN credentials.';
+    }
+    return 'WebRTC media timed out after 30s (ICE=$_lastIceConnectionState, PC=$_lastPeerConnectionState). Tap Retry to reconnect.';
   }
 
   void _subscribeCallSessionRow() {
@@ -388,8 +668,8 @@ class WebRtcCallController extends ChangeNotifier {
 
   Future<void> _sendSignal(String type, Map<String, dynamic> data) async {
     final ch = _signalingChannel;
-    if (ch == null || _disposed) return;
-    await ch.sendBroadcastMessage(
+    if (ch == null || _disposed || !_signalingSubscribed) return;
+    final res = await ch.sendBroadcastMessage(
       event: 'webrtc_signal',
       payload: {
         'type': type,
@@ -398,6 +678,9 @@ class WebRtcCallController extends ChangeNotifier {
         'data': data,
       },
     );
+    if (res != ChannelResponse.ok) {
+      debugPrint('[CedalionWebRTC] sendBroadcast($type) returned $res');
+    }
   }
 
   Future<void> _handleIncomingSignal(Map<String, dynamic> payload) async {
@@ -412,13 +695,8 @@ class WebRtcCallController extends ChangeNotifier {
     switch (type) {
       case 'peer_ready':
         if (isInitiator) {
-          // Resend existing local offer if callee missed initial broadcast,
-          // without triggering an unnecessary ICE restart during setup.
-          if (_offerSent && !_hasRemoteDescription && _lastLocalOffer != null) {
-            await _sendSignal('offer', {
-              'sdp': _lastLocalOffer!.sdp,
-              'type': _lastLocalOffer!.type,
-            });
+          if (_offerSent && !_hasRemoteDescription) {
+            await _resendOfferAndIce();
           } else if (!_offerSent) {
             await _createAndSendOffer();
           }
@@ -439,6 +717,24 @@ class WebRtcCallController extends ChangeNotifier {
     }
   }
 
+  Future<void> _resendOfferAndIce() async {
+    final pc = _peerConnection;
+    if (pc == null || _disposed || _hasRemoteDescription) return;
+    final currentDesc = await pc.getLocalDescription() ?? _lastLocalOffer;
+    if (currentDesc == null || currentDesc.sdp == null) return;
+    debugPrint(
+      '[CedalionWebRTC] resending offer (sdpLen=${currentDesc.sdp!.length}) + ${_localIceCandidates.length} cached ICE candidates',
+    );
+    await _sendSignal('offer', {
+      'sdp': currentDesc.sdp,
+      'type': currentDesc.type,
+    });
+    for (final ice in List<Map<String, dynamic>>.from(_localIceCandidates)) {
+      if (_disposed || _hasRemoteDescription) break;
+      await _sendSignal('ice', ice);
+    }
+  }
+
   Future<void> _createAndSendOffer({bool iceRestart = false}) async {
     final pc = _peerConnection;
     if (pc == null || _disposed) return;
@@ -447,6 +743,7 @@ class WebRtcCallController extends ChangeNotifier {
       _state.copyWith(
         phase: WebRtcConnectionPhase.negotiating,
         statusLabel: 'Negotiating encrypted WebRTC media...',
+        errorMessage: null,
       ),
     );
     final offer = await pc.createOffer({
@@ -458,6 +755,9 @@ class WebRtcCallController extends ChangeNotifier {
     await pc.setLocalDescription(offer);
     if (_disposed) return;
     _lastLocalOffer = offer;
+    debugPrint(
+      '[CedalionWebRTC] send offer type=${offer.type} sdpLen=${offer.sdp?.length ?? 0} iceRestart=$iceRestart',
+    );
     await _sendSignal('offer', {
       'sdp': offer.sdp,
       'type': offer.type,
@@ -471,11 +771,20 @@ class WebRtcCallController extends ChangeNotifier {
     if (pc == null || _disposed || sdp == null || sdp.isEmpty || type == null) {
       return;
     }
+    if (isInitiator && _offerSent && !_answerReceived) {
+      debugPrint('[CedalionWebRTC] ignoring unexpected offer on initiator');
+      return;
+    }
 
+    _offerReceived = true;
+    debugPrint(
+      '[CedalionWebRTC] recv offer type=$type sdpLen=${sdp.length}',
+    );
     _updateState(
       _state.copyWith(
         phase: WebRtcConnectionPhase.negotiating,
         statusLabel: 'Accepting media stream...',
+        errorMessage: null,
       ),
     );
 
@@ -496,6 +805,10 @@ class WebRtcCallController extends ChangeNotifier {
     if (_disposed) return;
     await pc.setLocalDescription(answer);
     if (_disposed) return;
+    _answerSent = true;
+    debugPrint(
+      '[CedalionWebRTC] send answer type=${answer.type} sdpLen=${answer.sdp?.length ?? 0}',
+    );
     await _sendSignal('answer', {
       'sdp': answer.sdp,
       'type': answer.type,
@@ -511,9 +824,16 @@ class WebRtcCallController extends ChangeNotifier {
     }
     if (pc.signalingState !=
         RTCSignalingState.RTCSignalingStateHaveLocalOffer) {
+      debugPrint(
+        '[CedalionWebRTC] ignoring answer in state=${pc.signalingState}',
+      );
       return;
     }
 
+    _answerReceived = true;
+    debugPrint(
+      '[CedalionWebRTC] recv answer type=$type sdpLen=${sdp.length}',
+    );
     final desc = RTCSessionDescription(sdp, type);
     await pc.setRemoteDescription(desc);
     if (_disposed) return;
@@ -525,6 +845,9 @@ class WebRtcCallController extends ChangeNotifier {
     if (_disposed) return;
     final candidateStr = data['candidate'] as String?;
     if (candidateStr == null || candidateStr.isEmpty) return;
+    final typ = _extractCandidateType(candidateStr);
+    _remoteCandidateTypes.add(typ);
+    _remoteIceCount++;
     final candidate = RTCIceCandidate(
       candidateStr,
       data['sdpMid'] as String?,
@@ -532,10 +855,14 @@ class WebRtcCallController extends ChangeNotifier {
     );
     if (!_hasRemoteDescription || _peerConnection == null) {
       _pendingIceCandidates.add(candidate);
+      debugPrint(
+        '[CedalionWebRTC] buffered remote ice #$_remoteIceCount typ=$typ (totalBuffered=${_pendingIceCandidates.length})',
+      );
       return;
     }
     try {
       await _peerConnection!.addCandidate(candidate);
+      debugPrint('[CedalionWebRTC] added remote ice #$_remoteIceCount typ=$typ');
     } catch (e) {
       debugPrint('[CedalionWebRTC] addCandidate ignored: $e');
     }
@@ -545,6 +872,9 @@ class WebRtcCallController extends ChangeNotifier {
     if (_peerConnection == null || _disposed) return;
     final buffered = List<RTCIceCandidate>.from(_pendingIceCandidates);
     _pendingIceCandidates.clear();
+    debugPrint(
+      '[CedalionWebRTC] flushing ${buffered.length} buffered remote ICE candidates',
+    );
     for (final c in buffered) {
       if (_disposed) return;
       try {
@@ -629,6 +959,8 @@ class WebRtcCallController extends ChangeNotifier {
   @override
   Future<void> dispose() async {
     _disposed = true;
+    _connectTimeoutTimer?.cancel();
+    _handshakeRetryTimer?.cancel();
     _iceRestartTimer?.cancel();
     final pc = _peerConnection;
     _peerConnection = null;
@@ -636,6 +968,9 @@ class WebRtcCallController extends ChangeNotifier {
       pc.onTrack = null;
       pc.onIceCandidate = null;
       pc.onConnectionState = null;
+      pc.onIceConnectionState = null;
+      pc.onIceGatheringState = null;
+      pc.onSignalingState = null;
     }
     try {
       await _signalingChannel?.unsubscribe();

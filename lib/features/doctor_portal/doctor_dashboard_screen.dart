@@ -14,21 +14,29 @@ import '../authentication/auth_provider.dart';
 class DoctorDashboardScreen extends ConsumerWidget {
   const DoctorDashboardScreen({super.key});
 
+  static bool _startingCall = false;
+
   Future<void> _startLiveCall(
     BuildContext context,
     WidgetRef ref,
     AppointmentRecord apt,
   ) async {
-    final auth = ref.read(authControllerProvider);
-    final call = await ref.read(clinicalRepoProvider).createCallInvitation(
-          appointmentId: apt.id,
-          doctorId: apt.doctorId,
-          patientId: apt.patientId,
-          initiatorId: auth.user!.id,
-          doctorName: auth.fullName,
-        );
-    if (context.mounted) {
-      context.push('/live-consultation', extra: call);
+    if (_startingCall) return;
+    _startingCall = true;
+    try {
+      final auth = ref.read(authControllerProvider);
+      final call = await ref.read(clinicalRepoProvider).createCallInvitation(
+            appointmentId: apt.id,
+            doctorId: apt.doctorId,
+            patientId: apt.patientId,
+            initiatorId: auth.user!.id,
+            doctorName: auth.fullName,
+          );
+      if (context.mounted) {
+        context.push('/live-consultation', extra: call);
+      }
+    } finally {
+      _startingCall = false;
     }
   }
 

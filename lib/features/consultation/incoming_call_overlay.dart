@@ -147,6 +147,7 @@ class ConsultationWaitingRoomScreen extends ConsumerStatefulWidget {
 class _ConsultationWaitingRoomScreenState
     extends ConsumerState<ConsultationWaitingRoomScreen> {
   RealtimeChannel? _channel;
+  Timer? _pollTimer;
   CallSessionModel? _activeCall;
   bool _navigated = false;
 
@@ -156,7 +157,8 @@ class _ConsultationWaitingRoomScreenState
     _checkExistingAndSubscribe();
   }
 
-  Future<void> _checkExistingAndSubscribe() async {
+  Future<void> _checkExisting() async {
+    if (_navigated || !mounted) return;
     final client = ref.read(supabaseClientProvider);
     final rows = await client
         .from('call_sessions')
@@ -168,10 +170,18 @@ class _ConsultationWaitingRoomScreenState
 
     if (rows.isNotEmpty && mounted) {
       final session = CallSessionModel.fromMap(rows.first);
+      debugPrint(
+        '[CedalionWaitingRoom] joining call_session=${session.id} channel=${session.channelName} initiator=${session.initiatorId}',
+      );
       _joinCall(session);
-      return;
     }
+  }
 
+  Future<void> _checkExistingAndSubscribe() async {
+    await _checkExisting();
+    if (_navigated || !mounted) return;
+
+    final client = ref.read(supabaseClientProvider);
     _channel = client
         .channel('waiting_room_${widget.appointment.id}')
         .onPostgresChanges(
@@ -188,16 +198,25 @@ class _ConsultationWaitingRoomScreenState
             if (rec.isEmpty) return;
             final session = CallSessionModel.fromMap(rec);
             if (session.isLiveOrRinging && mounted) {
+              debugPrint(
+                '[CedalionWaitingRoom] realtime event joining call_session=${session.id} channel=${session.channelName}',
+              );
               _joinCall(session);
             }
           },
         )
         .subscribe();
+
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _checkExisting(),
+    );
   }
 
   Future<void> _joinCall(CallSessionModel session) async {
     if (_navigated) return;
     _navigated = true;
+    _pollTimer?.cancel();
     ref.read(incomingCallProvider.notifier).dismiss();
     setState(() => _activeCall = session);
     await ref.read(clinicalRepoProvider).updateCallSessionStatus(
@@ -211,6 +230,7 @@ class _ConsultationWaitingRoomScreenState
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _channel?.unsubscribe();
     super.dispose();
   }
