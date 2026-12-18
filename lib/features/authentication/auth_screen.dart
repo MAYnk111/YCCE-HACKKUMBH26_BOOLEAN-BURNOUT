@@ -77,9 +77,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _submit() async {
-    final email = _emailCtrl.text.trim();
+    final email = _emailCtrl.text
+        .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF\u00A0]'), '')
+        .trim()
+        .toLowerCase();
     final password = _passwordCtrl.text;
-    if (email.isEmpty || password.length < 6) {
+    if (email.isEmpty ||
+        !email.contains('@') ||
+        !email.contains('.') ||
+        password.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Enter a valid email and password (min 6 characters).'),
@@ -242,6 +248,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             color: CedalionColors.textOnLightMuted,
                           ),
                         ),
+                        if (authState.errorMessage != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            authState.errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: CedalionColors.emergencyRed,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 18),
                         SizedBox(
                           width: double.infinity,
@@ -346,8 +364,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         Expanded(
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
-                            onTap: () =>
-                                setState(() => _isRegisterMode = false),
+                            onTap: () {
+                              ref
+                                  .read(authControllerProvider.notifier)
+                                  .clearError();
+                              setState(() => _isRegisterMode = false);
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
@@ -372,7 +394,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         Expanded(
                           child: InkWell(
                             borderRadius: BorderRadius.circular(20),
-                            onTap: () => setState(() => _isRegisterMode = true),
+                            onTap: () {
+                              ref
+                                  .read(authControllerProvider.notifier)
+                                  .clearError();
+                              setState(() => _isRegisterMode = true);
+                            },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               decoration: BoxDecoration(
@@ -488,6 +515,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         TextField(
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [AutofillHints.email],
                           decoration: const InputDecoration(
                             labelText: 'Email Address',
                           ),

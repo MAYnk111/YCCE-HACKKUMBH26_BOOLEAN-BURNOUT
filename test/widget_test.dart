@@ -21,7 +21,8 @@ void main() {
     );
   });
 
-  testWidgets('Cedalion AuthScreen renders login & role registration cleanly',
+  testWidgets(
+      'Cedalion AuthScreen supports Patient and Doctor registration modes cleanly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
@@ -38,8 +39,15 @@ void main() {
     await tester.pump();
 
     expect(find.text('Cedalion'), findsOneWidget);
-    expect(find.text('Healthcare Without Barriers'), findsOneWidget);
     expect(find.text('Sign In'), findsWidgets);
-    expect(find.text('Register'), findsOneWidget);
+
+    await tester.tap(find.text('Register'));
+    await tester.pump();
+    expect(find.text('Create Patient Account'), findsOneWidget);
+
+    await tester.tap(find.text('Doctor'));
+    await tester.pump();
+    expect(find.text('Create Doctor Account'), findsOneWidget);
+    expect(find.text('Medical Registration Number'), findsOneWidget);
   });
 }

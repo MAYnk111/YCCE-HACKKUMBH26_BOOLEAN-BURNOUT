@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/supabase_storage_service.dart';
@@ -143,13 +143,100 @@ class AuthController extends StateNotifier<AuthSessionState> {
     }
   }
 
+  String _sanitizeEmail(String raw) => raw
+      .replaceAll(RegExp(r'[\u200B-\u200D\uFEFF\u00A0]'), '')
+      .trim()
+      .toLowerCase();
+
+  String _formatAuthError(AuthException e, String email) {
+    debugPrint(
+      'Supabase AuthException: code=${e.code}, status=${e.statusCode}, message=${e.message}',
+    );
+    final code = (e.code ?? '').toLowerCase();
+    final msg = e.message.toLowerCase();
+    if (code == 'email_address_invalid' || msg.contains('is invalid')) {
+      return 'Supabase rejected "$email" (${e.code ?? 'invalid_email'}). Use a valid real email domain (avoid reserved/test domains like example.com or test.com).';
+    }
+    if (code == 'over_email_send_rate_limit' || e.statusCode == '429') {
+      return 'Supabase email rate limit reached (429). Wait a few minutes, or disable "Confirm email" / configure custom SMTP in Supabase Auth settings.';
+    }
+    if (code == 'user_already_exists' || msg.contains('already registered')) {
+      return 'An account with $email already exists. Please sign in instead.';
+    }
+    if (msg.contains('database error saving new user')) {
+      return 'Database signup trigger error. Ensure SQL migrations 0001 & 0002 are applied in Supabase SQL Editor.';
+    }
+    return '${e.message}${e.code != null ? ' (${e.code})' : ''}';
+  }
+
+  Future<void> _ensureProfileProvisioned(User user) async {
+    final role = UserRole.fromDb(user.userMetadata?['role'] as String?);
+    final name = (user.userMetadata?['full_name'] as String?)?.trim();
+    final safeName = (name != null && name.isNotEmpty)
+        ? name
+        : (user.email?.split('@').first ?? 'Cedalion User');
+    final phone = (user.userMetadata?['phone'] as String?)?.trim();
+
+    await _client.from('profiles').upsert({
+      'id': user.id,
+      'role': role.dbValue,
+      'full_name': safeName,
+      'email': user.email ?? '',
+      if (phone != null && phone.isNotEmpty) 'phone': phone,
+    }, onConflict: 'id');
+
+    if (role == UserRole.doctor) {
+      final exp = int.tryParse(
+            '${user.userMetadata?['experience_years'] ?? '0'}',
+          ) ??
+          0;
+      final regNo =
+          (user.userMetadata?['medical_registration_number'] as String?)
+              ?.trim();
+      await _client.from('doctor_profiles').upsert({
+        'user_id': user.id,
+        'full_name': safeName,
+        'specialization':
+            (user.userMetadata?['specialization'] as String?) ??
+                'General Physician',
+        'qualifications':
+            (user.userMetadata?['qualifications'] as String?) ?? 'MBBS',
+        'medical_registration_number': (regNo != null && regNo.isNotEmpty)
+            ? regNo
+            : 'PENDING-${user.id.substring(0, 8)}',
+        'experience_years': exp < 0 ? 0 : exp,
+        'consultation_details':
+            (user.userMetadata?['consultation_details'] as String?) ?? '',
+        'verification_status': 'pending',
+      }, onConflict: 'user_id');
+    } else {
+      final dob = (user.userMetadata?['date_of_birth'] as String?)?.trim();
+      await _client.from('patient_profiles').upsert({
+        'user_id': user.id,
+        if (dob != null && dob.isNotEmpty) 'date_of_birth': dob,
+        'accessibility_mode':
+            (user.userMetadata?['accessibility_mode'] as String?) ??
+                'combined',
+      }, onConflict: 'user_id');
+    }
+  }
+
   Future<void> loadCurrentUserProfile(User user) async {
     try {
-      final profileRow = await _client
+      var profileRow = await _client
           .from('profiles')
           .select()
           .eq('id', user.id)
           .maybeSingle();
+
+      if (profileRow == null) {
+        await _ensureProfileProvisioned(user);
+        profileRow = await _client
+            .from('profiles')
+            .select()
+            .eq('id', user.id)
+            .maybeSingle();
+      }
 
       if (profileRow == null) {
         final fallbackRole =
@@ -249,10 +336,11 @@ class AuthController extends StateNotifier<AuthSessionState> {
     required String email,
     required String password,
   }) async {
+    final cleanEmail = _sanitizeEmail(email);
     state = state.copyWith(clearError: true);
     try {
       final res = await _client.auth.signInWithPassword(
-        email: email.trim(),
+        email: cleanEmail,
         password: password,
       );
       if (res.user != null) {
@@ -262,11 +350,11 @@ class AuthController extends StateNotifier<AuthSessionState> {
       if (e.message.toLowerCase().contains('email not confirmed')) {
         state = state.copyWith(
           status: AuthGateStatus.emailVerificationRequired,
-          pendingEmail: email.trim(),
+          pendingEmail: cleanEmail,
           errorMessage: 'Please verify your email address before signing in.',
         );
       } else {
-        state = state.copyWith(errorMessage: e.message);
+        state = state.copyWith(errorMessage: _formatAuthError(e, cleanEmail));
       }
     } catch (e) {
       state = state.copyWith(errorMessage: 'Sign-in failed: $e');
@@ -281,33 +369,60 @@ class AuthController extends StateNotifier<AuthSessionState> {
     required String phone,
     required String accessibilityMode,
   }) async {
+    final cleanEmail = _sanitizeEmail(email);
     state = state.copyWith(clearError: true);
     try {
       final res = await _client.auth.signUp(
-        email: email.trim(),
+        email: cleanEmail,
         password: password,
         data: {
           'role': 'patient',
           'full_name': fullName.trim(),
-          'date_of_birth': dateOfBirth.trim(),
-          'phone': phone.trim(),
+          if (dateOfBirth.trim().isNotEmpty)
+            'date_of_birth': dateOfBirth.trim(),
+          if (phone.trim().isNotEmpty) 'phone': phone.trim(),
           'accessibility_mode': accessibilityMode,
         },
       );
 
+      final user = res.user;
+      if (user == null) {
+        state = state.copyWith(
+          status: AuthGateStatus.unauthenticated,
+          errorMessage:
+              'Registration could not be confirmed by Supabase. Please try again.',
+        );
+        return;
+      }
+
+      if (user.identities != null && user.identities!.isEmpty) {
+        state = state.copyWith(
+          status: AuthGateStatus.unauthenticated,
+          errorMessage:
+              'An account with $cleanEmail already exists. Please sign in or reset your password.',
+        );
+        return;
+      }
+
       if (res.session == null) {
         state = state.copyWith(
           status: AuthGateStatus.emailVerificationRequired,
-          pendingEmail: email.trim(),
+          pendingEmail: cleanEmail,
           clearError: true,
         );
-      } else if (res.user != null) {
-        await loadCurrentUserProfile(res.user!);
+      } else {
+        await loadCurrentUserProfile(user);
       }
     } on AuthException catch (e) {
-      state = state.copyWith(errorMessage: e.message);
+      state = state.copyWith(
+        status: AuthGateStatus.unauthenticated,
+        errorMessage: _formatAuthError(e, cleanEmail),
+      );
     } catch (e) {
-      state = state.copyWith(errorMessage: 'Registration failed: $e');
+      state = state.copyWith(
+        status: AuthGateStatus.unauthenticated,
+        errorMessage: 'Registration failed: $e',
+      );
     }
   }
 
@@ -323,10 +438,11 @@ class AuthController extends StateNotifier<AuthSessionState> {
     Uint8List? profilePhotoBytes,
     String? profilePhotoName,
   }) async {
+    final cleanEmail = _sanitizeEmail(email);
     state = state.copyWith(clearError: true);
     try {
       final res = await _client.auth.signUp(
-        email: email.trim(),
+        email: cleanEmail,
         password: password,
         data: {
           'role': 'doctor',
@@ -339,38 +455,68 @@ class AuthController extends StateNotifier<AuthSessionState> {
         },
       );
 
+      final user = res.user;
+      if (user == null) {
+        state = state.copyWith(
+          status: AuthGateStatus.unauthenticated,
+          errorMessage:
+              'Doctor registration could not be confirmed by Supabase. Please try again.',
+        );
+        return;
+      }
+
+      if (user.identities != null && user.identities!.isEmpty) {
+        state = state.copyWith(
+          status: AuthGateStatus.unauthenticated,
+          errorMessage:
+              'An account with $cleanEmail already exists. Please sign in or reset your password.',
+        );
+        return;
+      }
+
       if (res.session != null &&
-          res.user != null &&
           profilePhotoBytes != null &&
           profilePhotoName != null) {
         try {
           final storage = SupabaseMedicalStorageService(_client);
           final path = await storage.uploadProfilePicture(
-            userId: res.user!.id,
+            userId: user.id,
             fileName: profilePhotoName,
             bytes: profilePhotoBytes,
           );
           await _client
               .from('doctor_profiles')
-              .update({'avatar_path': path}).eq('user_id', res.user!.id);
+              .update({'avatar_path': path}).eq('user_id', user.id);
         } catch (_) {
-          // Non-fatal if bucket not yet configured; user can upload from Settings later.
+          // Non-fatal if storage bucket not yet configured; doctor can upload later.
         }
       }
 
       if (res.session == null) {
         state = state.copyWith(
           status: AuthGateStatus.emailVerificationRequired,
-          pendingEmail: email.trim(),
+          pendingEmail: cleanEmail,
           clearError: true,
         );
-      } else if (res.user != null) {
-        await loadCurrentUserProfile(res.user!);
+      } else {
+        await loadCurrentUserProfile(user);
       }
     } on AuthException catch (e) {
-      state = state.copyWith(errorMessage: e.message);
+      state = state.copyWith(
+        status: AuthGateStatus.unauthenticated,
+        errorMessage: _formatAuthError(e, cleanEmail),
+      );
     } catch (e) {
-      state = state.copyWith(errorMessage: 'Doctor registration failed: $e');
+      state = state.copyWith(
+        status: AuthGateStatus.unauthenticated,
+        errorMessage: 'Doctor registration failed: $e',
+      );
+    }
+  }
+
+  void clearError() {
+    if (state.errorMessage != null) {
+      state = state.copyWith(clearError: true);
     }
   }
 

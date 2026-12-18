@@ -25,12 +25,21 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if auth.role() = 'authenticated' and new.verification_status <> old.verification_status then
-    raise exception 'Doctor verification status can only be changed by an administrator.';
+  if auth.role() = 'authenticated' then
+    if tg_op = 'INSERT' then
+      new.verification_status := 'pending';
+    elsif new.verification_status <> old.verification_status then
+      raise exception 'Doctor verification status can only be changed by an administrator.';
+    end if;
   end if;
   return new;
 end;
 $$;
+
+drop trigger if exists trg_prevent_doctor_self_verify_insert on public.doctor_profiles;
+create trigger trg_prevent_doctor_self_verify_insert
+  before insert on public.doctor_profiles
+  for each row execute function public.prevent_doctor_self_verification();
 
 drop trigger if exists trg_prevent_doctor_self_verify on public.doctor_profiles;
 create trigger trg_prevent_doctor_self_verify
@@ -38,7 +47,7 @@ create trigger trg_prevent_doctor_self_verify
   for each row execute function public.prevent_doctor_self_verification();
 
 -- 2. Auth Signup Trigger: auto-provision profile + role sub-profile on signup
---    Strictly forces doctor verification_status = 'pending'.
+--    Strictly forces doctor verification_status = 'pending' and avoids signup abort.
 create or replace function public.handle_new_auth_user()
 returns trigger
 language plpgsql
@@ -50,15 +59,16 @@ declare
   v_name text;
   v_phone text;
   v_dob date;
-  v_exp int;
+  v_exp int := 0;
+  v_reg_no text;
 begin
   v_role := coalesce(new.raw_user_meta_data ->> 'role', 'patient');
   if v_role not in ('patient', 'doctor') then
     v_role := 'patient';
   end if;
 
-  v_name := coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1));
-  v_phone := new.raw_user_meta_data ->> 'phone';
+  v_name := coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(coalesce(new.email, 'user'), '@', 1));
+  v_phone := nullif(trim(new.raw_user_meta_data ->> 'phone'), '');
 
   insert into public.profiles (id, role, full_name, email, phone, avatar_path)
   values (
@@ -72,7 +82,17 @@ begin
   on conflict (id) do nothing;
 
   if v_role = 'doctor' then
-    v_exp := coalesce(nullif(new.raw_user_meta_data ->> 'experience_years', '')::int, 0);
+    begin
+      v_exp := coalesce(nullif(trim(new.raw_user_meta_data ->> 'experience_years'), '')::int, 0);
+    exception when others then
+      v_exp := 0;
+    end;
+
+    v_reg_no := coalesce(nullif(trim(new.raw_user_meta_data ->> 'medical_registration_number'), ''), 'PENDING-' || left(new.id::text, 8));
+    if exists (select 1 from public.doctor_profiles where medical_registration_number = v_reg_no) then
+      v_reg_no := v_reg_no || '-' || left(new.id::text, 6);
+    end if;
+
     insert into public.doctor_profiles (
       user_id,
       full_name,
@@ -87,9 +107,9 @@ begin
     values (
       new.id,
       v_name,
-      coalesce(nullif(new.raw_user_meta_data ->> 'specialization', ''), 'General Physician'),
-      coalesce(nullif(new.raw_user_meta_data ->> 'qualifications', ''), 'MBBS'),
-      coalesce(nullif(new.raw_user_meta_data ->> 'medical_registration_number', ''), 'PENDING-' || left(new.id::text, 8)),
+      coalesce(nullif(trim(new.raw_user_meta_data ->> 'specialization'), ''), 'General Physician'),
+      coalesce(nullif(trim(new.raw_user_meta_data ->> 'qualifications'), ''), 'MBBS'),
+      v_reg_no,
       greatest(0, v_exp),
       coalesce(new.raw_user_meta_data ->> 'consultation_details', ''),
       new.raw_user_meta_data ->> 'avatar_path',
@@ -98,7 +118,7 @@ begin
     on conflict (user_id) do nothing;
   else
     begin
-      v_dob := nullif(new.raw_user_meta_data ->> 'date_of_birth', '')::date;
+      v_dob := nullif(trim(new.raw_user_meta_data ->> 'date_of_birth'), '')::date;
     exception when others then
       v_dob := null;
     end;
@@ -111,7 +131,7 @@ begin
     values (
       new.id,
       v_dob,
-      coalesce(nullif(new.raw_user_meta_data ->> 'accessibility_mode', ''), 'combined')
+      coalesce(nullif(trim(new.raw_user_meta_data ->> 'accessibility_mode'), ''), 'combined')
     )
     on conflict (user_id) do nothing;
 
@@ -392,6 +412,10 @@ create policy "Users view own profile or care-counterpart basic profile"
     or public.has_care_relationship(auth.uid(), id)
   );
 
+create policy "Users insert own profile"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
 create policy "Users update own profile"
   on public.profiles for update
   using (auth.uid() = id)
@@ -405,6 +429,10 @@ create policy "Doctors view own profile; patients view verified doctors"
     or verification_status = 'verified'
   );
 
+create policy "Doctors insert own pending profile"
+  on public.doctor_profiles for insert
+  with check (auth.uid() = user_id and verification_status = 'pending');
+
 create policy "Doctors update own non-verification fields"
   on public.doctor_profiles for update
   using (auth.uid() = user_id)
@@ -417,6 +445,10 @@ create policy "Patients view own profile; authorized doctors view care patients"
     auth.uid() = user_id
     or public.has_care_relationship(auth.uid(), user_id)
   );
+
+create policy "Patients insert own profile"
+  on public.patient_profiles for insert
+  with check (auth.uid() = user_id);
 
 create policy "Patients update own profile"
   on public.patient_profiles for update
