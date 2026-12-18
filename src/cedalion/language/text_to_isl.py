@@ -53,12 +53,45 @@ _VERB_TOKENS = {
     "monitor",
     "rest",
 }
-_NEGATION_TOKENS = {"no", "not", "never", "dont", "don't", "cannot", "can't", "shouldn't", "shouldnt", "wont", "won't"}
+_NEGATION_TOKENS = {
+    "no",
+    "not",
+    "never",
+    "dont",
+    "don't",
+    "didnt",
+    "didn't",
+    "doesnt",
+    "doesn't",
+    "isnt",
+    "isn't",
+    "arent",
+    "aren't",
+    "wasnt",
+    "wasn't",
+    "werent",
+    "weren't",
+    "havent",
+    "haven't",
+    "hasnt",
+    "hasn't",
+    "cannot",
+    "cant",
+    "can't",
+    "shouldn't",
+    "shouldnt",
+    "mustnt",
+    "mustn't",
+    "wont",
+    "won't",
+}
 _WH_TOKENS = {"when", "where", "what", "how", "why", "who"}
 _BODY_LOCATIONS = {"chest", "head", "stomach", "throat", "back", "ear", "eye", "arm", "leg", "heart"}
 _SYMPTOMS = {"pain", "fever", "cough", "dizzy", "allergy", "sick", "cold", "weak", "vomit", "nausea", "headache"}
 _DOSAGE_UNITS = {"mg", "g", "ml", "mcg", "tablet", "tablets", "pill", "pills", "capsule", "capsules", "drop", "drops"}
 _DURATION_UNITS = {"hour", "hours", "day", "days", "week", "weeks", "month", "months", "year", "years"}
+_CLINICAL_NOISE_VERBS = {"pain", "cough", "ache"}
+_CLAUSE_ANCHOR_VERBS = _VERB_TOKENS - _CLINICAL_NOISE_VERBS
 
 _SINGULAR_MAP = {
     "tablets": "TABLET",
@@ -89,7 +122,14 @@ class TextToISLConverter:
 
     def convert(self, text: str) -> ISLConversionResult:
         normalized_caption = " ".join(text.strip().split())
-        raw_tokens = re.findall(r"[A-Za-z0-9']+", normalized_caption.lower())
+        # Preserve decimal numbers (e.g. '2.5 ml') and separate attached units ('500mg' -> '500', 'mg')
+        separated = re.sub(
+            r"(\d+(?:\.\d+)?)(mg|mcg|ml|g|hours?|days?|weeks?|months?|years?)\b",
+            r"\1 \2",
+            normalized_caption.lower(),
+        )
+        raw_tokens = re.findall(r"\d+(?:\.\d+)?|[a-z]+(?:'[a-z]+)?", separated)
+        has_anchor_verb = any(tok in _CLAUSE_ANCHOR_VERBS for tok in raw_tokens)
 
         subjects: list[str] = []
         objects: list[str] = []
@@ -128,7 +168,7 @@ class TextToISLConverter:
 
             if tok in _SUBJECT_TOKENS:
                 subjects.append(upper)
-            elif tok in _VERB_TOKENS:
+            elif tok in _VERB_TOKENS and not (tok in _CLINICAL_NOISE_VERBS and has_anchor_verb):
                 verbs.append(upper)
             else:
                 objects.append(upper)

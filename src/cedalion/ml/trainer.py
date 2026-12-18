@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass
+import json
+import math
 from pathlib import Path
 from typing import Literal
 
@@ -29,6 +30,7 @@ class TrainConfig:
     patience: int = 7
     min_delta: float = 1e-4
     grad_clip: float = 1.0
+    grad_accum_steps: int = 1
     use_amp: bool = True
     seed: int = 42
     device: str = "cuda"
@@ -296,16 +298,18 @@ def train_model(
     best_path = checkpoint_dir / "best.pt"
     last_path = checkpoint_dir / "last.pt"
 
+    accum = max(1, int(train_config.grad_accum_steps))
     for epoch in range(start_epoch, train_config.epochs + 1):
         model.train()
         train_loss_sum = 0.0
         train_steps = 0
         nonfinite_skipped = 0
+        optimizer.zero_grad(set_to_none=True)
 
-        for batch in train_loader:
+        total_batches = len(train_loader)
+        for batch_idx, batch in enumerate(train_loader, start=1):
             feats = batch["features"].to(device)
             lengths = batch["lengths"].to(device)
-            optimizer.zero_grad(set_to_none=True)
 
             with torch.amp.autocast("cuda", enabled=amp_enabled):
                 outputs = model(feats, lengths)
@@ -320,18 +324,24 @@ def train_model(
 
             if not torch.isfinite(loss):
                 nonfinite_skipped += 1
+                optimizer.zero_grad(set_to_none=True)
                 continue
 
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), train_config.grad_clip)
-            scaler.step(optimizer)
-            scaler.update()
+            scaled_loss = loss / accum
+            scaler.scale(scaled_loss).backward()
+
+            if batch_idx % accum == 0 or batch_idx == total_batches:
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), train_config.grad_clip)
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer.zero_grad(set_to_none=True)
 
             train_loss_sum += float(loss.item())
             train_steps += 1
 
-        scheduler.step()
+        if train_steps > 0:
+            scheduler.step()
         train_loss = round(train_loss_sum / max(train_steps, 1), 4)
         val_loss, val_metrics = evaluate_model(
             model,
@@ -341,6 +351,19 @@ def train_model(
             temporal_subsample=model_config.temporal_subsample,
             device=device,
         )
+
+        if not math.isfinite(val_loss):
+            history.append(
+                {
+                    "epoch": epoch,
+                    "train_loss": train_loss,
+                    "val_loss": None,
+                    "nonfinite_skipped": nonfinite_skipped,
+                    "val_metrics": val_metrics,
+                    "note": "stopped_on_nonfinite_val_loss",
+                }
+            )
+            break
 
         is_best = early_stopper.step(val_loss)
         history.append(

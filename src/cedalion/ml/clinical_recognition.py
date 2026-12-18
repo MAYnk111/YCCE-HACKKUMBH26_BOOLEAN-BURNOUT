@@ -109,12 +109,16 @@ class ClinicalRecognitionPipeline:
         checkpoint_dir: Path | None = None,
         confidence_high: float = 0.80,
         confidence_confirm: float = 0.55,
+        min_top1_top2_margin: float = 0.15,
+        min_valid_frames: int = 1,
         predict_fn: Callable[[np.ndarray, int], dict[str, object]] | None = None,
         gloss_list: list[str] | None = None,
     ) -> None:
         self._reconstructor = reconstructor
         self._confidence_high = confidence_high
         self._confidence_confirm = confidence_confirm
+        self._min_top1_top2_margin = min_top1_top2_margin
+        self._min_valid_frames = min_valid_frames
         self._predict_fn = predict_fn
         self._worker: PersistentOpenHandsWorker | None = None
         self._gloss_list: list[str] = list(gloss_list or [])
@@ -282,17 +286,40 @@ class ClinicalRecognitionPipeline:
             )
 
         best = candidates[0]
+        top1_top2_margin = round(best.confidence - candidates[1].confidence, 4) if len(candidates) >= 2 else 1.0
+        too_few_frames = frames_processed > 0 and frames_processed < self._min_valid_frames
+        no_hands_detected = frames_processed > 0 and valid_hand_frames == 0
+        ambiguous_margin = len(candidates) >= 2 and top1_top2_margin < self._min_top1_top2_margin
+
         warnings: list[str] = []
-        if frames_processed > 0 and valid_hand_frames == 0:
+        if no_hands_detected:
             warnings.append("No hands detected across frames; prediction reliability is degraded.")
         elif frames_processed > 0 and (valid_hand_frames / frames_processed) < 0.35:
             warnings.append(f"Low hand detection coverage ({valid_hand_frames}/{frames_processed} frames).")
+        if too_few_frames:
+            warnings.append(
+                f"Clip too short ({frames_processed} frames < {self._min_valid_frames} minimum); temporal reliability is reduced."
+            )
+        elif frames_processed > 0 and frames_processed < 4:
+            warnings.append(
+                f"Very short clip ({frames_processed} frames < 4 recommended); temporal reliability may be reduced."
+            )
+        if ambiguous_margin:
+            warnings.append(
+                f"Narrow Top-1/Top-2 probability margin ({top1_top2_margin:.2f} < {self._min_top1_top2_margin:.2f}: "
+                f"'{best.canonical_gloss}' vs '{candidates[1].canonical_gloss}')."
+            )
 
         if best.clinical_status in {"semantic_mismatch", "needs_clip_verification", "general_include_non_clinical", "unsupported"}:
             warnings.append(best.clinical_note)
 
-        # Never fabricate a clinical symptom when confidence is low or gloss is mismatched/unverified
-        if best.confidence < self._confidence_confirm:
+        # Never fabricate a clinical symptom when confidence is low, frames are too short, or hands are absent
+        if best.confidence < self._confidence_confirm or too_few_frames:
+            reason_msg = (
+                f"Clip length too short ({frames_processed} frames < {self._min_valid_frames}; top candidate '{best.canonical_gloss}')"
+                if too_few_frames and best.confidence >= self._confidence_confirm
+                else f"Low recognition confidence ({best.confidence:.2f} < {self._confidence_confirm:.2f}; top candidate '{best.canonical_gloss}')"
+            )
             return ClinicalRecognitionOutput(
                 recognized_sign=best.canonical_gloss,
                 raw_label=best.raw_label,
@@ -304,11 +331,8 @@ class ClinicalRecognitionPipeline:
                 clinical_english="",
                 sov_frame={},
                 needs_confirmation=True,
-                clarification_prompt=(
-                    f"Low recognition confidence ({best.confidence:.2f} < {self._confidence_confirm:.2f}; "
-                    f"top candidate '{best.canonical_gloss}'). Please re-sign clearly or confirm manually."
-                ),
-                warnings=warnings + ["Recognition below confirmation threshold; suppressed automatic clinical translation."],
+                clarification_prompt=f"{reason_msg}. Please re-sign clearly or confirm manually.",
+                warnings=warnings + ["Suppressed automatic clinical translation pending clearer signing."],
                 latency_ms=latency_ms,
                 frames_processed=frames_processed,
                 valid_hand_frames=valid_hand_frames,
@@ -326,7 +350,12 @@ class ClinicalRecognitionPipeline:
             utterance_confidence=best.confidence,
         )
         combined_warnings = warnings + [w for w in recon.warnings if w not in warnings]
-        needs_conf = recon.needs_confirmation or best.clinical_status != "verified_equivalent"
+        needs_conf = (
+            recon.needs_confirmation
+            or best.clinical_status != "verified_equivalent"
+            or no_hands_detected
+            or ambiguous_margin
+        )
 
         clarification = recon.clarification_prompt
         if best.clinical_status == "semantic_mismatch":
@@ -345,6 +374,14 @@ class ClinicalRecognitionPipeline:
                 "Please confirm if this was intended in a clinical context."
             )
             clinical_eng = f"Recognized general ISL sign: {best.canonical_gloss.lower()}."
+        elif no_hands_detected or ambiguous_margin:
+            detail = (
+                "zero hand landmarks were detected"
+                if no_hands_detected
+                else f"top candidates '{best.canonical_gloss}' ({best.confidence:.0%}) and '{candidates[1].canonical_gloss}' ({candidates[1].confidence:.0%}) are too close"
+            )
+            clarification = f"Uncertain recognition ({detail}). Please confirm before acting: {recon.clinical_english}"
+            clinical_eng = recon.clinical_english
         else:
             clinical_eng = recon.clinical_english
 

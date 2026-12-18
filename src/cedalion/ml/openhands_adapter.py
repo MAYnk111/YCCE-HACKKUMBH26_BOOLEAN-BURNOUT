@@ -74,14 +74,18 @@ def select_and_normalize_openhands_27(
             x = np.concatenate([x, pad], axis=1)
 
     # 3. CenterAndScaleNormalize (clip-level over shoulder indices [3, 4])
-    # Transpose to (T, V, C) to match OpenHands calc_center_and_scale(x)
+    # Transpose to (T, V, C) to match OpenHands calc_center_and_scale(x), ignoring dropped zero-shoulder frames
     tvc = np.transpose(x, (1, 2, 0))  # (T, 27, 2)
     i1, i2 = OPENHANDS_SHOULDER_PAIR
     p1 = tvc[:, i1, :]  # (T, 2)
     p2 = tvc[:, i2, :]  # (T, 2)
-    center = ((p1 + p2) / 2.0).mean(axis=0)  # (2,)
     dist = np.sqrt(np.sum((p1 - p2) ** 2, axis=-1))
-    mean_dist = float(dist.mean())
+    valid_shoulders = np.isfinite(dist) & (dist > 1e-5)
+    if not np.any(valid_shoulders):
+        return x.astype(np.float32)
+
+    center = ((p1[valid_shoulders] + p2[valid_shoulders]) / 2.0).mean(axis=0)  # (2,)
+    mean_dist = float(dist[valid_shoulders].mean())
     if mean_dist <= 1e-6 or not np.isfinite(mean_dist):
         return x.astype(np.float32)
 

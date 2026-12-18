@@ -78,6 +78,7 @@ def main() -> int:
     parser.add_argument("--subsample", type=int, choices=[1, 2], default=2)
     parser.add_argument("--no-amp", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--grad-accum", type=int, default=1, help="Gradient accumulation steps for low VRAM.")
     parser.add_argument("--resume", type=Path, default=None, help="Optional checkpoint (e.g. last.pt) to resume.")
     parser.add_argument("--save-every", type=int, default=0, help="Save periodic epoch_N.pt every N epochs.")
     parser.add_argument("--min-free-vram-mb", type=int, default=1500, help="Free VRAM headroom guard for live demo.")
@@ -140,6 +141,7 @@ def main() -> int:
         batch_size=args.batch_size,
         learning_rate=args.lr,
         patience=args.patience,
+        grad_accum_steps=args.grad_accum,
         use_amp=not args.no_amp,
         seed=args.seed,
         save_every_epochs=args.save_every,

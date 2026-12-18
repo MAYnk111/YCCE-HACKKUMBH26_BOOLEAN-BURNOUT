@@ -198,6 +198,15 @@
       pauseTimer: null,
       running: false,
       lastPlan: null,
+      neutralPose: [
+        ["mixamorigNeck", "rotation", "x", Math.PI / 12],
+        ["mixamorigNeck", "rotation", "y", 0.0],
+        ["mixamorigNeck", "rotation", "z", 0.0],
+        ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3],
+        ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5],
+        ["mixamorigRightArm", "rotation", "z", Math.PI / 3],
+        ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5],
+      ],
     };
     state.scene.background = new THREE.Color(0x1e293b);
     const spot = new THREE.SpotLight(0xffffff, 2.2);
@@ -207,6 +216,34 @@
     state.camera.position.set(0, 1.4, 1.6);
     state.renderer.setSize(Math.max(wrap.clientWidth, 560), Math.max(wrap.clientHeight, 360));
     wrap.appendChild(state.renderer.domElement);
+
+    function resetAvatarToNeutral() {
+      if (state.pauseTimer) { clearTimeout(state.pauseTimer); state.pauseTimer = null; }
+      state.queue = [];
+      state.running = false;
+      state.paused = false;
+      state.waitingPause = false;
+      highlightGloss(-1);
+      btnPause.disabled = true;
+      btnResume.disabled = true;
+      if (state.avatar) {
+        const poseRows = (state.lastPlan && state.lastPlan.default_pose && state.lastPlan.default_pose[0])
+          ? state.lastPlan.default_pose[0]
+          : state.neutralPose;
+        poseRows.forEach((cmd) => {
+          const [boneName, action, axis, limit] = cmd;
+          const obj = state.avatar.getObjectByName(boneName);
+          if (obj && obj[action] && typeof obj[action][axis] === "number") {
+            obj[action][axis] = limit;
+          }
+        });
+        ["x", "y", "z"].forEach((ax) => {
+          const neck = state.avatar.getObjectByName("mixamorigNeck");
+          if (neck && neck.rotation && ax !== "x") neck.rotation[ax] = 0.0;
+        });
+        state.renderer.render(state.scene, state.camera);
+      }
+    }
 
     function loadAvatar(avatarId) {
       avatarStatusEl.textContent = `Loading ${avatarId}.glb...`;
@@ -218,6 +255,7 @@
           gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
           state.avatar = gltf.scene;
           state.scene.add(state.avatar);
+          resetAvatarToNeutral();
           const initMs = Math.round(performance.now() - t0);
           avatarStatusEl.textContent = `Sign-Kit '${avatarId}.glb' ready (${initMs} ms init; 0 facial morphs; neck non-manual cues active).`;
           state.renderer.render(state.scene, state.camera);
@@ -273,11 +311,8 @@
     function playDoctorSignedPayload(payload, isSample, sampleLabel) {
       const plan = payload.playback_plan;
       if (!plan) return;
-      if (state.pauseTimer) clearTimeout(state.pauseTimer);
-      state.queue = [];
-      state.paused = false;
-      state.waitingPause = false;
       state.lastPlan = plan;
+      resetAvatarToNeutral();
 
       const samplePrefix = isSample ? `[${sampleLabel || "PREPARED SAMPLE"}] ` : "";
       doctorOrigEl.textContent = `${samplePrefix}Doctor speech/text (${payload.source_mode}): "${payload.transcript}"`;
@@ -342,6 +377,9 @@
         peerStatusEl.className = "badge " + (evt.doctor_connected_count > 0 ? "ok" : "");
       } else if (evt.type === "consultation_reset") {
         seenMessageIds.clear();
+        state.lastPlan = null;
+        resetAvatarToNeutral();
+        btnReplay.disabled = true;
         resSignEl.textContent = "—";
         resBadgeEl.textContent = "idle";
         resBadgeEl.className = "badge";
@@ -350,6 +388,7 @@
         resEnglishEl.textContent = "Session reset.";
         captionEl.textContent = "Session cleared. Ready for next message.";
         glossStripEl.innerHTML = "";
+        playbackMetaEl.textContent = "Idle | Latency: —";
         avatarWarnEl.style.display = "none";
         resClarifyEl.style.display = "none";
       } else if (evt.type === "consultation_message" && evt.message) {

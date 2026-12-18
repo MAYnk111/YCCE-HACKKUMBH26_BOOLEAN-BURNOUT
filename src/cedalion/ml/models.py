@@ -76,13 +76,14 @@ class TemporalConvFrontend(nn.Module):
         lengths: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         # x: (B, T, input_dim)
+        clamped_lengths = lengths.clamp(min=1, max=max(1, x.size(1)))
         h = self.proj(x)
         h = self.conv(h.transpose(1, 2)).transpose(1, 2)
         h = self.norm(h)
         if self.subsample == 2:
-            out_lengths = torch.div(lengths + 1, 2, rounding_mode="floor").clamp(min=1)
+            out_lengths = torch.div(clamped_lengths + 1, 2, rounding_mode="floor").clamp(min=1, max=h.size(1))
         else:
-            out_lengths = lengths.clamp(min=1)
+            out_lengths = clamped_lengths.clamp(min=1, max=h.size(1))
         t_out = h.size(1)
         arange = torch.arange(t_out, device=h.device).unsqueeze(0)
         out_mask = arange < out_lengths.unsqueeze(1)  # True = valid
