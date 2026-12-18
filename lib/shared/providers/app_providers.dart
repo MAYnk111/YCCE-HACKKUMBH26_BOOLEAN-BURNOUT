@@ -156,6 +156,7 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
       }
     }
 
+    if (!mounted) return;
     state = UserProfile(
       name: auth.fullName,
       age: age,
@@ -313,8 +314,10 @@ class AppointmentsController
             userId: user.id,
             isDoctor: auth.role == UserRole.doctor,
           );
+      if (!mounted) return;
       state = AsyncValue.data(list);
     } catch (e, st) {
+      if (!mounted) return;
       state = AsyncValue.error(e, st);
     }
   }
@@ -510,7 +513,9 @@ class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
     final uid = _ref.read(authControllerProvider).user?.id;
     if (uid == null) return;
     try {
-      state = await _ref.read(clinicalRepoProvider).fetchNotifications(uid);
+      final items = await _ref.read(clinicalRepoProvider).fetchNotifications(uid);
+      if (!mounted) return;
+      state = items;
     } catch (_) {}
   }
 
@@ -583,7 +588,9 @@ class CareBoardNotifier extends StateNotifier<List<CareTask>> {
     final uid = _ref.read(authControllerProvider).user?.id;
     if (uid == null) return;
     try {
-      state = await _ref.read(clinicalRepoProvider).fetchCareMemos(uid);
+      final memos = await _ref.read(clinicalRepoProvider).fetchCareMemos(uid);
+      if (!mounted) return;
+      state = memos;
     } catch (_) {}
   }
 
@@ -664,9 +671,11 @@ class FamilyTreeNotifier extends StateNotifier<List<FamilyMember>> {
     final auth = _ref.watch(authControllerProvider);
     if (auth.user == null || auth.role != UserRole.patient) return;
     try {
-      state = await _ref
+      final members = await _ref
           .read(clinicalRepoProvider)
           .fetchFamilyMembers(auth.user!.id);
+      if (!mounted) return;
+      state = members;
     } catch (_) {}
   }
 
@@ -722,7 +731,9 @@ class MedicalRecordsNotifier extends StateNotifier<List<MedicalRecordItem>> {
     final uid = _ref.watch(authControllerProvider).user?.id;
     if (uid == null) return;
     try {
-      state = await _ref.read(clinicalRepoProvider).fetchMedicalRecords(uid);
+      final records = await _ref.read(clinicalRepoProvider).fetchMedicalRecords(uid);
+      if (!mounted) return;
+      state = records;
     } catch (_) {}
   }
 
@@ -812,8 +823,10 @@ class DoctorAccessNotifier extends StateNotifier<List<DoctorAccessPermission>> {
     final uid = _ref.read(authControllerProvider).user?.id;
     if (uid == null) return;
     try {
-      state =
+      final reqs =
           await _ref.read(clinicalRepoProvider).fetchPatientAccessRequests(uid);
+      if (!mounted) return;
+      state = reqs;
     } catch (_) {}
   }
 
@@ -849,7 +862,9 @@ class PainMapNotifier extends StateNotifier<List<PainLogEntry>> {
     final uid = _ref.watch(authControllerProvider).user?.id;
     if (uid == null) return;
     try {
-      state = await _ref.read(clinicalRepoProvider).fetchPainLogs(uid);
+      final logs = await _ref.read(clinicalRepoProvider).fetchPainLogs(uid);
+      if (!mounted) return;
+      state = logs;
     } catch (_) {}
   }
 
