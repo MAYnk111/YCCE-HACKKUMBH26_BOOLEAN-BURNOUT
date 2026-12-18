@@ -1,7 +1,6 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/animations/cedalion_animations.dart';
@@ -23,82 +22,46 @@ class MedicalRecordsScreen extends ConsumerStatefulWidget {
 class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
   final ImagePicker _imagePicker = ImagePicker();
   DocumentCategory? _filterCategory;
-  bool _simulateErrorNext = false;
+  bool _uploading = false;
+  String? _uploadError;
+  ({String fileName, Uint8List bytes, DocumentCategory category})? _lastFailed;
 
   Future<void> _pickPdf() async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        withData: false,
+        withData: true,
       );
       if (result == null || result.files.isEmpty) return;
       final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null) {
+        _showError('Unable to read PDF bytes on this device.');
+        return;
+      }
       if (!mounted) return;
-      await _confirmAndStageFile(
-        fileName: file.name,
-        byteSize: file.size,
-        localPath: kIsWeb ? null : file.path,
-        isPdf: true,
-      );
+      await _confirmAndUpload(fileName: file.name, bytes: bytes);
     } catch (e) {
-      if (!mounted) return;
-      _showFriendlyError('Could not open PDF picker on this platform ($e).');
+      if (mounted) _showError('PDF picker error: $e');
     }
   }
 
-  Future<void> _pickGalleryImage() async {
+  Future<void> _pickImage(ImageSource source) async {
     try {
-      final xFile = await _imagePicker.pickImage(source: ImageSource.gallery);
+      final xFile = await _imagePicker.pickImage(source: source);
       if (xFile == null) return;
-      final bytes = await xFile.length();
+      final bytes = await xFile.readAsBytes();
       if (!mounted) return;
-      await _confirmAndStageFile(
-        fileName: xFile.name,
-        byteSize: bytes,
-        localPath: kIsWeb ? null : xFile.path,
-        isImage: true,
-      );
+      await _confirmAndUpload(fileName: xFile.name, bytes: bytes);
     } catch (e) {
-      if (!mounted) return;
-      _showFriendlyError('Image selection unavailable on this device ($e).');
+      if (mounted) _showError('Image selection error: $e');
     }
   }
 
-  Future<void> _captureCamera() async {
-    try {
-      final xFile = await _imagePicker.pickImage(source: ImageSource.camera);
-      if (xFile == null) return;
-      final bytes = await xFile.length();
-      if (!mounted) return;
-      await _confirmAndStageFile(
-        fileName: xFile.name,
-        byteSize: bytes,
-        localPath: kIsWeb ? null : xFile.path,
-        isImage: true,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      _showFriendlyError(
-        'Camera capture is unavailable in this environment; try Gallery or PDF selection.',
-      );
-    }
-  }
-
-  Future<void> _stageDemoSample() async {
-    await _confirmAndStageFile(
-      fileName: 'Sample_Abdominal_Scan_Demo.pdf',
-      byteSize: 482300,
-      isPdf: true,
-    );
-  }
-
-  Future<void> _confirmAndStageFile({
+  Future<void> _confirmAndUpload({
     required String fileName,
-    required int byteSize,
-    String? localPath,
-    bool isImage = false,
-    bool isPdf = false,
+    required Uint8List bytes,
   }) async {
     DocumentCategory chosenCategory = DocumentCategory.labReport;
 
@@ -106,7 +69,7 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          final kb = (byteSize / 1024).toStringAsFixed(1);
+          final kb = (bytes.length / 1024).toStringAsFixed(1);
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
             child: Column(
@@ -114,64 +77,21 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Confirm Local Document Staging',
+                  'Upload to Private Clinical Vault',
                   style: CedalionTypography.serifTitle(
                     fontSize: 20,
                     color: CedalionColors.cream,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: CedalionColors.darkSurfaceElevated,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: CedalionColors.darkBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        isImage
-                            ? Icons.image_outlined
-                            : Icons.picture_as_pdf_outlined,
-                        color: CedalionColors.goldAccent,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              fileName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: CedalionColors.cream,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '$kb KB • Local demo only (no cloud upload)',
-                              style: const TextStyle(
-                                color: CedalionColors.textOnDarkMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                Text(
+                  '$fileName ($kb KB)\nStored in a private Supabase Storage bucket with RLS consent protection.',
+                  style: const TextStyle(
+                    color: CedalionColors.textOnDarkMuted,
+                    fontSize: 12.5,
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Document Category',
-                  style: TextStyle(
-                    color: CedalionColors.goldAccent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -191,8 +111,8 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: () => Navigator.pop(ctx, true),
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Confirm & Stage Locally'),
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('Confirm Encrypted Upload'),
                   ),
                 ),
               ],
@@ -203,23 +123,41 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      final failFirst = _simulateErrorNext;
-      if (_simulateErrorNext) {
-        setState(() => _simulateErrorNext = false);
-      }
-      await ref.read(medicalRecordsProvider.notifier).addLocalDocument(
-            fileName: fileName,
-            fileSizeBytes: byteSize,
-            category: chosenCategory,
-            localPath: localPath,
-            isImage: isImage,
-            isPdf: isPdf,
-            simulateFailureFirst: failFirst,
-          );
+      await _performUpload(
+        fileName: fileName,
+        bytes: bytes,
+        category: chosenCategory,
+      );
     }
   }
 
-  void _showFriendlyError(String msg) {
+  Future<void> _performUpload({
+    required String fileName,
+    required Uint8List bytes,
+    required DocumentCategory category,
+  }) async {
+    setState(() {
+      _uploading = true;
+      _uploadError = null;
+    });
+    final res = await ref.read(medicalRecordsProvider.notifier).uploadDocument(
+          fileName: fileName,
+          bytes: bytes,
+          category: category,
+        );
+    if (!mounted) return;
+    setState(() {
+      _uploading = false;
+      if (res != null && res.stage == UploadStage.error) {
+        _uploadError = res.error;
+        _lastFailed = (fileName: fileName, bytes: bytes, category: category);
+      } else {
+        _lastFailed = null;
+      }
+    });
+  }
+
+  void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: CedalionColors.emergencyRed,
@@ -228,90 +166,82 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
     );
   }
 
-  void _openPreview(MedicalRecordItem item) {
-    showDialog<void>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        backgroundColor: CedalionColors.darkSurface,
-        title: Text(
-          item.fileName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CedalionStatusPill(
-              label: item.isLocalDemoFile
-                  ? 'Local Demonstration File • Not Uploaded'
-                  : 'Clinical Record',
-              icon: Icons.lock_outline_rounded,
-            ),
-            const SizedBox(height: 12),
-            if (item.isImage &&
-                item.localPath != null &&
-                !kIsWeb &&
-                File(item.localPath!).existsSync())
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(item.localPath!),
-                  height: 190,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-              )
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: CedalionColors.darkSurfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      item.isPdf
-                          ? Icons.picture_as_pdf_rounded
-                          : Icons.description_outlined,
-                      color: CedalionColors.goldAccent,
-                      size: 32,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '${item.category.label}\n${item.formattedSize} • ${item.dateLabel}',
-                        style: const TextStyle(
-                          color: CedalionColors.cream,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+  Future<void> _openSignedPreview(MedicalRecordItem item) async {
+    try {
+      final signedUrl =
+          await ref.read(medicalRecordsProvider.notifier).getSignedUrl(item);
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          backgroundColor: CedalionColors.darkSurface,
+          title: Text(
+            item.fileName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const CedalionStatusPill(
+                label: 'Authorized Short-Lived Signed URL (120s)',
+                icon: Icons.lock_outline_rounded,
               ),
-            if (item.summary != null) ...[
+              const SizedBox(height: 12),
+              if (item.isImage)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    signedUrl,
+                    height: 210,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Text(
+                      'Could not load image preview.',
+                      style: TextStyle(color: CedalionColors.textOnDarkMuted),
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  '${item.category.label} • ${item.formattedSize}\nBucket: ${item.doctorName}',
+                  style: const TextStyle(color: CedalionColors.cream),
+                ),
               const SizedBox(height: 10),
-              Text(
-                item.summary!,
+              SelectableText(
+                signedUrl,
+                maxLines: 2,
                 style: const TextStyle(
-                  color: CedalionColors.textOnDarkMuted,
-                  fontSize: 12.5,
+                  color: CedalionColors.goldAccent,
+                  fontSize: 11,
                 ),
               ),
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: signedUrl));
+                Navigator.pop(dCtx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Signed URL copied (expires in 120s).'),
+                  ),
+                );
+              },
+              child: const Text('Copy Signed URL'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx),
+              child: const Text('Close'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
+      );
+    } catch (e) {
+      if (mounted) _showError('Unable to generate signed URL: $e');
+    }
   }
 
   Future<void> _confirmDelete(MedicalRecordItem item) async {
@@ -319,8 +249,8 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
       context: context,
       builder: (dCtx) => AlertDialog(
         backgroundColor: CedalionColors.darkSurface,
-        title: const Text('Delete Local Document?'),
-        content: Text('Remove "${item.fileName}" from your local demo list?'),
+        title: const Text('Delete Document?'),
+        content: Text('Permanently delete "${item.fileName}" from storage?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dCtx, false),
@@ -337,7 +267,7 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
       ),
     );
     if (ok == true) {
-      await ref.read(medicalRecordsProvider.notifier).deleteRecord(item.id);
+      await ref.read(medicalRecordsProvider.notifier).deleteRecord(item);
     }
   }
 
@@ -350,165 +280,139 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
-      appBar: AppBar(
-        title: const Text('Medical Records'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
-        children: [
-          // Clear privacy & local-only notice
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: CedalionColors.primary.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: CedalionColors.goldBorderSubtle),
-            ),
-            child: Row(
-              children: const [
-                Icon(Icons.shield_outlined, color: CedalionColors.goldAccent),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Frontend Local Demo Mode: Selected files stay on-device and are NOT uploaded to cloud storage yet.',
-                    style: TextStyle(
-                      color: CedalionColors.cream,
-                      fontSize: 12.2,
+      appBar: AppBar(title: const Text('Medical Records')),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(medicalRecordsProvider.notifier).refresh(),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+          children: [
+            CedalionCreamCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Private Supabase Storage Upload',
+                    style: CedalionTypography.serifTitle(
+                      fontSize: 18,
+                      color: CedalionColors.textOnLight,
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Upload / Selection Controls
-          CedalionCreamCard(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Add Document Locally',
-                  style: CedalionTypography.serifTitle(
-                    fontSize: 18,
-                    color: CedalionColors.textOnLight,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _uploading ? null : _pickPdf,
+                          icon: const Icon(Icons.picture_as_pdf_outlined,
+                              size: 18),
+                          label: const Text('PDF'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _uploading
+                              ? null
+                              : () => _pickImage(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_library_outlined,
+                              size: 18),
+                          label: const Text('Image'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _uploading
+                              ? null
+                              : () => _pickImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                          label: const Text('Camera'),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _pickPdf,
-                        icon: const Icon(Icons.picture_as_pdf_outlined,
-                            size: 18),
-                        label: const Text('PDF'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _pickGalleryImage,
-                        icon: const Icon(Icons.photo_library_outlined,
-                            size: 18),
-                        label: const Text('Image'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _captureCamera,
-                        icon:
-                            const Icon(Icons.camera_alt_outlined, size: 18),
-                        label: const Text('Camera'),
-                      ),
-                    ),
+                  if (_uploading) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(color: CedalionColors.primary),
                   ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: _stageDemoSample,
-                      icon: const Icon(Icons.science_outlined,
-                          size: 16, color: CedalionColors.primary),
-                      label: const Text(
-                        'Stage Sample File',
-                        style: TextStyle(color: CedalionColors.primary),
-                      ),
-                    ),
-                    const Spacer(),
-                    InkWell(
-                      onTap: () => setState(
-                          () => _simulateErrorNext = !_simulateErrorNext),
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: _simulateErrorNext,
-                            onChanged: (v) => setState(
-                                () => _simulateErrorNext = v ?? false),
-                          ),
-                          Text(
-                            'Test Retry State',
-                            style: CedalionTypography.bodySans(
-                              fontSize: 11.5,
-                              color: CedalionColors.textOnLightMuted,
+                  if (_uploadError != null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _uploadError!,
+                            style: const TextStyle(
+                              color: CedalionColors.emergencyRed,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        if (_lastFailed != null)
+                          TextButton(
+                            onPressed: () => _performUpload(
+                              fileName: _lastFailed!.fileName,
+                              bytes: _lastFailed!.bytes,
+                              category: _lastFailed!.category,
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                      ],
                     ),
                   ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Category Filters
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: const Text('All'),
-                    selected: _filterCategory == null,
-                    onSelected: (_) => setState(() => _filterCategory = null),
-                  ),
-                ),
-                for (final cat in DocumentCategory.values)
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FilterChip(
-                      label: Text(cat.label),
-                      selected: _filterCategory == cat,
-                      onSelected: (_) => setState(() => _filterCategory = cat),
+                      label: const Text('All'),
+                      selected: _filterCategory == null,
+                      onSelected: (_) =>
+                          setState(() => _filterCategory = null),
                     ),
                   ),
-              ],
+                  for (final cat in DocumentCategory.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(cat.label),
+                        selected: _filterCategory == cat,
+                        onSelected: (_) =>
+                            setState(() => _filterCategory = cat),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-
-          const SizedBox(height: 14),
-
-          for (final item in filtered)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => _openPreview(item),
-                child: CedalionCreamCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+            const SizedBox(height: 14),
+            if (filtered.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No medical documents uploaded yet.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: CedalionColors.textOnDarkMuted),
+                ),
+              )
+            else
+              for (final item in filtered)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openSignedPreview(item),
+                    child: CedalionCreamCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
                         children: [
                           Container(
                             width: 44,
@@ -549,7 +453,6 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
                             ),
                           ),
                           IconButton(
-                            tooltip: 'Delete document',
                             icon: const Icon(
                               Icons.delete_outline_rounded,
                               color: CedalionColors.emergencyRed,
@@ -558,71 +461,11 @@ class _MedicalRecordsScreenState extends ConsumerState<MedicalRecordsScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      if (item.uploadStage == UploadStage.validating ||
-                          item.uploadStage == UploadStage.stagingLocally)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            LinearProgressIndicator(
-                              value: item.uploadProgress,
-                              color: CedalionColors.primary,
-                              backgroundColor: CedalionColors.warmBeigePill,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Staging locally (${(item.uploadProgress * 100).round()}%)...',
-                              style: CedalionTypography.bodySans(fontSize: 11.5),
-                            ),
-                          ],
-                        )
-                      else if (item.uploadStage == UploadStage.error)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item.errorMessage ?? 'Staging error',
-                                style: CedalionTypography.bodySans(
-                                  fontSize: 12,
-                                  color: CedalionColors.emergencyRed,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            ElevatedButton.icon(
-                              onPressed: () => ref
-                                  .read(medicalRecordsProvider.notifier)
-                                  .retryDocument(item.id),
-                              icon: const Icon(Icons.refresh, size: 16),
-                              label: const Text('Retry'),
-                            ),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            const CedalionStatusPill(
-                              label: 'Local Demo File (Not Cloud Synced)',
-                              backgroundColor: Color(0xFFDDE6DF),
-                              foregroundColor: CedalionColors.primary,
-                            ),
-                            const Spacer(),
-                            Text(
-                              'Tap to preview',
-                              style: CedalionTypography.bodySans(
-                                fontSize: 11.5,
-                                color: CedalionColors.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

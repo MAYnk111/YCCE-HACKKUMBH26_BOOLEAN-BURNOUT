@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../core/animations/cedalion_animations.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
 import '../../core/widgets/cedalion_avatars.dart';
 import '../../core/widgets/cedalion_logo.dart';
-import '../../shared/models/doctor.dart';
+import '../../shared/models/backend_models.dart';
 import '../../shared/providers/app_providers.dart';
-import '../../shared/repositories/demo_repositories.dart';
 
 class ConsultScreen extends ConsumerStatefulWidget {
   const ConsultScreen({super.key, this.initialTab = 0});
-
   final int initialTab;
 
   @override
@@ -24,14 +23,6 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
   late final TabController _tabController;
   String _searchQuery = '';
   String _selectedSpecialty = 'All';
-
-  static const _specialties = [
-    'All',
-    'General Physician',
-    'ENT & Audiology',
-    'Cardiology',
-    'Gastroenterology',
-  ];
 
   @override
   void initState() {
@@ -57,194 +48,203 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
     super.dispose();
   }
 
-  void _openDoctorProfileSheet(Doctor doctor) {
-    String selectedSlot = doctor.availableSlots.first;
+  void _openDoctorBookingSheet(VerifiedDoctorSummary doctor) {
+    AppointmentSlotModel? selectedSlot;
+    final reasonCtrl = TextEditingController();
     final a11y = ref.read(accessibilityProvider);
 
     showCedalionBottomSheet(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Hero(
-                        tag: 'doctor-avatar-${doctor.id}',
-                        child: _DoctorAvatarImage(doctor: doctor, size: 68),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              doctor.name,
-                              style: CedalionTypography.serifTitle(
-                                fontSize: 22,
-                                color: CedalionColors.cream,
+      builder: (ctx) => Consumer(
+        builder: (ctx, ref, _) {
+          final slotsAsync =
+              ref.watch(doctorAvailableSlotsProvider(doctor.userId));
+          return StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 26,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        doctor.signedAvatarUrl != null
+                            ? CircleAvatar(
+                                radius: 32,
+                                backgroundImage:
+                                    NetworkImage(doctor.signedAvatarUrl!),
+                              )
+                            : CedalionPortraitAvatar(
+                                initials: doctor.initials,
+                                size: 64,
+                                isDoctor: true,
                               ),
-                            ),
-                            Text(
-                              '${doctor.specialty} • ${doctor.experienceYears} yrs exp',
-                              style: const TextStyle(
-                                color: CedalionColors.goldAccent,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                doctor.fullName,
+                                style: CedalionTypography.serifTitle(
+                                  fontSize: 22,
+                                  color: CedalionColors.cream,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              doctor.hospital,
-                              style: const TextStyle(
-                                color: CedalionColors.textOnDarkMuted,
-                                fontSize: 12,
+                              Text(
+                                '${doctor.specialization} • ${doctor.experienceYears} yrs',
+                                style: const TextStyle(
+                                  color: CedalionColors.goldAccent,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    doctor.bio,
-                    style: const TextStyle(
-                      color: CedalionColors.cream,
-                      fontSize: 13.5,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final badge in doctor.accessibilitySupport)
-                        CedalionStatusPill(
-                          label: badge,
-                          icon: Icons.accessibility_new_rounded,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Select Appointment Slot',
-                    style: CedalionTypography.serifTitle(
-                      fontSize: 17,
-                      color: CedalionColors.cream,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final slot in doctor.availableSlots)
-                        ChoiceChip(
-                          label: Text(slot),
-                          selected: selectedSlot == slot,
-                          selectedColor: CedalionColors.cardSurface,
-                          labelStyle: TextStyle(
-                            color: selectedSlot == slot
-                                ? CedalionColors.textOnLight
-                                : CedalionColors.cream,
-                            fontWeight: FontWeight.w600,
+                              Text(
+                                '${doctor.qualifications} • ${doctor.hospital}',
+                                style: const TextStyle(
+                                  color: CedalionColors.textOnDarkMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
-                          onSelected: (_) =>
-                              setSheetState(() => selectedSlot = slot),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            context.push('/live-consultation');
-                          },
-                          icon: const Icon(Icons.videocam_rounded),
-                          label: const Text('Demo Live Call'),
+                      ],
+                    ),
+                    if (doctor.consultationDetails.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        doctor.consultationDetails,
+                        style: const TextStyle(
+                          color: CedalionColors.cream,
+                          fontSize: 13.5,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: ctx,
-                              builder: (dCtx) => AlertDialog(
-                                backgroundColor: CedalionColors.darkSurface,
-                                title: const Text('Confirm Appointment?'),
-                                content: Text(
-                                  'Book consultation with ${doctor.name} for $selectedSlot using ${a11y.mode.label} mode? (Demonstration booking)',
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      'Real-Time Available Slots',
+                      style: CedalionTypography.serifTitle(
+                        fontSize: 17,
+                        color: CedalionColors.cream,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    slotsAsync.when(
+                      loading: () => const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(),
+                      ),
+                      error: (e, _) => Text(
+                        'Unable to load slots: $e',
+                        style: const TextStyle(
+                          color: CedalionColors.emergencyRed,
+                        ),
+                      ),
+                      data: (slots) {
+                        if (slots.isEmpty) {
+                          return const Text(
+                            'No open slots currently published by this doctor.',
+                            style: TextStyle(
+                              color: CedalionColors.textOnDarkMuted,
+                            ),
+                          );
+                        }
+                        selectedSlot ??= slots.first;
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final slot in slots)
+                              ChoiceChip(
+                                label: Text(
+                                  DateFormat('EEE, d MMM • h:mm a')
+                                      .format(slot.startsAt),
                                 ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(dCtx, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  ElevatedButton(
-                                    onPressed: () => Navigator.pop(dCtx, true),
-                                    child: const Text('Confirm Booking'),
-                                  ),
-                                ],
+                                selected: selectedSlot?.id == slot.id,
+                                selectedColor: CedalionColors.cardSurface,
+                                labelStyle: TextStyle(
+                                  color: selectedSlot?.id == slot.id
+                                      ? CedalionColors.textOnLight
+                                      : CedalionColors.cream,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onSelected: (_) =>
+                                    setSheetState(() => selectedSlot = slot),
                               ),
-                            );
-                            if (confirmed == true && ctx.mounted) {
-                              ref
-                                  .read(appointmentsProvider.notifier)
-                                  .bookAppointment(
-                                    doctor: doctor,
-                                    slot: selectedSlot,
-                                    accessibilityModeLabel: a11y.mode.label,
-                                  );
-                              Navigator.pop(ctx);
-                              _tabController.animateTo(1);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Booked ${doctor.name} • $selectedSlot (Demo)',
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('Book Slot'),
-                        ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Reason / Symptoms (optional)',
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: selectedSlot == null
+                            ? null
+                            : () async {
+                                try {
+                                  await ref
+                                      .read(appointmentsControllerProvider
+                                          .notifier)
+                                      .bookSlot(
+                                        slotId: selectedSlot!.id,
+                                        accessibilityMode: a11y.mode.label,
+                                        reason: reasonCtrl.text.trim(),
+                                      );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _tabController.animateTo(1);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Booked ${doctor.fullName} successfully.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor:
+                                            CedalionColors.emergencyRed,
+                                        content: Text('Booking failed: $e'),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.event_available_rounded),
+                        label: const Text('Confirm Atomic Slot Booking'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final appointments = ref.watch(appointmentsProvider);
-    final filteredDoctors = DemoRepositories.doctors.where((doc) {
-      final matchesSpecialty = _selectedSpecialty == 'All' ||
-          doc.specialty == _selectedSpecialty;
-      final q = _searchQuery.trim().toLowerCase();
-      final matchesQuery = q.isEmpty ||
-          doc.name.toLowerCase().contains(q) ||
-          doc.specialty.toLowerCase().contains(q) ||
-          doc.languages.any((l) => l.toLowerCase().contains(q));
-      return matchesSpecialty && matchesQuery;
-    }).toList();
+    final doctorsAsync = ref.watch(verifiedDoctorsProvider);
+    final apptsAsync = ref.watch(appointmentsControllerProvider);
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
@@ -253,51 +253,28 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Consult',
-                          style: CedalionTypography.serifTitle(
-                            fontSize: 30,
-                            color: CedalionColors.cream,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Accessible specialists & live sign-assisted care',
-                          style: TextStyle(
-                            color: CedalionColors.textOnDarkMuted,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    'Consult',
+                    style: CedalionTypography.serifTitle(
+                      fontSize: 30,
+                      color: CedalionColors.cream,
                     ),
                   ),
-                  ElevatedButton.icon(
-                    onPressed: () => context.push('/live-consultation'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: CedalionColors.goldAccent,
-                      foregroundColor: CedalionColors.textOnLight,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
+                  const Text(
+                    'Verified doctors & live Supabase consultations',
+                    style: TextStyle(
+                      color: CedalionColors.textOnDarkMuted,
+                      fontSize: 13,
                     ),
-                    icon: const Icon(Icons.videocam_rounded, size: 18),
-                    label: const Text('Join Live'),
                   ),
                 ],
               ),
             ),
-
-            // Segmented Tab Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Container(
@@ -318,10 +295,6 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
                   ),
                   labelColor: CedalionColors.textOnLight,
                   unselectedLabelColor: CedalionColors.textOnDarkMuted,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
                   tabs: const [
                     Tab(text: 'Find Doctor'),
                     Tab(text: 'Appointments'),
@@ -329,221 +302,262 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
-
             Expanded(
               child: TabBarView(
                 controller: _tabController,
                 children: [
-                  // Tab 1: Find Doctor
-                  ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-                    children: [
-                      TextField(
-                        onChanged: (v) => setState(() => _searchQuery = v),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search_rounded),
-                          hintText:
-                              'Search doctor, specialty, or ISL / language...',
+                  doctorsAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'Could not fetch verified doctors: $e',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: CedalionColors.textOnDarkMuted,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        height: 38,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _specialties.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, idx) {
-                            final spec = _specialties[idx];
-                            final selected = _selectedSpecialty == spec;
-                            return ChoiceChip(
-                              label: Text(spec),
-                              selected: selected,
-                              selectedColor: CedalionColors.primary,
-                              backgroundColor: CedalionColors.darkSurface,
-                              labelStyle: TextStyle(
-                                color: selected
-                                    ? CedalionColors.cream
-                                    : CedalionColors.textOnDarkMuted,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
+                    ),
+                    data: (doctors) {
+                      final specialties = {
+                        'All',
+                        for (final d in doctors) d.specialization,
+                      }.toList();
+                      final filtered = doctors.where((d) {
+                        final specOk = _selectedSpecialty == 'All' ||
+                            d.specialization == _selectedSpecialty;
+                        final q = _searchQuery.trim().toLowerCase();
+                        final queryOk = q.isEmpty ||
+                            d.fullName.toLowerCase().contains(q) ||
+                            d.specialization.toLowerCase().contains(q);
+                        return specOk && queryOk;
+                      }).toList();
+
+                      return RefreshIndicator(
+                        onRefresh: () async =>
+                            ref.invalidate(verifiedDoctorsProvider),
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                          children: [
+                            TextField(
+                              onChanged: (v) =>
+                                  setState(() => _searchQuery = v),
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search_rounded),
+                                hintText: 'Search verified doctors or specialty...',
                               ),
-                              onSelected: (_) =>
-                                  setState(() => _selectedSpecialty = spec),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      for (final doc in filteredDoctors)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: CedalionTapScale(
-                            onTap: () => _openDoctorProfileSheet(doc),
-                            child: CedalionCreamCard(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Hero(
-                                        tag: 'doctor-avatar-${doc.id}',
-                                        child: _DoctorAvatarImage(
-                                          doctor: doc,
-                                          size: 54,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 38,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: specialties.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (_, i) {
+                                  final s = specialties[i];
+                                  return ChoiceChip(
+                                    label: Text(s),
+                                    selected: _selectedSpecialty == s,
+                                    selectedColor: CedalionColors.primary,
+                                    onSelected: (_) => setState(
+                                      () => _selectedSpecialty = s,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            if (filtered.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(20),
+                                child: Text(
+                                  'No verified doctors match your filter yet.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: CedalionColors.textOnDarkMuted,
+                                  ),
+                                ),
+                              )
+                            else
+                              for (final doc in filtered)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: CedalionTapScale(
+                                    onTap: () => _openDoctorBookingSheet(doc),
+                                    child: CedalionCreamCard(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(
+                                        children: [
+                                          doc.signedAvatarUrl != null
+                                              ? CircleAvatar(
+                                                  radius: 26,
+                                                  backgroundImage: NetworkImage(
+                                                    doc.signedAvatarUrl!,
+                                                  ),
+                                                )
+                                              : CedalionPortraitAvatar(
+                                                  initials: doc.initials,
+                                                  size: 52,
+                                                  isDoctor: true,
+                                                ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
                                               children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    doc.name,
-                                                    style: CedalionTypography
-                                                        .bodySans(
-                                                      fontSize: 15.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
+                                                Text(
+                                                  doc.fullName,
+                                                  style: CedalionTypography
+                                                      .bodySans(
+                                                    fontSize: 15.5,
+                                                    fontWeight: FontWeight.w700,
                                                   ),
                                                 ),
-                                                Icon(
-                                                  Icons.star_rounded,
-                                                  size: 16,
-                                                  color: CedalionColors
-                                                      .warningAmber,
-                                                ),
-                                                const SizedBox(width: 2),
                                                 Text(
-                                                  doc.rating.toStringAsFixed(1),
+                                                  '${doc.specialization} • ${doc.experienceYears} yrs',
                                                   style: CedalionTypography
                                                       .bodySans(
                                                     fontSize: 12.5,
-                                                    fontWeight: FontWeight.w700,
+                                                    color: CedalionColors
+                                                        .textOnLightMuted,
                                                   ),
                                                 ),
                                               ],
                                             ),
-                                            Text(
-                                              '${doc.specialty} • ${doc.experienceYears} yrs',
-                                              style:
-                                                  CedalionTypography.bodySans(
-                                                fontSize: 12.5,
-                                                color: CedalionColors
-                                                    .textOnLightMuted,
-                                              ),
+                                          ),
+                                          CedalionStatusPill(
+                                            label: doc.isAcceptingConsultations
+                                                ? 'View Slots'
+                                                : 'Paused',
+                                            backgroundColor:
+                                                CedalionColors.primary,
+                                            foregroundColor:
+                                                CedalionColors.cream,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  apptsAsync.when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Center(
+                      child: Text(
+                        'Error loading appointments: $e',
+                        style: const TextStyle(
+                          color: CedalionColors.textOnDarkMuted,
+                        ),
+                      ),
+                    ),
+                    data: (all) {
+                      if (all.isEmpty) {
+                        return const Center(
+                          child: Text(
+                            'No appointments booked yet.',
+                            style: TextStyle(
+                              color: CedalionColors.textOnDarkMuted,
+                            ),
+                          ),
+                        );
+                      }
+                      return ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                        itemCount: all.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (_, idx) {
+                          final apt = all[idx];
+                          return CedalionCreamCard(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        apt.doctorName ?? 'Doctor',
+                                        style: CedalionTypography.bodySans(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    CedalionStatusPill(
+                                      label: apt.status.toUpperCase(),
+                                      backgroundColor: CedalionColors.primary,
+                                      foregroundColor: CedalionColors.cream,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${apt.doctorSpecialty ?? ''} • ${DateFormat('EEE, d MMM • h:mm a').format(apt.scheduledStart)}',
+                                  style: CedalionTypography.bodySans(
+                                    fontSize: 12.5,
+                                    color: CedalionColors.textOnLightMuted,
+                                  ),
+                                ),
+                                if (apt.isActiveUpcoming) ...[
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                CedalionColors.emergencyRed,
+                                            side: const BorderSide(
+                                              color:
+                                                  CedalionColors.emergencyRed,
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              'Next: ${doc.nextSlot}',
-                                              style:
-                                                  CedalionTypography.bodySans(
-                                                fontSize: 12,
-                                                color: CedalionColors.primary,
-                                                fontWeight: FontWeight.w700,
+                                          ),
+                                          onPressed: () => ref
+                                              .read(
+                                                  appointmentsControllerProvider
+                                                      .notifier)
+                                              .updateStatus(
+                                                appointmentId: apt.id,
+                                                newStatus: 'cancelled',
                                               ),
-                                            ),
-                                          ],
+                                          child: const Text('Cancel'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: ElevatedButton.icon(
+                                          onPressed: () => context.push(
+                                            '/waiting-room',
+                                            extra: apt,
+                                          ),
+                                          icon: const Icon(
+                                            Icons.videocam_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text('Join Room'),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final tag
-                                          in doc.accessibilitySupport)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: CedalionColors.warmBeigePill,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            tag,
-                                            style: CedalionTypography.bodySans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      if (doc.isAvailableNow)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: CedalionColors.primary,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            'Available Now',
-                                            style: CedalionTypography.bodySans(
-                                              fontSize: 11,
-                                              color: CedalionColors.cream,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
                                 ],
-                              ),
+                              ],
                             ),
-                          ),
-                        ),
-                      const Center(
-                        child: CedalionStatusPill(
-                          label: 'Demo Physician Directory • Sample Slots',
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // Tab 2: Appointments
-                  ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-                    children: [
-                      _AppointmentGroup(
-                        title: 'Upcoming Consultations',
-                        items: appointments
-                            .where(
-                                (a) => a.status == ConsultationStatus.upcoming)
-                            .toList(),
-                        isUpcoming: true,
-                        onJoinLive: () => context.push('/live-consultation'),
-                        onCancel: (id) => ref
-                            .read(appointmentsProvider.notifier)
-                            .cancelAppointment(id),
-                      ),
-                      const SizedBox(height: 16),
-                      _AppointmentGroup(
-                        title: 'Previous & Cancelled',
-                        items: appointments
-                            .where(
-                                (a) => a.status != ConsultationStatus.upcoming)
-                            .toList(),
-                        isUpcoming: false,
-                        onJoinLive: () => context.push('/live-consultation'),
-                        onCancel: (_) {},
-                      ),
-                    ],
+                          );
+                        },
+                      );
+                    },
                   ),
                 ],
               ),
@@ -551,162 +565,6 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DoctorAvatarImage extends StatelessWidget {
-  const _DoctorAvatarImage({required this.doctor, required this.size});
-  final Doctor doctor;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    if (doctor.id == 'doc-arjun') {
-      return ClipOval(
-        child: Image.asset(
-          'assets/avatars/doctor_arjun.jpg',
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
-    return CedalionPortraitAvatar(
-      initials: doctor.initials,
-      size: size,
-      isDoctor: true,
-      isFemale: doctor.id == 'doc-kavya' || doctor.id == 'doc-ananya',
-      backgroundColor: const Color(0xFF28483C),
-    );
-  }
-}
-
-class _AppointmentGroup extends StatelessWidget {
-  const _AppointmentGroup({
-    required this.title,
-    required this.items,
-    required this.isUpcoming,
-    required this.onJoinLive,
-    required this.onCancel,
-  });
-
-  final String title;
-  final List<ConsultationAppointment> items;
-  final bool isUpcoming;
-  final VoidCallback onJoinLive;
-  final ValueChanged<String> onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: CedalionTypography.serifTitle(
-            fontSize: 18,
-            color: CedalionColors.cream,
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (items.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: CedalionColors.darkSurface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: CedalionColors.darkBorder),
-            ),
-            child: const Text(
-              'No consultations in this list yet.',
-              style: TextStyle(color: CedalionColors.textOnDarkMuted),
-            ),
-          )
-        else
-          for (final apt in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: CedalionCreamCard(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _DoctorAvatarImage(doctor: apt.doctor, size: 46),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                apt.doctor.name,
-                                style: CedalionTypography.bodySans(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '${apt.doctor.specialty} • ${apt.dateLabel}, ${apt.timeLabel}',
-                                style: CedalionTypography.bodySans(
-                                  fontSize: 12.5,
-                                  color: CedalionColors.textOnLightMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        CedalionStatusPill(
-                          label: apt.accessibilityModeLabel,
-                          backgroundColor: CedalionColors.primary,
-                          foregroundColor: CedalionColors.cream,
-                        ),
-                      ],
-                    ),
-                    if (apt.summaryNotes != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        apt.summaryNotes!,
-                        style: CedalionTypography.bodySans(
-                          fontSize: 12.5,
-                          color: CedalionColors.textOnLightMuted,
-                        ),
-                      ),
-                    ],
-                    if (isUpcoming) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: CedalionColors.emergencyRed,
-                                side: BorderSide(
-                                  color: CedalionColors.emergencyRed
-                                      .withValues(alpha: 0.45),
-                                ),
-                              ),
-                              onPressed: () => onCancel(apt.id),
-                              child: const Text('Cancel'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: onJoinLive,
-                              icon: const Icon(Icons.videocam_rounded, size: 18),
-                              label: const Text('Start Video'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-      ],
     );
   }
 }

@@ -14,23 +14,24 @@ class CedalionNavDestination {
   final IconData activeIcon;
 }
 
-/// Custom 4-destination bottom navigation bar matching the approved reference:
-/// dark forest-charcoal surface, golden active pill indicator, haptic feedback.
+/// Custom 4-destination bottom navigation bar shared by Patient and Doctor portals.
 class CedalionBottomNavBar extends StatelessWidget {
   const CedalionBottomNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.destinations = patientDestinations,
     this.reducedMotion = false,
     this.hapticEnabled = true,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final List<CedalionNavDestination> destinations;
   final bool reducedMotion;
   final bool hapticEnabled;
 
-  static const List<CedalionNavDestination> destinations = [
+  static const List<CedalionNavDestination> patientDestinations = [
     CedalionNavDestination(
       label: 'Home',
       icon: Icons.home_outlined,
@@ -50,6 +51,29 @@ class CedalionBottomNavBar extends StatelessWidget {
       label: 'Health Hub',
       icon: Icons.hub_outlined,
       activeIcon: Icons.hub_rounded,
+    ),
+  ];
+
+  static const List<CedalionNavDestination> doctorDestinations = [
+    CedalionNavDestination(
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+      activeIcon: Icons.dashboard_rounded,
+    ),
+    CedalionNavDestination(
+      label: 'Appointments',
+      icon: Icons.event_note_outlined,
+      activeIcon: Icons.event_note_rounded,
+    ),
+    CedalionNavDestination(
+      label: 'Patients',
+      icon: Icons.groups_outlined,
+      activeIcon: Icons.groups_rounded,
+    ),
+    CedalionNavDestination(
+      label: 'Schedule',
+      icon: Icons.calendar_month_outlined,
+      activeIcon: Icons.calendar_month_rounded,
     ),
   ];
 

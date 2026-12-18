@@ -44,7 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 android/.gradle/
+android/.kotlin/
 **/.gradle/
+.vscode/
 android/local.properties
 *.apk
 *.aab
@@ -53,6 +55,7 @@ android/local.properties
 # Secrets, credentials, and environment files
 .env
 .env.*
+!.env.example
 *.jks
 *.keystore
 key.properties

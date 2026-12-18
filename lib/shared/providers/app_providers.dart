@@ -1,117 +1,195 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/config/app_env.dart';
+import '../../core/services/ai_backend_interfaces.dart';
 import '../../core/services/interfaces.dart';
+import '../../core/services/supabase_storage_service.dart';
+import '../../features/authentication/auth_provider.dart';
 import '../models/accessibility_settings.dart';
+import '../models/backend_models.dart';
 import '../models/care_task.dart';
-import '../models/doctor.dart';
 import '../models/family_member.dart';
 import '../models/medical_record.dart';
 import '../models/pain_entry.dart';
 import '../models/user_profile.dart';
 import '../repositories/demo_repositories.dart';
+import '../repositories/supabase_clinical_repository.dart';
 
-const _uuid = Uuid();
-
-// ---------------------------------------------------------------------------
-// Service Providers (Dependency Injection Ready)
-// ---------------------------------------------------------------------------
-
-final documentStorageServiceProvider = Provider<DocumentStorageService>(
-  (ref) => LocalDemoDocumentStorageService(),
+final clinicalRepoProvider = Provider<SupabaseClinicalRepository>(
+  (ref) => SupabaseClinicalRepository(ref.watch(supabaseClientProvider)),
 );
 
-final webRtcServiceProvider = Provider<WebRtcSignalingService>(
-  (ref) => DemoWebRtcSignalingService(),
+final supabaseStorageProvider = Provider<SupabaseMedicalStorageService>(
+  (ref) => SupabaseMedicalStorageService(ref.watch(supabaseClientProvider)),
 );
 
-final signAiServiceProvider = Provider<SignLanguageAiService>(
-  (ref) => DemoSignLanguageAiService(),
+final fastApiGatewayProvider = Provider<FastApiAiGateway>(
+  (ref) => FastApiAiGateway(
+    httpBaseUrl: AppEnv.instance.fastApiBaseUrl,
+    wsBaseUrl: AppEnv.instance.fastApiWsUrl,
+  ),
 );
 
 final bodyPointingServiceProvider = Provider<MediaPipeBodyPointingService>(
   (ref) => DemoMediaPipeBodyPointingService(),
 );
 
-final firebaseGatewayProvider = Provider<FirebaseSyncGateway>(
-  (ref) => UnconfiguredFirebaseSyncGateway(),
-);
-
-// ---------------------------------------------------------------------------
-// Accessibility State
-// ---------------------------------------------------------------------------
-
 class AccessibilityNotifier extends StateNotifier<AccessibilitySettings> {
-  AccessibilityNotifier() : super(const AccessibilitySettings());
+  AccessibilityNotifier(this._ref) : super(const AccessibilitySettings());
+  final Ref _ref;
 
-  void setMode(AccessibilityMode mode) {
-    switch (mode) {
-      case AccessibilityMode.standard:
-        state = state.copyWith(
-          mode: mode,
-          liveCaptionsEnabled: false,
-        );
-      case AccessibilityMode.deaf:
-      case AccessibilityMode.combined:
-        state = state.copyWith(
-          mode: mode,
-          liveCaptionsEnabled: true,
-          visualFlashAlerts: true,
-        );
-      case AccessibilityMode.speechImpaired:
-        state = state.copyWith(
-          mode: mode,
-          liveCaptionsEnabled: true,
-        );
-      case AccessibilityMode.custom:
-        state = state.copyWith(mode: mode);
+  void _sync() {
+    final auth = _ref.read(authControllerProvider);
+    if (auth.user != null && auth.role == UserRole.patient) {
+      _ref
+          .read(clinicalRepoProvider)
+          .updatePatientAccessibility(auth.user!.id, state)
+          .catchError((_) {});
     }
   }
 
-  void setHighContrast(bool value) => state = state.copyWith(highContrast: value);
-  void setFontScale(double value) =>
-      state = state.copyWith(fontScale: value.clamp(0.85, 1.45));
-  void setReducedMotion(bool value) =>
-      state = state.copyWith(reducedMotion: value);
-  void setHapticAlerts(bool value) => state = state.copyWith(hapticAlerts: value);
-  void setVisualFlashAlerts(bool value) =>
-      state = state.copyWith(visualFlashAlerts: value);
-  void setLiveCaptions(bool value) =>
-      state = state.copyWith(liveCaptionsEnabled: value);
-  void setAvatarSpeed(double speed) =>
-      state = state.copyWith(avatarSpeed: speed);
-  void setAvatarStyle(SigningAvatarStyle style) =>
-      state = state.copyWith(avatarStyle: style);
-  void setSignDialect(String dialect) =>
-      state = state.copyWith(signLanguageDialect: dialect);
+  void setMode(AccessibilityMode mode) {
+    state = switch (mode) {
+      AccessibilityMode.standard =>
+        state.copyWith(mode: mode, liveCaptionsEnabled: false),
+      AccessibilityMode.deaf || AccessibilityMode.combined => state.copyWith(
+          mode: mode,
+          liveCaptionsEnabled: true,
+          visualFlashAlerts: true,
+        ),
+      AccessibilityMode.speechImpaired =>
+        state.copyWith(mode: mode, liveCaptionsEnabled: true),
+      AccessibilityMode.custom => state.copyWith(mode: mode),
+    };
+    _sync();
+  }
+
+  void setHighContrast(bool value) {
+    state = state.copyWith(highContrast: value);
+    _sync();
+  }
+
+  void setFontScale(double value) {
+    state = state.copyWith(fontScale: value.clamp(0.85, 1.45));
+    _sync();
+  }
+
+  void setReducedMotion(bool value) {
+    state = state.copyWith(reducedMotion: value);
+    _sync();
+  }
+
+  void setHapticAlerts(bool value) {
+    state = state.copyWith(hapticAlerts: value);
+    _sync();
+  }
+
+  void setVisualFlashAlerts(bool value) {
+    state = state.copyWith(visualFlashAlerts: value);
+    _sync();
+  }
+
+  void setLiveCaptions(bool value) {
+    state = state.copyWith(liveCaptionsEnabled: value);
+    _sync();
+  }
+
+  void setAvatarSpeed(double speed) {
+    state = state.copyWith(avatarSpeed: speed);
+    _sync();
+  }
+
+  void setAvatarStyle(SigningAvatarStyle style) {
+    state = state.copyWith(avatarStyle: style);
+    _sync();
+  }
+
+  void setSignDialect(String dialect) {
+    state = state.copyWith(signLanguageDialect: dialect);
+    _sync();
+  }
+
   void setWarmTheme(bool value) => state = state.copyWith(warmTheme: value);
 }
 
 final accessibilityProvider =
     StateNotifierProvider<AccessibilityNotifier, AccessibilitySettings>(
-  (ref) => AccessibilityNotifier(),
+  (ref) => AccessibilityNotifier(ref),
 );
 
-// ---------------------------------------------------------------------------
-// User Profile & Authentication Demo State
-// ---------------------------------------------------------------------------
-
 class UserProfileNotifier extends StateNotifier<UserProfile> {
-  UserProfileNotifier() : super(DemoRepositories.initialUserProfile);
+  UserProfileNotifier(this._ref)
+      : super(
+          const UserProfile(
+            name: '',
+            age: 0,
+            bloodGroup: 'Unknown',
+            phone: '',
+            email: '',
+            allergies: [],
+            chronicConditions: [],
+            emergencyContacts: [],
+          ),
+        ) {
+    load();
+  }
 
-  void updatePersonalInfo({
+  final Ref _ref;
+
+  Future<void> load() async {
+    final auth = _ref.watch(authControllerProvider);
+    if (auth.user == null) return;
+    List<EmergencyContact> contacts = const [];
+    try {
+      contacts = await _ref
+          .read(clinicalRepoProvider)
+          .fetchEmergencyContacts(auth.user!.id);
+    } catch (_) {}
+
+    int age = 0;
+    if (auth.patientDob != null && auth.patientDob!.isNotEmpty) {
+      final dob = DateTime.tryParse(auth.patientDob!);
+      if (dob != null) {
+        age = DateTime.now().difference(dob).inDays ~/ 365;
+      }
+    }
+
+    state = UserProfile(
+      name: auth.fullName,
+      age: age,
+      bloodGroup: auth.patientBloodGroup,
+      phone: auth.phone,
+      email: auth.email,
+      allergies: auth.patientAllergies,
+      chronicConditions: auth.patientConditions,
+      emergencyContacts: contacts,
+    );
+  }
+
+  Future<void> updatePersonalInfo({
     String? name,
-    int? age,
     String? bloodGroup,
     String? phone,
-  }) {
+  }) async {
+    final auth = _ref.read(authControllerProvider);
+    if (auth.user == null) return;
+    final nextName = name ?? state.name;
+    final nextPhone = phone ?? state.phone;
+    final nextBlood = bloodGroup ?? state.bloodGroup;
+    await _ref.read(clinicalRepoProvider).updatePatientProfileInfo(
+          userId: auth.user!.id,
+          fullName: nextName,
+          phone: nextPhone,
+          bloodGroup: nextBlood,
+        );
     state = state.copyWith(
-      name: name,
-      age: age,
-      bloodGroup: bloodGroup,
-      phone: phone,
+      name: nextName,
+      phone: nextPhone,
+      bloodGroup: nextBlood,
     );
+    await _ref.read(authControllerProvider.notifier).refreshProfile();
   }
 
   void toggleConsent({
@@ -126,286 +204,483 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
     );
   }
 
-  void addEmergencyContact({
+  Future<void> addEmergencyContact({
     required String name,
     required String relation,
     required String phone,
-  }) {
-    final updated = [
-      ...state.emergencyContacts,
-      EmergencyContact(
-        id: _uuid.v4(),
-        name: name,
-        relation: relation,
-        phone: phone,
-      ),
-    ];
-    state = state.copyWith(emergencyContacts: updated);
+  }) async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await _ref.read(clinicalRepoProvider).addEmergencyContact(
+          patientId: uid,
+          name: name,
+          relation: relation,
+          phone: phone,
+        );
+    await load();
   }
 
-  void toggleEmergencyContactNotify(String id) {
-    final updated = [
-      for (final c in state.emergencyContacts)
-        if (c.id == id) c.copyWith(notifyOnSos: !c.notifyOnSos) else c,
-    ];
-    state = state.copyWith(emergencyContacts: updated);
+  Future<void> toggleEmergencyContactNotify(String id) async {
+    final current =
+        state.emergencyContacts.where((c) => c.id == id).firstOrNull;
+    if (current == null) return;
+    await _ref.read(clinicalRepoProvider).toggleEmergencyContactNotify(
+          contactId: id,
+          notify: !current.notifyOnSos,
+        );
+    await load();
   }
 }
 
 final userProfileProvider =
     StateNotifierProvider<UserProfileNotifier, UserProfile>(
-  (ref) => UserProfileNotifier(),
+  (ref) => UserProfileNotifier(ref),
 );
 
-// ---------------------------------------------------------------------------
-// Notifications State
-// ---------------------------------------------------------------------------
+final verifiedDoctorsProvider =
+    FutureProvider<List<VerifiedDoctorSummary>>((ref) async {
+  final auth = ref.watch(authControllerProvider);
+  if (auth.user == null) return const [];
+  return ref.watch(clinicalRepoProvider).fetchVerifiedDoctors();
+});
+
+final doctorAvailableSlotsProvider = FutureProvider.family<
+    List<AppointmentSlotModel>, String>((ref, doctorId) async {
+  final client = ref.watch(supabaseClientProvider);
+  final channel = client
+      .channel('slots_watch_$doctorId')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'appointment_slots',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'doctor_id',
+          value: doctorId,
+        ),
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .subscribe();
+  ref.onDispose(() => channel.unsubscribe());
+
+  return ref.watch(clinicalRepoProvider).fetchDoctorAvailableSlots(doctorId);
+});
+
+class AppointmentsController
+    extends StateNotifier<AsyncValue<List<AppointmentRecord>>> {
+  AppointmentsController(this._ref) : super(const AsyncValue.loading()) {
+    _init();
+  }
+
+  final Ref _ref;
+  RealtimeChannel? _channel;
+
+  Future<void> _init() async {
+    final auth = _ref.watch(authControllerProvider);
+    final user = auth.user;
+    if (user == null) {
+      state = const AsyncValue.data([]);
+      return;
+    }
+
+    await refresh();
+
+    final col = auth.role == UserRole.doctor ? 'doctor_id' : 'patient_id';
+    _channel?.unsubscribe();
+    _channel = _ref
+        .read(supabaseClientProvider)
+        .channel('appointments_${user.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'appointments',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: col,
+            value: user.id,
+          ),
+          callback: (_) => refresh(),
+        )
+        .subscribe();
+  }
+
+  Future<void> refresh() async {
+    final auth = _ref.read(authControllerProvider);
+    final user = auth.user;
+    if (user == null) return;
+    try {
+      final list = await _ref.read(clinicalRepoProvider).fetchAppointmentsForUser(
+            userId: user.id,
+            isDoctor: auth.role == UserRole.doctor,
+          );
+      state = AsyncValue.data(list);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> bookSlot({
+    required String slotId,
+    required String accessibilityMode,
+    String? reason,
+  }) async {
+    await _ref.read(clinicalRepoProvider).bookSlotAtomically(
+          slotId: slotId,
+          accessibilityMode: accessibilityMode,
+          reason: reason,
+        );
+    await refresh();
+  }
+
+  Future<void> updateStatus({
+    required String appointmentId,
+    required String newStatus,
+  }) async {
+    await _ref.read(clinicalRepoProvider).updateAppointmentStatus(
+          appointmentId: appointmentId,
+          newStatus: newStatus,
+        );
+    await refresh();
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
+}
+
+final appointmentsControllerProvider = StateNotifierProvider<
+    AppointmentsController, AsyncValue<List<AppointmentRecord>>>(
+  (ref) => AppointmentsController(ref),
+);
+
+final upcomingAppointmentProvider = Provider<AppointmentRecord?>((ref) {
+  final list = ref.watch(appointmentsControllerProvider).valueOrNull ?? const [];
+  for (final apt in list) {
+    if (apt.isActiveUpcoming) return apt;
+  }
+  return null;
+});
+
+final doctorOwnSlotsProvider =
+    FutureProvider<List<AppointmentSlotModel>>((ref) async {
+  final auth = ref.watch(authControllerProvider);
+  if (auth.user == null || auth.role != UserRole.doctor) return const [];
+  final uid = auth.user!.id;
+
+  final ch = _subscribeSlots(ref, uid);
+  ref.onDispose(() => ch.unsubscribe());
+
+  return ref.watch(clinicalRepoProvider).fetchDoctorOwnSlots(uid);
+});
+
+RealtimeChannel _subscribeSlots(Ref ref, String uid) {
+  return ref
+      .watch(supabaseClientProvider)
+      .channel('doc_own_slots_$uid')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'appointment_slots',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'doctor_id',
+          value: uid,
+        ),
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .subscribe();
+}
+
+final doctorBlockedDatesProvider = FutureProvider<List<String>>((ref) async {
+  final auth = ref.watch(authControllerProvider);
+  if (auth.user == null || auth.role != UserRole.doctor) return const [];
+  return ref.watch(clinicalRepoProvider).fetchBlockedDates(auth.user!.id);
+});
+
+final doctorCarePatientsProvider =
+    FutureProvider<List<CareRelationshipPatient>>((ref) async {
+  final auth = ref.watch(authControllerProvider);
+  if (auth.user == null || auth.role != UserRole.doctor) return const [];
+  ref.watch(appointmentsControllerProvider);
+  return ref.watch(clinicalRepoProvider).fetchDoctorCarePatients(auth.user!.id);
+});
+
+class IncomingCallNotifier extends StateNotifier<CallSessionModel?> {
+  IncomingCallNotifier(this._ref) : super(null) {
+    _init();
+  }
+
+  final Ref _ref;
+  RealtimeChannel? _channel;
+
+  Future<void> _init() async {
+    final user = _ref.watch(authControllerProvider).user;
+    if (user == null) {
+      state = null;
+      return;
+    }
+
+    try {
+      final latest = await _ref
+          .read(clinicalRepoProvider)
+          .fetchLatestRingingCallForUser(user.id);
+      if (latest != null) state = latest;
+    } catch (_) {}
+
+    _channel?.unsubscribe();
+    _channel = _ref
+        .read(supabaseClientProvider)
+        .channel('incoming_calls_${user.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'call_sessions',
+          callback: (payload) async {
+            final row = payload.newRecord;
+            if (row.isEmpty) return;
+            final isParticipant =
+                row['doctor_id'] == user.id || row['patient_id'] == user.id;
+            if (!isParticipant) return;
+            final status = row['status'] as String?;
+            if (status == 'ringing' && row['initiator_id'] != user.id) {
+              final hydrated = await _ref
+                  .read(clinicalRepoProvider)
+                  .fetchCallSessionById(row['id'] as String);
+              state = hydrated;
+            } else if (state != null &&
+                row['id'] == state!.id &&
+                (status == 'ended' || status == 'declined' || status == 'missed')) {
+              state = null;
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  void dismiss() => state = null;
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
+  }
+}
+
+final incomingCallProvider =
+    StateNotifierProvider<IncomingCallNotifier, CallSessionModel?>(
+  (ref) => IncomingCallNotifier(ref),
+);
 
 class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
-  NotificationsNotifier() : super(DemoRepositories.initialNotifications);
+  NotificationsNotifier(this._ref) : super(const []) {
+    _init();
+  }
 
-  void markAsRead(String id) {
+  final Ref _ref;
+  RealtimeChannel? _channel;
+
+  Future<void> _init() async {
+    final user = _ref.watch(authControllerProvider).user;
+    if (user == null) {
+      state = const [];
+      return;
+    }
+    await refresh();
+    _channel?.unsubscribe();
+    _channel = _ref
+        .read(supabaseClientProvider)
+        .channel('notifications_${user.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: user.id,
+          ),
+          callback: (_) => refresh(),
+        )
+        .subscribe();
+  }
+
+  Future<void> refresh() async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    try {
+      state = await _ref.read(clinicalRepoProvider).fetchNotifications(uid);
+    } catch (_) {}
+  }
+
+  Future<void> markAsRead(String id) async {
+    await _ref.read(clinicalRepoProvider).markNotificationRead(id);
     state = [
       for (final n in state)
         if (n.id == id) n.copyWith(isRead: true) else n,
     ];
   }
 
-  void markAllRead() {
+  Future<void> markAllRead() async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await _ref.read(clinicalRepoProvider).markAllNotificationsRead(uid);
     state = [for (final n in state) n.copyWith(isRead: true)];
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
   }
 }
 
 final notificationsProvider =
     StateNotifierProvider<NotificationsNotifier, List<AppNotificationItem>>(
-  (ref) => NotificationsNotifier(),
+  (ref) => NotificationsNotifier(ref),
 );
 
 final unreadNotificationsCountProvider = Provider<int>(
   (ref) => ref.watch(notificationsProvider).where((n) => !n.isRead).length,
 );
 
-// ---------------------------------------------------------------------------
-// Appointments & Live Consultation State
-// ---------------------------------------------------------------------------
-
-class AppointmentsNotifier extends StateNotifier<List<ConsultationAppointment>> {
-  AppointmentsNotifier() : super(DemoRepositories.initialAppointments);
-
-  void bookAppointment({
-    required Doctor doctor,
-    required String slot,
-    required String accessibilityModeLabel,
-  }) {
-    final parts = slot.split(',');
-    final datePart = parts.isNotEmpty ? parts[0].trim() : 'Upcoming';
-    final timePart = parts.length > 1 ? parts[1].trim() : slot;
-
-    final newApt = ConsultationAppointment(
-      id: _uuid.v4(),
-      doctor: doctor,
-      dateLabel: datePart,
-      timeLabel: timePart,
-      status: ConsultationStatus.upcoming,
-      accessibilityModeLabel: accessibilityModeLabel,
-      summaryNotes: 'Booked via Cedalion Consult (Demo scheduling).',
-    );
-    state = [newApt, ...state];
-  }
-
-  void cancelAppointment(String id) {
-    state = [
-      for (final apt in state)
-        if (apt.id == id)
-          apt.copyWith(status: ConsultationStatus.cancelled)
-        else
-          apt,
-    ];
-  }
-}
-
-final appointmentsProvider =
-    StateNotifierProvider<AppointmentsNotifier, List<ConsultationAppointment>>(
-  (ref) => AppointmentsNotifier(),
-);
-
-final upcomingConsultationProvider = Provider<ConsultationAppointment?>((ref) {
-  final list = ref.watch(appointmentsProvider);
-  for (final apt in list) {
-    if (apt.status == ConsultationStatus.upcoming) return apt;
-  }
-  return null;
-});
-
-class TranscriptNotifier extends StateNotifier<List<TranscriptEntry>> {
-  TranscriptNotifier() : super(DemoRepositories.initialTranscript);
-
-  void addPatientSignMessage(String text) {
-    state = [
-      ...state,
-      TranscriptEntry(
-        id: _uuid.v4(),
-        isDoctor: false,
-        speakerLabel: 'Patient (ISL → Text)',
-        timestampLabel: 'Now',
-        text: text,
-        translationLabel: 'ISL → English',
-        confidence: 0.93,
-        isConfirmedByPatient: false,
-      ),
-    ];
-  }
-
-  void addDoctorMessage(String text) {
-    state = [
-      ...state,
-      TranscriptEntry(
-        id: _uuid.v4(),
-        isDoctor: true,
-        speakerLabel: 'Doctor (Dr. Arjun Mehta)',
-        timestampLabel: 'Now',
-        text: text,
-        translationLabel: 'Speech → 3D ISL Avatar',
-        confidence: 0.98,
-        isConfirmedByPatient: true,
-      ),
-    ];
-  }
-
-  void confirmEntry(String id) {
-    state = [
-      for (final entry in state)
-        if (entry.id == id)
-          entry.copyWith(isConfirmedByPatient: true, confidence: 1.0)
-        else
-          entry,
-    ];
-  }
-
-  void correctEntry(String id, String correctedText) {
-    state = [
-      for (final entry in state)
-        if (entry.id == id)
-          entry.copyWith(
-            text: correctedText,
-            isConfirmedByPatient: true,
-            confidence: 1.0,
-          )
-        else
-          entry,
-    ];
-  }
-}
-
-final liveTranscriptProvider =
-    StateNotifierProvider<TranscriptNotifier, List<TranscriptEntry>>(
-  (ref) => TranscriptNotifier(),
-);
-
-// ---------------------------------------------------------------------------
-// Care Board State (Kanban)
-// ---------------------------------------------------------------------------
-
 class CareBoardNotifier extends StateNotifier<List<CareTask>> {
-  CareBoardNotifier() : super(DemoRepositories.initialCareTasks);
-
-  void moveTask(String id, CareColumn targetColumn) {
-    state = [
-      for (final t in state)
-        if (t.id == id)
-          t.copyWith(
-            column: targetColumn,
-            completedAtLabel:
-                targetColumn == CareColumn.completed ? 'Just now' : null,
-          )
-        else
-          t,
-    ];
+  CareBoardNotifier(this._ref) : super(const []) {
+    _init();
   }
 
-  void confirmMedicationSchedule(String id, String timeLabel) {
-    state = [
-      for (final t in state)
-        if (t.id == id)
-          t.copyWith(
-            column: CareColumn.scheduled,
-            scheduledTimeLabel: timeLabel,
-            isConfirmed: true,
-          )
-        else
-          t,
-    ];
+  final Ref _ref;
+  RealtimeChannel? _channel;
+
+  Future<void> _init() async {
+    final auth = _ref.watch(authControllerProvider);
+    final user = auth.user;
+    if (user == null || auth.role != UserRole.patient) {
+      state = const [];
+      return;
+    }
+    await refresh();
+    _channel?.unsubscribe();
+    _channel = _ref
+        .read(supabaseClientProvider)
+        .channel('care_memos_${user.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'consultation_memos',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'patient_id',
+            value: user.id,
+          ),
+          callback: (_) => refresh(),
+        )
+        .subscribe();
   }
 
-  void confirmMedicationTaken(String id) {
-    state = [
-      for (final t in state)
-        if (t.id == id)
-          t.copyWith(
-            column: CareColumn.completed,
-            isConfirmed: true,
-            completedAtLabel: 'Confirmed today',
-          )
-        else
-          t,
-    ];
+  Future<void> refresh() async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    try {
+      state = await _ref.read(clinicalRepoProvider).fetchCareMemos(uid);
+    } catch (_) {}
   }
 
-  void confirmFollowUpSlot(String id, String slotLabel) {
-    state = [
-      for (final t in state)
-        if (t.id == id)
-          t.copyWith(
-            column: CareColumn.scheduled,
-            scheduledSlotLabel: slotLabel,
-            isConfirmed: true,
-          )
-        else
-          t,
-    ];
+  Future<void> moveTask(String id, CareColumn targetColumn) async {
+    await _ref
+        .read(clinicalRepoProvider)
+        .updateCareMemo(id, column: targetColumn);
+    await refresh();
   }
 
-  void addCustomTask({
+  Future<void> confirmMedicationSchedule(String id, String timeLabel) async {
+    await _ref.read(clinicalRepoProvider).updateCareMemo(
+          id,
+          column: CareColumn.scheduled,
+          scheduledTimeLabel: timeLabel,
+          isConfirmed: true,
+        );
+    await refresh();
+  }
+
+  Future<void> confirmMedicationTaken(String id) async {
+    await _ref.read(clinicalRepoProvider).updateCareMemo(
+          id,
+          column: CareColumn.completed,
+          isConfirmed: true,
+        );
+    await refresh();
+  }
+
+  Future<void> confirmFollowUpSlot(String id, String slotLabel) async {
+    await _ref.read(clinicalRepoProvider).updateCareMemo(
+          id,
+          column: CareColumn.scheduled,
+          scheduledSlotLabel: slotLabel,
+          isConfirmed: true,
+        );
+    await refresh();
+  }
+
+  Future<void> addCustomTask({
     required String title,
     required String description,
     required CareTaskType type,
     CareTaskSource source = CareTaskSource.doctorApproved,
-  }) {
-    state = [
-      CareTask(
-        id: _uuid.v4(),
-        title: title,
-        description: description,
-        type: type,
-        column: CareColumn.toDo,
-        source: source,
-        dueDateLabel: 'Added today',
-      ),
-      ...state,
-    ];
+  }) async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await _ref.read(clinicalRepoProvider).insertCareMemo(
+          patientId: uid,
+          title: title,
+          description: description,
+          type: type,
+          source: source,
+          dueDateLabel: 'Added today',
+        );
+    await refresh();
+  }
+
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    super.dispose();
   }
 }
 
 final careBoardProvider =
     StateNotifierProvider<CareBoardNotifier, List<CareTask>>(
-  (ref) => CareBoardNotifier(),
+  (ref) => CareBoardNotifier(ref),
 );
 
-// ---------------------------------------------------------------------------
-// Family Tree State
-// ---------------------------------------------------------------------------
-
 class FamilyTreeNotifier extends StateNotifier<List<FamilyMember>> {
-  FamilyTreeNotifier() : super(DemoRepositories.initialFamilyMembers);
+  FamilyTreeNotifier(this._ref) : super(const []) {
+    refresh();
+  }
+  final Ref _ref;
 
-  void toggleConsentVisibility(String id) {
-    state = [
-      for (final m in state)
-        if (m.id == id) m.copyWith(consentVisible: !m.consentVisible) else m,
-    ];
+  Future<void> refresh() async {
+    final auth = _ref.watch(authControllerProvider);
+    if (auth.user == null || auth.role != UserRole.patient) return;
+    try {
+      state = await _ref
+          .read(clinicalRepoProvider)
+          .fetchFamilyMembers(auth.user!.id);
+    } catch (_) {}
   }
 
-  void addMember({
+  Future<void> toggleConsentVisibility(String id) async {
+    final m = state.where((e) => e.id == id).firstOrNull;
+    if (m == null) return;
+    await _ref.read(clinicalRepoProvider).toggleFamilyMemberConsent(
+          memberId: id,
+          consentVisible: !m.consentVisible,
+        );
+    await refresh();
+  }
+
+  Future<void> addMember({
     required String name,
     required String relation,
     required int generation,
@@ -414,194 +689,194 @@ class FamilyTreeNotifier extends StateNotifier<List<FamilyMember>> {
     required List<String> conditions,
     required ConditionCategory category,
     required bool consentVisible,
-  }) {
-    final initials = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((s) => s.isNotEmpty)
-        .take(2)
-        .map((s) => s[0].toUpperCase())
-        .join();
-    state = [
-      ...state,
-      FamilyMember(
-        id: _uuid.v4(),
-        name: name,
-        relation: relation,
-        generation: generation,
-        age: age,
-        bloodGroup: bloodGroup,
-        reportedConditions: conditions,
-        conditionCategory: category,
-        consentVisible: consentVisible,
-        initials: initials.isEmpty ? 'FM' : initials,
-        avatarBg: const Color(0xFF2B5243),
-        notes: 'Added locally by user (Self-reported, consent-controlled).',
-      ),
-    ];
+  }) async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await _ref.read(clinicalRepoProvider).addFamilyMember(
+          ownerPatientId: uid,
+          fullName: name,
+          relation: relation,
+          generation: generation,
+          age: age,
+          bloodGroup: bloodGroup,
+          conditions: conditions,
+          category: category,
+          consentVisible: consentVisible,
+        );
+    await refresh();
   }
 }
 
 final familyTreeProvider =
     StateNotifierProvider<FamilyTreeNotifier, List<FamilyMember>>(
-  (ref) => FamilyTreeNotifier(),
+  (ref) => FamilyTreeNotifier(ref),
 );
 
-// ---------------------------------------------------------------------------
-// Medical Records & Doctor Access State
-// ---------------------------------------------------------------------------
-
 class MedicalRecordsNotifier extends StateNotifier<List<MedicalRecordItem>> {
-  MedicalRecordsNotifier(this._storage)
-      : super(DemoRepositories.initialMedicalRecords);
+  MedicalRecordsNotifier(this._ref) : super(const []) {
+    refresh();
+  }
+  final Ref _ref;
 
-  final DocumentStorageService _storage;
+  Future<void> refresh() async {
+    final uid = _ref.watch(authControllerProvider).user?.id;
+    if (uid == null) return;
+    try {
+      state = await _ref.read(clinicalRepoProvider).fetchMedicalRecords(uid);
+    } catch (_) {}
+  }
 
-  Future<void> addLocalDocument({
+  Future<DocumentUploadProgress?> uploadDocument({
     required String fileName,
-    required int fileSizeBytes,
+    required Uint8List bytes,
     required DocumentCategory category,
-    String? localPath,
-    bool isImage = false,
-    bool isPdf = false,
-    bool simulateFailureFirst = false,
+    String? summary,
   }) async {
-    final id = _uuid.v4();
-    final initial = MedicalRecordItem(
-      id: id,
-      fileName: fileName,
-      fileSizeBytes: fileSizeBytes,
-      category: category,
-      dateLabel: 'Today (Local Demo)',
-      doctorName: 'Self-Staged Locally',
-      localPath: localPath,
-      isImage: isImage,
-      isPdf: isPdf,
-      isLocalDemoFile: true,
-      uploadStage: UploadStage.validating,
-      uploadProgress: 0.15,
-      summary: 'Locally selected demonstration file — not uploaded to cloud.',
-    );
-    state = [initial, ...state];
-
-    if (simulateFailureFirst && _storage is LocalDemoDocumentStorageService) {
-      _storage.simulateTransientFailureOnce = true;
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return null;
+    DocumentUploadProgress? finalUpdate;
+    await for (final update in _ref.read(supabaseStorageProvider).uploadMedicalDocument(
+          patientId: uid,
+          fileName: fileName,
+          bytes: bytes,
+          category: category,
+          summary: summary,
+        )) {
+      finalUpdate = update;
     }
-
-    await for (final update in _storage.stageOrUploadDocument(
-      documentId: id,
-      fileName: fileName,
-      byteSize: fileSizeBytes,
-      category: category.label,
-      localPath: localPath,
-    )) {
-      if (!mounted) return;
-      state = [
-        for (final item in state)
-          if (item.id == id)
-            item.copyWith(
-              uploadStage: update.stage,
-              uploadProgress: update.progress,
-              errorMessage: update.error,
-              clearError: update.error == null,
-            )
-          else
-            item,
-      ];
-    }
+    await refresh();
+    return finalUpdate;
   }
 
-  Future<void> retryDocument(String id) async {
-    final existing = state.where((e) => e.id == id).firstOrNull;
-    if (existing == null) return;
-    await for (final update in _storage.stageOrUploadDocument(
-      documentId: existing.id,
-      fileName: existing.fileName,
-      byteSize: existing.fileSizeBytes,
-      category: existing.category.label,
-      localPath: existing.localPath,
-    )) {
-      if (!mounted) return;
-      state = [
-        for (final item in state)
-          if (item.id == id)
-            item.copyWith(
-              uploadStage: update.stage,
-              uploadProgress: update.progress,
-              errorMessage: update.error,
-              clearError: update.error == null,
-            )
-          else
-            item,
-      ];
+  Future<String> getSignedUrl(MedicalRecordItem item) async {
+    final raw = item.localPath ?? '';
+    final parts = raw.split('::');
+    if (parts.length != 2) {
+      throw StateError('Missing storage reference.');
     }
+    return _ref.read(supabaseStorageProvider).createShortLivedSignedUrl(
+          bucketId: parts[0],
+          storagePath: parts[1],
+        );
   }
 
-  Future<void> deleteRecord(String id) async {
-    await _storage.deleteDocument(documentId: id);
-    state = state.where((r) => r.id != id).toList();
+  Future<void> deleteRecord(MedicalRecordItem item) async {
+    final raw = item.localPath ?? '';
+    final parts = raw.split('::');
+    if (parts.length == 2) {
+      await _ref.read(supabaseStorageProvider).deleteMedicalDocument(
+            recordId: item.id,
+            bucketId: parts[0],
+            storagePath: parts[1],
+          );
+    }
+    await refresh();
   }
 }
 
 final medicalRecordsProvider =
     StateNotifierProvider<MedicalRecordsNotifier, List<MedicalRecordItem>>(
-  (ref) => MedicalRecordsNotifier(ref.watch(documentStorageServiceProvider)),
+  (ref) => MedicalRecordsNotifier(ref),
 );
 
 class DoctorAccessNotifier extends StateNotifier<List<DoctorAccessPermission>> {
-  DoctorAccessNotifier() : super(DemoRepositories.initialDoctorAccess);
+  DoctorAccessNotifier(this._ref) : super(const []) {
+    _init();
+  }
+  final Ref _ref;
+  RealtimeChannel? _ch;
 
-  void toggleAccess(String id) {
-    state = [
-      for (final p in state)
-        if (p.id == id)
-          p.copyWith(
-            hasAccess: !p.hasAccess,
-            expiresLabel: !p.hasAccess ? 'Expires in 7 days' : 'Access paused',
-          )
-        else
-          p,
-    ];
+  Future<void> _init() async {
+    final uid = _ref.watch(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await refresh();
+    _ch?.unsubscribe();
+    _ch = _ref
+        .read(supabaseClientProvider)
+        .channel('access_req_$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'medical_access_requests',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'patient_id',
+            value: uid,
+          ),
+          callback: (_) => refresh(),
+        )
+        .subscribe();
+  }
+
+  Future<void> refresh() async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    try {
+      state =
+          await _ref.read(clinicalRepoProvider).fetchPatientAccessRequests(uid);
+    } catch (_) {}
+  }
+
+  Future<void> toggleAccess(String id) async {
+    final current = state.where((p) => p.id == id).firstOrNull;
+    if (current == null) return;
+    await _ref.read(clinicalRepoProvider).setDoctorAccessConsent(
+          requestId: id,
+          approve: !current.hasAccess,
+        );
+    await refresh();
+  }
+
+  @override
+  void dispose() {
+    _ch?.unsubscribe();
+    super.dispose();
   }
 }
 
 final doctorAccessProvider =
     StateNotifierProvider<DoctorAccessNotifier, List<DoctorAccessPermission>>(
-  (ref) => DoctorAccessNotifier(),
+  (ref) => DoctorAccessNotifier(ref),
 );
 
-// ---------------------------------------------------------------------------
-// Pain Map State
-// ---------------------------------------------------------------------------
-
 class PainMapNotifier extends StateNotifier<List<PainLogEntry>> {
-  PainMapNotifier() : super(DemoRepositories.initialPainLogs);
+  PainMapNotifier(this._ref) : super(const []) {
+    refresh();
+  }
+  final Ref _ref;
 
-  void addPainEntry({
+  Future<void> refresh() async {
+    final uid = _ref.watch(authControllerProvider).user?.id;
+    if (uid == null) return;
+    try {
+      state = await _ref.read(clinicalRepoProvider).fetchPainLogs(uid);
+    } catch (_) {}
+  }
+
+  Future<void> addPainEntry({
     required PainRegion region,
     required int intensity,
     required String painType,
     required String duration,
     bool detectedByCamera = false,
-  }) {
-    state = [
-      PainLogEntry(
-        id: _uuid.v4(),
-        regionId: region.id,
-        regionLabel: region.label,
-        side: region.side,
-        intensity: intensity,
-        painType: painType,
-        duration: duration,
-        timestampLabel: 'Just now',
-        detectedByCamera: detectedByCamera,
-      ),
-      ...state,
-    ];
+  }) async {
+    final uid = _ref.read(authControllerProvider).user?.id;
+    if (uid == null) return;
+    await _ref.read(clinicalRepoProvider).insertPainLog(
+          patientId: uid,
+          region: region,
+          intensity: intensity,
+          painType: painType,
+          duration: duration,
+          detectedByCamera: detectedByCamera,
+        );
+    await refresh();
   }
 }
 
 final painLogsProvider =
     StateNotifierProvider<PainMapNotifier, List<PainLogEntry>>(
-  (ref) => PainMapNotifier(),
+  (ref) => PainMapNotifier(ref),
 );
+
+List<PainRegion> get anatomicalPainRegions => DemoRepositories.painRegions;

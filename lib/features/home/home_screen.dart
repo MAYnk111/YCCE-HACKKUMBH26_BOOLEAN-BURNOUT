@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../core/animations/cedalion_animations.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
@@ -9,6 +10,7 @@ import '../../core/widgets/cedalion_backgrounds.dart';
 import '../../core/widgets/cedalion_logo.dart';
 import '../../shared/models/accessibility_settings.dart';
 import '../../shared/providers/app_providers.dart';
+import '../authentication/auth_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -150,12 +152,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authControllerProvider);
     final profile = ref.watch(userProfileProvider);
     final a11y = ref.watch(accessibilityProvider);
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
-    final upcoming = ref.watch(upcomingConsultationProvider);
+    final upcoming = ref.watch(upcomingAppointmentProvider);
     final reduce = shouldReduceMotion(context, appReducedMotion: a11y.reducedMotion);
-    final firstName = profile.name.split(' ').first;
+    final displayName =
+        profile.name.isNotEmpty ? profile.name : auth.fullName;
+    final firstName =
+        displayName.trim().isEmpty ? 'Patient' : displayName.trim().split(' ').first;
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
@@ -392,7 +398,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     reducedMotion: reduce,
                     child: CedalionTapScale(
                       semanticLabel: 'Start Consultation, Connect with a doctor now',
-                      onTap: () => context.push('/live-consultation'),
+                      onTap: () {
+                        if (upcoming != null) {
+                          context.push('/waiting-room', extra: upcoming);
+                        } else {
+                          context.go('/consult');
+                        }
+                      },
                       reducedMotion: reduce,
                       child: CedalionCreamCard(
                         padding: const EdgeInsets.symmetric(
@@ -526,8 +538,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       reducedMotion: reduce,
                       child: CedalionTapScale(
                         semanticLabel:
-                            'Upcoming Consultation with ${upcoming.doctor.name}, ${upcoming.dateLabel} at ${upcoming.timeLabel}',
-                        onTap: () => context.go('/consult?tab=appointments'),
+                            'Upcoming Consultation with ${upcoming.doctorName ?? "Doctor"}',
+                        onTap: () => context.push('/waiting-room', extra: upcoming),
                         reducedMotion: reduce,
                         child: CedalionCreamCard(
                           padding: const EdgeInsets.symmetric(
@@ -537,21 +549,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           borderRadius: 20,
                           child: Row(
                             children: [
-                              upcoming.doctor.id == 'doc-arjun'
-                                  ? ClipOval(
-                                      child: Image.asset(
-                                        'assets/avatars/doctor_arjun.jpg',
-                                        width: 46,
-                                        height: 46,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    )
-                                  : CedalionPortraitAvatar(
-                                      initials: upcoming.doctor.initials,
-                                      size: 46,
-                                      isDoctor: true,
-                                      backgroundColor: const Color(0xFF28443A),
-                                    ),
+                              const CedalionPortraitAvatar(
+                                initials: 'DR',
+                                size: 46,
+                                isDoctor: true,
+                                backgroundColor: Color(0xFF28443A),
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -567,7 +570,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ),
                                     const SizedBox(height: 1),
                                     Text(
-                                      upcoming.doctor.name,
+                                      upcoming.doctorName ?? 'Clinician',
                                       style: CedalionTypography.bodySans(
                                         fontSize: 15,
                                         color: CedalionColors.textOnLight,
@@ -575,7 +578,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                     ),
                                     Text(
-                                      upcoming.doctor.specialty,
+                                      upcoming.doctorSpecialty ??
+                                          'Tele-Consultation',
                                       style: CedalionTypography.bodySans(
                                         fontSize: 12,
                                         color: CedalionColors.textOnLightMuted,
@@ -596,7 +600,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 child: Column(
                                   children: [
                                     Text(
-                                      upcoming.dateLabel,
+                                      DateFormat('d MMM')
+                                          .format(upcoming.scheduledStart),
                                       style: CedalionTypography.bodySans(
                                         fontSize: 11,
                                         color: CedalionColors.textOnLight,
@@ -604,7 +609,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                     ),
                                     Text(
-                                      upcoming.timeLabel,
+                                      DateFormat('h:mm a')
+                                          .format(upcoming.scheduledStart),
                                       style: CedalionTypography.bodySans(
                                         fontSize: 11,
                                         color: CedalionColors.textOnLight,
@@ -633,14 +639,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                     ),
-
-                  const SizedBox(height: 12),
-                  const Center(
-                    child: CedalionStatusPill(
-                      label: 'Demonstration Data • Local Frontend Preview',
-                      icon: Icons.info_outline_rounded,
-                    ),
-                  ),
                 ],
               ),
             ),

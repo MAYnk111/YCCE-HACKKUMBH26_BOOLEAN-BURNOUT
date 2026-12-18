@@ -1,19 +1,26 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/animations/cedalion_animations.dart';
+import '../../core/services/webrtc_call_service.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
-import '../../core/widgets/cedalion_avatars.dart';
 import '../../core/widgets/cedalion_logo.dart';
-import '../../shared/models/accessibility_settings.dart';
+import '../../shared/models/backend_models.dart';
 import '../../shared/models/care_task.dart';
 import '../../shared/models/doctor.dart';
+import '../../shared/models/medical_record.dart';
+import '../../shared/models/pain_entry.dart';
 import '../../shared/providers/app_providers.dart';
+import '../authentication/auth_provider.dart';
 
 class LiveConsultationScreen extends ConsumerStatefulWidget {
-  const LiveConsultationScreen({super.key});
+  const LiveConsultationScreen({super.key, this.callSession});
+
+  final CallSessionModel? callSession;
 
   @override
   ConsumerState<LiveConsultationScreen> createState() =>
@@ -22,31 +29,90 @@ class LiveConsultationScreen extends ConsumerStatefulWidget {
 
 class _LiveConsultationScreenState
     extends ConsumerState<LiveConsultationScreen> {
-  bool _micMuted = false;
-  bool _cameraOff = false;
-  bool _avatarAudioMuted = true;
-  bool _isFullscreenDoctor = false;
-  bool _useAnimatedVectorAvatar = false;
-  bool _isReplaying = false;
-  int _elapsedSeconds = 272; // 04:32 matching approved reference
-  Timer? _callTimer;
-  final TextEditingController _signInputController = TextEditingController();
+  WebRtcCallController? _rtcController;
+  RealtimeChannel? _transcriptChannel;
+  List<TranscriptEntry> _transcripts = [];
+  Timer? _timer;
+  int _elapsedSeconds = 0;
+  bool _isFullscreenRemote = false;
+  bool _ending = false;
+
+  final TextEditingController _msgCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    ref
-        .read(webRtcServiceProvider)
-        .connectSession(consultationRoomId: 'cedalion-demo-room-04');
-    _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _initSession();
+  }
+
+  Future<void> _initSession() async {
+    final session = widget.callSession;
+    final auth = ref.read(authControllerProvider);
+    if (session == null || auth.user == null) return;
+
+    final rtc = WebRtcCallController(
+      supabase: ref.read(supabaseClientProvider),
+      session: session,
+      currentUserId: auth.user!.id,
+    );
+    rtc.addListener(_onRtcChanged);
+    _rtcController = rtc;
+    await rtc.start();
+
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
     });
+
+    await _loadTranscripts(session.id);
+    _subscribeTranscripts(session.id);
+  }
+
+  void _onRtcChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_rtcController?.state.phase == WebRtcConnectionPhase.ended && !_ending) {
+      _ending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && context.canPop()) {
+          context.pop();
+        }
+      });
+    }
+  }
+
+  Future<void> _loadTranscripts(String callSessionId) async {
+    try {
+      final list =
+          await ref.read(clinicalRepoProvider).fetchTranscripts(callSessionId);
+      if (mounted) setState(() => _transcripts = list);
+    } catch (_) {}
+  }
+
+  void _subscribeTranscripts(String callSessionId) {
+    _transcriptChannel = ref
+        .read(supabaseClientProvider)
+        .channel('transcripts_$callSessionId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'consultation_transcripts',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'call_session_id',
+            value: callSessionId,
+          ),
+          callback: (_) => _loadTranscripts(callSessionId),
+        )
+        .subscribe();
   }
 
   @override
   void dispose() {
-    _callTimer?.cancel();
-    _signInputController.dispose();
+    _timer?.cancel();
+    _msgCtrl.dispose();
+    _transcriptChannel?.unsubscribe();
+    _rtcController?.removeListener(_onRtcChanged);
+    _rtcController?.dispose();
     super.dispose();
   }
 
@@ -56,204 +122,264 @@ class _LiveConsultationScreenState
     return '$m:$s';
   }
 
-  Future<void> _replayAvatar() async {
-    final speed = ref.read(accessibilityProvider).avatarSpeed;
-    setState(() => _isReplaying = true);
-    await ref.read(signAiServiceProvider).replayLastUtterance(
-          speedMultiplier: speed,
+  Future<void> _sendTranscriptMessage() async {
+    final session = widget.callSession;
+    final auth = ref.read(authControllerProvider);
+    final text = _msgCtrl.text.trim();
+    if (session == null || auth.user == null || text.isEmpty) return;
+
+    _msgCtrl.clear();
+    await ref.read(clinicalRepoProvider).insertTranscript(
+          callSessionId: session.id,
+          speakerId: auth.user!.id,
+          speakerRole: auth.role == UserRole.doctor ? 'doctor' : 'patient',
+          text: text,
+          translationLabel: auth.role == UserRole.doctor
+              ? 'Clinician Text/Speech'
+              : 'Patient Text',
+          confidence: 1.0,
+          isConfirmedByPatient: true,
         );
-    if (mounted) setState(() => _isReplaying = false);
   }
 
-  void _openSmartMemoQuickCapture() {
-    final noteCtrl = TextEditingController(
-      text: 'Continue warm hydration & log abdominal pain before dinner.',
-    );
+  void _openSmartMemoAuthorSheet() {
+    final session = widget.callSession;
+    if (session == null) return;
+    final auth = ref.read(authControllerProvider);
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    CareTaskType type = CareTaskType.medication;
+
     showCedalionBottomSheet(
       context: context,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          14,
-          20,
-          MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Smart Care Memo (Demo)',
-              style: CedalionTypography.serifTitle(
-                fontSize: 20,
-                color: CedalionColors.cream,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                auth.role == UserRole.doctor
+                    ? 'Issue Doctor-Approved Care Memo'
+                    : 'Save Consultation Note',
+                style: CedalionTypography.serifTitle(
+                  fontSize: 20,
+                  color: CedalionColors.cream,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Save a quick AI-extracted action note straight to your Care Board.',
-              style: TextStyle(color: CedalionColors.textOnDarkMuted),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: noteCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Memo Note',
+              const SizedBox(height: 10),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Title'),
               ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  ref.read(careBoardProvider.notifier).addCustomTask(
-                        title: 'Smart Memo Instruction',
-                        description: noteCtrl.text.trim(),
-                        type: CareTaskType.doctorInstruction,
-                        source: CareTaskSource.aiExtracted,
-                      );
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Added AI-Extracted Memo to Care Board'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Care Instruction'),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final t in CareTaskType.values)
+                    ChoiceChip(
+                      label: Text(t.label),
+                      selected: type == t,
+                      onSelected: (_) => setSheetState(() => type = t),
                     ),
-                  );
-                },
-                icon: const Icon(Icons.add_task_rounded),
-                label: const Text('Send to Care Board'),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (titleCtrl.text.trim().isEmpty) return;
+                    await ref.read(clinicalRepoProvider).insertCareMemo(
+                          patientId: session.patientId,
+                          doctorId: session.doctorId,
+                          appointmentId: session.appointmentId,
+                          callSessionId: session.id,
+                          title: titleCtrl.text.trim(),
+                          description: descCtrl.text.trim(),
+                          type: type,
+                          source: auth.role == UserRole.doctor
+                              ? CareTaskSource.doctorApproved
+                              : CareTaskSource.aiExtracted,
+                        );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Care Memo synced via Supabase Realtime.'),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Save to Care Board'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _openCorrectionDialog(TranscriptEntry entry) {
-    final ctrl = TextEditingController(text: entry.text);
-    showDialog<void>(
-      context: context,
-      builder: (dCtx) => AlertDialog(
-        backgroundColor: CedalionColors.darkSurface,
-        title: const Text('Correct Sign Translation'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Patient intended meaning',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final text = ctrl.text.trim();
-              if (text.isNotEmpty) {
-                ref
-                    .read(liveTranscriptProvider.notifier)
-                    .correctEntry(entry.id, text);
-                ref.read(signAiServiceProvider).confirmTranscriptCorrection(
-                      entryId: entry.id,
-                      correctedText: text,
-                    );
-              }
-              Navigator.pop(dCtx);
-            },
-            child: const Text('Save & Confirm'),
-          ),
-        ],
-      ),
-    );
-  }
+  void _openDoctorClinicalRecordsSheet() {
+    final session = widget.callSession;
+    if (session == null) return;
+    final repo = ref.read(clinicalRepoProvider);
 
-  void _openAccessibilityModeMenu() {
-    final a11y = ref.read(accessibilityProvider);
     showCedalionBottomSheet(
       context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Consultation Accessibility',
-              style: CedalionTypography.serifTitle(
-                fontSize: 20,
-                color: CedalionColors.cream,
+      builder: (ctx) => FutureBuilder(
+        future: Future.wait([
+          repo.fetchPainLogs(session.patientId),
+          repo.fetchMedicalRecords(session.patientId).catchError(
+                (_) => const <MedicalRecordItem>[],
               ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+        ]),
+        builder: (ctx, snap) {
+          final pain = snap.hasData
+              ? snap.data![0] as List<PainLogEntry>
+              : const <PainLogEntry>[];
+          final records = snap.hasData
+              ? snap.data![1] as List<MedicalRecordItem>
+              : const <MedicalRecordItem>[];
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final mode in AccessibilityMode.values)
-                  ChoiceChip(
-                    label: Text(mode.label),
-                    selected: a11y.mode == mode,
-                    selectedColor: CedalionColors.primary,
-                    onSelected: (_) {
-                      ref.read(accessibilityProvider.notifier).setMode(mode);
-                      Navigator.pop(ctx);
-                    },
+                Text(
+                  'Patient Clinical Context',
+                  style: CedalionTypography.serifTitle(
+                    fontSize: 20,
+                    color: CedalionColors.cream,
                   ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Pain Map Entries (${pain.length})',
+                  style: const TextStyle(
+                    color: CedalionColors.goldAccent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                for (final p in pain.take(4))
+                  Text(
+                    '• ${p.regionLabel}: ${p.intensity}/10 (${p.painType}, ${p.duration})',
+                    style: const TextStyle(color: CedalionColors.cream),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  'Consented Medical Records (${records.length})',
+                  style: const TextStyle(
+                    color: CedalionColors.goldAccent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (records.isEmpty)
+                  const Text(
+                    'No consented documents shared yet (or patient approval pending).',
+                    style: TextStyle(color: CedalionColors.textOnDarkMuted),
+                  )
+                else
+                  for (final r in records.take(4))
+                    Text(
+                      '• ${r.fileName} (${r.category.label})',
+                      style: const TextStyle(color: CedalionColors.cream),
+                    ),
               ],
             ),
-            const SizedBox(height: 14),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Live Captions Banner'),
-              value: a11y.liveCaptionsEnabled,
-              activeTrackColor: CedalionColors.goldAccent,
-              onChanged: (v) {
-                ref.read(accessibilityProvider.notifier).setLiveCaptions(v);
-                Navigator.pop(ctx);
-              },
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Interactive Procedural 3D Signer'),
-              subtitle: const Text('Toggle live vector avatar animation vs studio view'),
-              value: _useAnimatedVectorAvatar,
-              activeTrackColor: CedalionColors.goldAccent,
-              onChanged: (v) {
-                setState(() => _useAnimatedVectorAvatar = v);
-                Navigator.pop(ctx);
-              },
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final session = widget.callSession;
+    final auth = ref.watch(authControllerProvider);
     final a11y = ref.watch(accessibilityProvider);
-    final transcript = ref.watch(liveTranscriptProvider);
-    final latestEntry = transcript.isNotEmpty ? transcript.last : null;
-    final showAvatarPane = a11y.mode != AccessibilityMode.standard;
+    final aiGateway = ref.watch(fastApiGatewayProvider);
+    final rtc = _rtcController;
+
+    if (session == null) {
+      return Scaffold(
+        backgroundColor: CedalionColors.darkBackground,
+        appBar: AppBar(title: const Text('Consultation')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: CedalionCreamCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.videocam_off_outlined,
+                    size: 48,
+                    color: CedalionColors.primary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No Active Call Session',
+                    style: CedalionTypography.serifTitle(
+                      fontSize: 21,
+                      color: CedalionColors.textOnLight,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Start or join a live WebRTC consultation from an approved appointment.',
+                    textAlign: TextAlign.center,
+                    style: CedalionTypography.bodySans(
+                      color: CedalionColors.textOnLightMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final isDoctor = auth.role == UserRole.doctor;
+    final remoteName = isDoctor
+        ? (session.patientName ?? 'Patient')
+        : (session.doctorName ?? 'Doctor');
+    final rtcState = rtc?.state ?? const WebRtcCallState();
+    final latestLine = _transcripts.isNotEmpty ? _transcripts.last : null;
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
       body: SafeArea(
         child: Column(
           children: [
-            // Top bar matching Reference Screen 2
+            // Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back',
                     icon: const Icon(Icons.arrow_back_rounded,
                         color: CedalionColors.cream),
-                    onPressed: () => context.pop(),
+                    onPressed: () async {
+                      await rtc?.endCall();
+                    },
                   ),
                   Expanded(
                     child: Column(
@@ -261,26 +387,28 @@ class _LiveConsultationScreenState
                         Text(
                           'Consultation',
                           style: CedalionTypography.serifTitle(
-                            fontSize: 22,
+                            fontSize: 21,
                             color: CedalionColors.cream,
                           ),
                         ),
-                        const SizedBox(height: 2),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Container(
                               width: 7,
                               height: 7,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF4AD27C),
+                              decoration: BoxDecoration(
+                                color: rtcState.phase ==
+                                        WebRtcConnectionPhase.connected
+                                    ? const Color(0xFF4AD27C)
+                                    : CedalionColors.goldAccent,
                                 shape: BoxShape.circle,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'Live • ${_formatElapsed()} • Demo WebRTC',
+                                '${rtcState.statusLabel} • ${_formatElapsed()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -296,46 +424,93 @@ class _LiveConsultationScreenState
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Toggle fullscreen video',
+                    tooltip: 'Switch camera',
+                    icon: const Icon(
+                      Icons.cameraswitch_outlined,
+                      color: CedalionColors.cream,
+                    ),
+                    onPressed: () => rtc?.switchCamera(),
+                  ),
+                  IconButton(
+                    tooltip: 'Fullscreen',
                     icon: Icon(
-                      _isFullscreenDoctor
+                      _isFullscreenRemote
                           ? Icons.fullscreen_exit_rounded
                           : Icons.fullscreen_rounded,
                       color: CedalionColors.cream,
                     ),
                     onPressed: () => setState(
-                        () => _isFullscreenDoctor = !_isFullscreenDoctor),
+                      () => _isFullscreenRemote = !_isFullscreenRemote,
+                    ),
                   ),
                 ],
               ),
             ),
 
-            // Doctor Video Viewport
+            if (rtcState.errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                child: CedalionCreamCard(
+                  color: CedalionColors.sosCardBg,
+                  padding: const EdgeInsets.all(10),
+                  child: Text(
+                    rtcState.errorMessage!,
+                    style: CedalionTypography.bodySans(
+                      fontSize: 12,
+                      color: CedalionColors.emergencyRed,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+
+            // Remote Video Viewport (Real WebRTC RTCVideoView)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: SizedBox(
-                  height: _isFullscreenDoctor ? 270 : 185,
+                child: Container(
+                  height: _isFullscreenRemote ? 270 : 185,
                   width: double.infinity,
+                  color: CedalionColors.darkSurface,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.asset(
-                        'assets/avatars/doctor_arjun.jpg',
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                      ),
+                      if (rtc != null && rtcState.remoteVideoReady)
+                        RTCVideoView(
+                          rtc.remoteRenderer,
+                          objectFit: RTCVideoViewObjectFit
+                              .RTCVideoViewObjectFitCover,
+                        )
+                      else
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const CircularProgressIndicator(
+                                color: CedalionColors.goldAccent,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Waiting for $remoteName\'s live stream...',
+                                style: const TextStyle(
+                                  color: CedalionColors.textOnDarkMuted,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       Positioned(
                         left: 10,
                         top: 10,
                         child: CedalionStatusPill(
-                          label: 'Dr. Arjun Mehta',
-                          backgroundColor: Colors.black.withValues(alpha: 0.58),
+                          label: remoteName,
+                          backgroundColor: Colors.black.withValues(alpha: 0.6),
                           foregroundColor: CedalionColors.cream,
                         ),
                       ),
-                      if (a11y.liveCaptionsEnabled && latestEntry != null)
+                      if (a11y.liveCaptionsEnabled && latestLine != null)
                         Positioned(
                           left: 10,
                           right: 10,
@@ -348,19 +523,15 @@ class _LiveConsultationScreenState
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.72),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: CedalionColors.goldBorderSubtle,
-                              ),
                             ),
                             child: Text(
-                              latestEntry.text,
+                              latestLine.text,
+                              textAlign: TextAlign.center,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: CedalionColors.cream,
                                 fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -373,161 +544,131 @@ class _LiveConsultationScreenState
 
             const SizedBox(height: 10),
 
-            // Patient Camera Preview + Dedicated 3D Signing Avatar Viewport
+            // Split Row: Local Camera Preview + AI Avatar / Sign-to-Text Panel
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: SizedBox(
-                height: 142,
+                height: 140,
                 child: Row(
                   children: [
-                    // Patient camera
+                    // Real Local Camera Preview
                     Expanded(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (_cameraOff)
-                              Container(
-                                color: CedalionColors.darkSurface,
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.videocam_off_rounded,
-                                    color: CedalionColors.textOnDarkMuted,
-                                    size: 32,
-                                  ),
-                                ),
-                              )
-                            else
-                              Image.asset(
-                                'assets/avatars/patient_jivendra.jpg',
-                                fit: BoxFit.cover,
-                                alignment: Alignment.topCenter,
-                              ),
-                            // Sign tracking corner scan indicator
-                            Positioned(
-                              left: 8,
-                              top: 8,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.52),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: const [
-                                    Icon(
-                                      Icons.center_focus_weak_rounded,
-                                      color: CedalionColors.goldAccent,
-                                      size: 14,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'You',
-                                      style: TextStyle(
-                                        color: CedalionColors.cream,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (showAvatarPane) ...[
-                      const SizedBox(width: 10),
-                      // Dedicated 3D Signing Avatar Viewport
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          color: CedalionColors.darkSurface,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              if (_useAnimatedVectorAvatar || _isReplaying)
-                                AnimatedSigningAvatarCanvas(
-                                  speedMultiplier: a11y.avatarSpeed,
-                                  isSigning: true,
-                                  highContrast: a11y.highContrast,
-                                  reducedMotion: a11y.reducedMotion,
-                                  dialectLabel: a11y.signLanguageDialect,
+                              if (rtc != null &&
+                                  rtcState.localVideoReady &&
+                                  rtcState.cameraEnabled)
+                                RTCVideoView(
+                                  rtc.localRenderer,
+                                  mirror: rtcState.isFrontCamera,
+                                  objectFit: RTCVideoViewObjectFit
+                                      .RTCVideoViewObjectFitCover,
                                 )
                               else
-                                Image.asset(
-                                  'assets/avatars/signing_avatar_3d.jpg',
-                                  fit: BoxFit.cover,
-                                  alignment: Alignment.topCenter,
+                                const Center(
+                                  child: Icon(
+                                    Icons.videocam_off_rounded,
+                                    color: CedalionColors.textOnDarkMuted,
+                                    size: 30,
+                                  ),
                                 ),
                               Positioned(
                                 left: 8,
                                 top: 8,
-                                child: InkWell(
-                                  onTap: () {
-                                    final speeds = [0.75, 1.0, 1.25, 1.5];
-                                    final nextIdx =
-                                        (speeds.indexOf(a11y.avatarSpeed) + 1) %
-                                            speeds.length;
-                                    ref
-                                        .read(accessibilityProvider.notifier)
-                                        .setAvatarSpeed(speeds[nextIdx]);
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.56),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '${a11y.signLanguageDialect} ${a11y.avatarSpeed}x',
-                                      style: const TextStyle(
-                                        color: CedalionColors.goldAccent,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                right: 8,
-                                bottom: 8,
-                                child: InkWell(
-                                  onTap: () => setState(() =>
-                                      _avatarAudioMuted = !_avatarAudioMuted),
-                                  child: Container(
-                                    width: 28,
-                                    height: 28,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.65),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      _avatarAudioMuted
-                                          ? Icons.volume_off_rounded
-                                          : Icons.volume_up_rounded,
-                                      size: 15,
-                                      color: CedalionColors.cream,
-                                    ),
-                                  ),
+                                child: CedalionStatusPill(
+                                  label: isDoctor ? 'You (Doctor)' : 'You',
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.55),
+                                  foregroundColor: CedalionColors.cream,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    // Right Pane: Signing Avatar / Sign-to-Text FastAPI status
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: CedalionColors.darkSurfaceElevated,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: CedalionColors.darkBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  isDoctor
+                                      ? Icons.sign_language_rounded
+                                      : Icons.accessibility_new_rounded,
+                                  size: 16,
+                                  color: CedalionColors.goldAccent,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    isDoctor
+                                        ? 'Patient Sign → Text'
+                                        : '3D Signing Avatar',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: CedalionColors.cream,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Text(
+                              aiGateway.isConfigured
+                                  ? 'FastAPI AI pipeline connected'
+                                  : (isDoctor
+                                      ? 'FastAPI Sign-to-Text WebSocket ready (${a11y.signLanguageDialect}). Live patient messages appear in transcript.'
+                                      : 'Sign Kit / FastAPI avatar bridge ready (${a11y.signLanguageDialect} ${a11y.avatarSpeed}x).'),
+                              style: const TextStyle(
+                                color: CedalionColors.textOnDarkMuted,
+                                fontSize: 11,
+                                height: 1.3,
+                              ),
+                            ),
+                            const Spacer(),
+                            Row(
+                              children: [
+                                InkWell(
+                                  onTap: () {
+                                    final speeds = [0.75, 1.0, 1.25, 1.5];
+                                    final next =
+                                        (speeds.indexOf(a11y.avatarSpeed) + 1) %
+                                            speeds.length;
+                                    ref
+                                        .read(accessibilityProvider.notifier)
+                                        .setAvatarSpeed(speeds[next]);
+                                  },
+                                  child: CedalionStatusPill(
+                                    label: isDoctor
+                                        ? 'TTS Ready'
+                                        : '${a11y.avatarSpeed}x Speed',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -535,40 +676,33 @@ class _LiveConsultationScreenState
 
             const SizedBox(height: 10),
 
-            // Quick Action Row: Live Transcript | Memo | Pain Map | Replay
+            // Action Strip
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                  _ConsultActionTile(
+                  _Tile(
                     icon: Icons.subtitles_outlined,
-                    label: 'Live Transcript',
-                    isActive: true,
-                    onTap: () {
-                      ref
-                          .read(accessibilityProvider.notifier)
-                          .setLiveCaptions(!a11y.liveCaptionsEnabled);
-                    },
+                    label: 'Captions',
+                    onTap: () => ref
+                        .read(accessibilityProvider.notifier)
+                        .setLiveCaptions(!a11y.liveCaptionsEnabled),
                   ),
                   const SizedBox(width: 8),
-                  _ConsultActionTile(
+                  _Tile(
                     icon: Icons.edit_note_rounded,
-                    label: 'Memo',
-                    onTap: _openSmartMemoQuickCapture,
+                    label: 'Smart Memo',
+                    onTap: _openSmartMemoAuthorSheet,
                   ),
                   const SizedBox(width: 8),
-                  _ConsultActionTile(
-                    icon: Icons.location_on_outlined,
-                    label: 'Pain Map',
-                    onTap: () => context.push('/pain-map'),
-                  ),
-                  const SizedBox(width: 8),
-                  _ConsultActionTile(
-                    icon: _isReplaying
-                        ? Icons.sync_rounded
-                        : Icons.replay_rounded,
-                    label: _isReplaying ? 'Signing...' : 'Replay',
-                    onTap: _replayAvatar,
+                  _Tile(
+                    icon: isDoctor
+                        ? Icons.folder_shared_outlined
+                        : Icons.location_on_outlined,
+                    label: isDoctor ? 'Records' : 'Pain Map',
+                    onTap: isDoctor
+                        ? _openDoctorClinicalRecordsSheet
+                        : () => context.push('/pain-map'),
                   ),
                 ],
               ),
@@ -576,11 +710,11 @@ class _LiveConsultationScreenState
 
             const SizedBox(height: 8),
 
-            // Live Transcript Stream with Translation Confidence + Patient Confirmation
+            // Real-time Transcript Stream (`consultation_transcripts`)
             Expanded(
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 14),
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 decoration: BoxDecoration(
                   color: CedalionColors.darkSurface,
                   borderRadius: BorderRadius.circular(18),
@@ -589,104 +723,66 @@ class _LiveConsultationScreenState
                 child: Column(
                   children: [
                     Expanded(
-                      child: ListView.separated(
-                        itemCount: transcript.length,
-                        separatorBuilder: (_, _) => const Divider(height: 14),
-                        itemBuilder: (_, idx) {
-                          final entry = transcript[idx];
-                          final confPct = (entry.confidence * 100).round();
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    entry.isDoctor
-                                        ? Icons.medical_information_outlined
-                                        : Icons.sign_language_rounded,
-                                    size: 16,
-                                    color: entry.isDoctor
-                                        ? CedalionColors.goldAccent
-                                        : CedalionColors.botanicalGreen,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      entry.speakerLabel,
-                                      style: TextStyle(
-                                        color: entry.isDoctor
-                                            ? CedalionColors.textOnDarkMuted
-                                            : CedalionColors.botanicalGreen,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    '$confPct% conf • ${entry.timestampLabel}',
-                                    style: const TextStyle(
-                                      color: CedalionColors.textOnDarkMuted,
-                                      fontSize: 10.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                entry.text,
-                                style: const TextStyle(
-                                  color: CedalionColors.cream,
-                                  fontSize: 13.5,
-                                  height: 1.35,
+                      child: _transcripts.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Live consultation transcript messages sync here in real time.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: CedalionColors.textOnDarkMuted,
+                                  fontSize: 12.5,
                                 ),
                               ),
-                              if (!entry.isDoctor) ...[
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                            )
+                          : ListView.separated(
+                              itemCount: _transcripts.length,
+                              separatorBuilder: (_, _) =>
+                                  const Divider(height: 12),
+                              itemBuilder: (_, idx) {
+                                final t = _transcripts[idx];
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (entry.isConfirmedByPatient)
-                                      const CedalionStatusPill(
-                                        label: 'Confirmed by Patient',
-                                        icon: Icons.verified_rounded,
-                                      )
-                                    else
-                                      InkWell(
-                                        onTap: () => ref
-                                            .read(
-                                                liveTranscriptProvider.notifier)
-                                            .confirmEntry(entry.id),
-                                        child: const CedalionStatusPill(
-                                          label: 'Confirm ✓',
-                                          backgroundColor:
-                                              CedalionColors.primary,
-                                          foregroundColor: CedalionColors.cream,
+                                    Row(
+                                      children: [
+                                        Text(
+                                          t.speakerLabel,
+                                          style: TextStyle(
+                                            color: t.isDoctor
+                                                ? CedalionColors.goldAccent
+                                                : CedalionColors.botanicalGreen,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                    InkWell(
-                                      onTap: () =>
-                                          _openCorrectionDialog(entry),
-                                      child: const CedalionStatusPill(
-                                        label: 'Correct',
-                                        icon: Icons.edit_outlined,
+                                        const Spacer(),
+                                        Text(
+                                          t.timestampLabel,
+                                          style: const TextStyle(
+                                            color: CedalionColors.textOnDarkMuted,
+                                            fontSize: 10.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      t.text,
+                                      style: const TextStyle(
+                                        color: CedalionColors.cream,
+                                        fontSize: 13.5,
                                       ),
                                     ),
                                   ],
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
+                                );
+                              },
+                            ),
                     ),
-                    // Quick demo ISL/Text input bar
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: _signInputController,
+                            controller: _msgCtrl,
                             style: const TextStyle(fontSize: 13),
                             decoration: const InputDecoration(
                               isDense: true,
@@ -694,26 +790,21 @@ class _LiveConsultationScreenState
                                 horizontal: 12,
                                 vertical: 9,
                               ),
-                              hintText: 'Simulate ISL sign / type to doctor...',
+                              hintText: 'Send live accessible message...',
                             ),
                           ),
                         ),
                         const SizedBox(width: 6),
                         IconButton(
-                          tooltip: 'Send translated message',
                           style: IconButton.styleFrom(
                             backgroundColor: CedalionColors.primary,
                           ),
-                          icon: const Icon(Icons.send_rounded,
-                              size: 18, color: CedalionColors.cream),
-                          onPressed: () {
-                            final msg = _signInputController.text.trim();
-                            if (msg.isEmpty) return;
-                            ref
-                                .read(liveTranscriptProvider.notifier)
-                                .addPatientSignMessage(msg);
-                            _signInputController.clear();
-                          },
+                          icon: const Icon(
+                            Icons.send_rounded,
+                            size: 18,
+                            color: CedalionColors.cream,
+                          ),
+                          onPressed: _sendTranscriptMessage,
                         ),
                       ],
                     ),
@@ -722,70 +813,48 @@ class _LiveConsultationScreenState
               ),
             ),
 
-            // Call Controls Bar matching Reference Screen 2
+            // Call Controls
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+              padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _CallCircleButton(
-                    icon: _micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                    isOff: _micMuted,
-                    label: _micMuted ? 'Unmute microphone' : 'Mute microphone',
-                    onTap: () {
-                      setState(() => _micMuted = !_micMuted);
-                      ref
-                          .read(webRtcServiceProvider)
-                          .setMicrophoneEnabled(!_micMuted);
-                    },
+                  _CallBtn(
+                    icon: rtcState.micEnabled
+                        ? Icons.mic_rounded
+                        : Icons.mic_off_rounded,
+                    isOff: !rtcState.micEnabled,
+                    onTap: () => rtc?.toggleMic(),
                   ),
-                  _CallCircleButton(
-                    icon: _cameraOff
-                        ? Icons.videocam_off_rounded
-                        : Icons.videocam_rounded,
-                    isOff: _cameraOff,
-                    label: _cameraOff ? 'Enable camera' : 'Disable camera',
-                    onTap: () {
-                      setState(() => _cameraOff = !_cameraOff);
-                      ref
-                          .read(webRtcServiceProvider)
-                          .setCameraEnabled(!_cameraOff);
-                    },
+                  _CallBtn(
+                    icon: rtcState.cameraEnabled
+                        ? Icons.videocam_rounded
+                        : Icons.videocam_off_rounded,
+                    isOff: !rtcState.cameraEnabled,
+                    onTap: () => rtc?.toggleCamera(),
                   ),
-                  // Wide Red End-Call Pill
-                  Semantics(
-                    label: 'End consultation call',
-                    button: true,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(28),
-                      onTap: () {
-                        ref.read(webRtcServiceProvider).disconnectSession();
-                        context.pop();
-                      },
-                      child: Container(
-                        width: 68,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: CedalionColors.emergencyRed,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: const Icon(
-                          Icons.call_end_rounded,
-                          color: Colors.white,
-                          size: 24,
-                        ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(28),
+                    onTap: () async {
+                      await rtc?.endCall();
+                    },
+                    child: Container(
+                      width: 72,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: CedalionColors.emergencyRed,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: const Icon(
+                        Icons.call_end_rounded,
+                        color: Colors.white,
                       ),
                     ),
                   ),
-                  _CallCircleButton(
-                    icon: Icons.sign_language_rounded,
-                    label: 'Accessibility & Sign Kit modes',
-                    onTap: _openAccessibilityModeMenu,
-                  ),
-                  _CallCircleButton(
-                    icon: Icons.more_horiz_rounded,
-                    label: 'More consultation options',
-                    onTap: _openAccessibilityModeMenu,
+                  _CallBtn(
+                    icon: Icons.cameraswitch_rounded,
+                    isOff: false,
+                    onTap: () => rtc?.switchCamera(),
                   ),
                 ],
               ),
@@ -797,18 +866,11 @@ class _LiveConsultationScreenState
   }
 }
 
-class _ConsultActionTile extends StatelessWidget {
-  const _ConsultActionTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.isActive = false,
-  });
-
+class _Tile extends StatelessWidget {
+  const _Tile({required this.icon, required this.label, required this.onTap});
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
@@ -817,31 +879,22 @@ class _ConsultActionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          height: 48,
           decoration: BoxDecoration(
-            color: isActive
-                ? CedalionColors.darkSurfaceElevated
-                : CedalionColors.darkSurface,
+            color: CedalionColors.darkSurface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isActive
-                  ? CedalionColors.goldBorderSubtle
-                  : CedalionColors.darkBorder,
-            ),
+            border: Border.all(color: CedalionColors.darkBorder),
           ),
-          child: Column(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18, color: CedalionColors.cream),
-              const SizedBox(height: 3),
+              Icon(icon, size: 17, color: CedalionColors.goldAccent),
+              const SizedBox(width: 6),
               Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: CedalionColors.cream,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -853,47 +906,34 @@ class _ConsultActionTile extends StatelessWidget {
   }
 }
 
-class _CallCircleButton extends StatelessWidget {
-  const _CallCircleButton({
+class _CallBtn extends StatelessWidget {
+  const _CallBtn({
     required this.icon,
+    required this.isOff,
     required this.onTap,
-    required this.label,
-    this.isOff = false,
   });
-
   final IconData icon;
-  final VoidCallback onTap;
-  final String label;
   final bool isOff;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      button: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: isOff
-                ? CedalionColors.emergencyRed.withValues(alpha: 0.25)
-                : CedalionColors.darkSurfaceElevated,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isOff
-                  ? CedalionColors.emergencyRed
-                  : CedalionColors.darkBorder,
-            ),
-          ),
-          child: Icon(
-            icon,
-            color: CedalionColors.cream,
-            size: 21,
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: onTap,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: isOff
+              ? CedalionColors.emergencyRed.withValues(alpha: 0.25)
+              : CedalionColors.darkSurfaceElevated,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: isOff ? CedalionColors.emergencyRed : CedalionColors.darkBorder,
           ),
         ),
+        child: Icon(icon, color: CedalionColors.cream, size: 21),
       ),
     );
   }

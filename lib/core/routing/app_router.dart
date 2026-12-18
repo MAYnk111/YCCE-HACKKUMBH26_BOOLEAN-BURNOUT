@@ -3,9 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/animations/cedalion_animations.dart';
 import '../../core/widgets/cedalion_bottom_nav.dart';
+import '../../features/authentication/auth_provider.dart';
+import '../../features/authentication/auth_screen.dart';
 import '../../features/care_board/care_board_screen.dart';
 import '../../features/consultation/consult_screen.dart';
+import '../../features/consultation/incoming_call_overlay.dart';
 import '../../features/consultation/live_consultation_screen.dart';
+import '../../features/doctor_portal/doctor_appointments_screen.dart';
+import '../../features/doctor_portal/doctor_dashboard_screen.dart';
+import '../../features/doctor_portal/doctor_patients_screen.dart';
+import '../../features/doctor_portal/doctor_schedule_screen.dart';
+import '../../features/doctor_portal/doctor_verification_screen.dart';
 import '../../features/emergency/emergency_sos_screen.dart';
 import '../../features/health_hub/health_hub_screen.dart';
 import '../../features/home/home_screen.dart';
@@ -14,6 +22,7 @@ import '../../features/notifications/notifications_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/pain_mapping/pain_map_screen.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../shared/models/backend_models.dart';
 import '../../shared/providers/app_providers.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -22,10 +31,37 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final reducedMotion = ref.watch(
     accessibilityProvider.select((s) => s.reducedMotion),
   );
+  final auth = ref.watch(authControllerProvider);
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
+    redirect: (context, state) {
+      final loc = state.matchedLocation;
+      if (loc == '/') return null;
+
+      if (auth.status == AuthGateStatus.loading) return null;
+
+      if (auth.status == AuthGateStatus.unauthenticated ||
+          auth.status == AuthGateStatus.emailVerificationRequired) {
+        return loc == '/auth' ? null : '/auth';
+      }
+
+      // Authenticated role-based routing
+      if (auth.role == UserRole.doctor) {
+        if (!auth.isVerifiedDoctor) {
+          return loc == '/doctor/verify' ? null : '/doctor/verify';
+        }
+        if (loc == '/auth' || loc == '/doctor/verify' || loc == '/home') {
+          return '/doctor/dashboard';
+        }
+      } else {
+        if (loc == '/auth' || loc.startsWith('/doctor')) {
+          return '/home';
+        }
+      }
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/',
@@ -35,9 +71,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           reducedMotion: reducedMotion,
         ),
       ),
+      GoRoute(
+        path: '/auth',
+        pageBuilder: (context, state) => buildCedalionTransitionPage(
+          key: state.pageKey,
+          child: const AuthScreen(),
+          reducedMotion: reducedMotion,
+        ),
+      ),
+      GoRoute(
+        path: '/doctor/verify',
+        pageBuilder: (context, state) => buildCedalionTransitionPage(
+          key: state.pageKey,
+          child: const DoctorVerificationScreen(),
+          reducedMotion: reducedMotion,
+        ),
+      ),
+
+      // ----------------------------------------------------------------------
+      // Patient Portal (4 persistent tabs)
+      // ----------------------------------------------------------------------
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return _CedalionNavShell(navigationShell: navigationShell);
+          return _CedalionRoleShell(
+            navigationShell: navigationShell,
+            destinations: CedalionBottomNavBar.patientDestinations,
+          );
         },
         branches: [
           StatefulShellBranch(
@@ -79,6 +138,56 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+
+      // ----------------------------------------------------------------------
+      // Doctor Portal (4 persistent tabs)
+      // ----------------------------------------------------------------------
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return _CedalionRoleShell(
+            navigationShell: navigationShell,
+            destinations: CedalionBottomNavBar.doctorDestinations,
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/doctor/dashboard',
+                builder: (context, state) => const DoctorDashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/doctor/appointments',
+                builder: (context, state) => const DoctorAppointmentsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/doctor/patients',
+                builder: (context, state) => const DoctorPatientsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/doctor/schedule',
+                builder: (context, state) => const DoctorScheduleScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // ----------------------------------------------------------------------
+      // Shared Sub-Routes
+      // ----------------------------------------------------------------------
       GoRoute(
         path: '/profile',
         parentNavigatorKey: _rootNavigatorKey,
@@ -98,13 +207,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/waiting-room',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) {
+          final apt = state.extra as AppointmentRecord;
+          return buildCedalionTransitionPage(
+            key: state.pageKey,
+            child: ConsultationWaitingRoomScreen(appointment: apt),
+            reducedMotion: reducedMotion,
+          );
+        },
+      ),
+      GoRoute(
         path: '/live-consultation',
         parentNavigatorKey: _rootNavigatorKey,
-        pageBuilder: (context, state) => buildCedalionTransitionPage(
-          key: state.pageKey,
-          child: const LiveConsultationScreen(),
-          reducedMotion: reducedMotion,
-        ),
+        pageBuilder: (context, state) {
+          final session = state.extra as CallSessionModel?;
+          return buildCedalionTransitionPage(
+            key: state.pageKey,
+            child: LiveConsultationScreen(callSession: session),
+            reducedMotion: reducedMotion,
+          );
+        },
       ),
       GoRoute(
         path: '/medical-records',
@@ -137,18 +261,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _CedalionNavShell extends ConsumerWidget {
-  const _CedalionNavShell({required this.navigationShell});
+class _CedalionRoleShell extends ConsumerWidget {
+  const _CedalionRoleShell({
+    required this.navigationShell,
+    required this.destinations,
+  });
+
   final StatefulNavigationShell navigationShell;
+  final List<CedalionNavDestination> destinations;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final a11y = ref.watch(accessibilityProvider);
 
     return Scaffold(
-      body: navigationShell,
+      body: Stack(
+        children: [
+          navigationShell,
+          const IncomingCallBanner(),
+        ],
+      ),
       bottomNavigationBar: CedalionBottomNavBar(
         currentIndex: navigationShell.currentIndex,
+        destinations: destinations,
         reducedMotion: a11y.reducedMotion,
         hapticEnabled: a11y.hapticAlerts,
         onTap: (idx) {

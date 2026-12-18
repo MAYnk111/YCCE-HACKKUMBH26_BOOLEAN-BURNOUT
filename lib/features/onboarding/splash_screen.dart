@@ -7,7 +7,9 @@ import '../../core/animations/cedalion_animations.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
 import '../../core/widgets/cedalion_logo.dart';
+import '../../shared/models/backend_models.dart';
 import '../../shared/providers/app_providers.dart';
+import '../authentication/auth_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -22,9 +24,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 1850), () {
-      if (mounted) context.go('/home');
-    });
+    _timer = Timer(const Duration(milliseconds: 1400), _navigateNext);
+  }
+
+  void _navigateNext() {
+    if (!mounted) return;
+    final auth = ref.read(authControllerProvider);
+    if (auth.status == AuthGateStatus.authenticated) {
+      if (auth.role == UserRole.doctor) {
+        context.go(
+          auth.isVerifiedDoctor ? '/doctor/dashboard' : '/doctor/verify',
+        );
+      } else {
+        context.go('/home');
+      }
+    } else {
+      context.go('/auth');
+    }
   }
 
   @override
@@ -103,7 +119,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                     fontSize: 40,
                     color: CedalionColors.cream,
                   ),
-                ).animate(target: reduce ? 0 : 1).fadeIn(delay: 200.ms, duration: 450.ms),
+                )
+                    .animate(target: reduce ? 0 : 1)
+                    .fadeIn(delay: 200.ms, duration: 450.ms),
                 const SizedBox(height: 8),
                 Text(
                   'Healthcare Without Barriers',
@@ -112,15 +130,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                     color: CedalionColors.goldAccent,
                     fontWeight: FontWeight.w500,
                   ),
-                ).animate(target: reduce ? 0 : 1).fadeIn(delay: 320.ms, duration: 450.ms),
+                )
+                    .animate(target: reduce ? 0 : 1)
+                    .fadeIn(delay: 320.ms, duration: 450.ms),
                 const Spacer(flex: 2),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 40),
                   child: Column(
                     children: [
                       CedalionStatusPill(
-                        label: 'Accessible Clinical Workspace • Demo',
-                        icon: Icons.accessibility_new_rounded,
+                        label: 'Supabase & WebRTC Tele-Health',
+                        icon: Icons.verified_user_outlined,
                         backgroundColor:
                             CedalionColors.primary.withValues(alpha: 0.65),
                       ),
@@ -128,10 +148,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                       TextButton(
                         onPressed: () {
                           _timer?.cancel();
-                          context.go('/home');
+                          _navigateNext();
                         },
                         child: const Text(
-                          'Enter Workspace →',
+                          'Continue →',
                           style: TextStyle(color: CedalionColors.cream),
                         ),
                       ),

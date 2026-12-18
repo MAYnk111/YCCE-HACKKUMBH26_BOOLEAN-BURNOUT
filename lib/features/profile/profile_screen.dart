@@ -7,15 +7,16 @@ import '../../core/theme/cedalion_typography.dart';
 import '../../core/widgets/cedalion_logo.dart';
 import '../../shared/models/accessibility_settings.dart';
 import '../../shared/providers/app_providers.dart';
+import '../authentication/auth_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
     final profile = ref.watch(userProfileProvider);
     final a11y = ref.watch(accessibilityProvider);
-    final firebase = ref.watch(firebaseGatewayProvider);
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
@@ -319,13 +320,11 @@ class ProfileScreen extends ConsumerWidget {
               ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Cloud Backup (Pending Backend)'),
-                subtitle: Text(firebase.statusLabel),
-                value: profile.consentCloudSync,
+                title: const Text('Supabase Cloud Sync'),
+                subtitle: Text('Connected as ${auth.email} (${auth.role.dbValue})'),
+                value: true,
                 activeTrackColor: CedalionColors.goldAccent,
-                onChanged: (v) => ref
-                    .read(userProfileProvider.notifier)
-                    .toggleConsent(cloudSync: v),
+                onChanged: null,
               ),
             ],
           ),
@@ -358,12 +357,12 @@ class ProfileScreen extends ConsumerWidget {
             icon: Icons.manage_accounts_outlined,
             children: [
               _InfoRow(
-                label: 'Sync Architecture',
-                value: firebase.statusLabel,
+                label: 'Backend',
+                value: 'Supabase Auth, Postgres, Realtime & Storage',
               ),
               _InfoRow(
                 label: 'Sign Kit WebView Bridge',
-                value: 'Ready (Pending live Sign Kit server)',
+                value: 'Ready (FastAPI / WebSocket configurable)',
               ),
               const SizedBox(height: 12),
               SizedBox(
@@ -374,7 +373,7 @@ class ProfileScreen extends ConsumerWidget {
                     side: const BorderSide(color: CedalionColors.emergencyRed),
                   ),
                   icon: const Icon(Icons.logout_rounded),
-                  label: const Text('Sign Out of Demo Session'),
+                  label: const Text('Sign Out'),
                   onPressed: () async {
                     final confirm = await showDialog<bool>(
                       context: context,
@@ -382,7 +381,8 @@ class ProfileScreen extends ConsumerWidget {
                         backgroundColor: CedalionColors.darkSurface,
                         title: const Text('Sign out?'),
                         content: const Text(
-                            'Return to the Cedalion welcome screen? Local demo changes remain in memory for this session.'),
+                          'End your authenticated Supabase session on this device?',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(dCtx, false),
@@ -399,7 +399,9 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     );
                     if (confirm == true && context.mounted) {
-                      context.go('/');
+                      await ref
+                          .read(authControllerProvider.notifier)
+                          .signOut();
                     }
                   },
                 ),
