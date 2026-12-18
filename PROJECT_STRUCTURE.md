@@ -1,43 +1,28 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4 Completed)
-After Phase 4 completion on branch `aiml`, the workspace includes the Phase 1–3 foundation plus the PyTorch ISL recognition architectures (`CedalionCTCTransformer`, `TCNBiGRURecognizer`, `BiLSTMRecognizer`), CTC timestamp/confidence decoder, evaluation metrics, reproducible training/eval/benchmark scripts, `MODEL_TRAINING.md`, `MODEL_CARD.md`, and 40 pytest checks:
+## Current State (Phase 5 Completed)
+After Phase 5 completion on branch `aiml`, the workspace includes the Phase 1–4 foundation plus the controlled clinical lexicon, SOV parser, transition filtering, clinical English reconstruction + fidelity verifier, end-to-end `ContinuousClinicalISLPipeline`, `PHASE5_CLINICAL_RECONSTRUCTION.md`, `eval_clinical_reconstruction.py`, and 47 pytest checks:
 
 ```
 ycce_aiml/
-├── MODEL_CARD.md
-├── MODEL_TRAINING.md
-├── ... (Phase 0-3 docs, manifests, pyproject.toml, .env.example, .gitignore)
+├── PHASE5_CLINICAL_RECONSTRUCTION.md
+├── ... (Phase 0-4 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── scripts/
-│   ├── audit_datasets.py
-│   ├── benchmark_ml_architectures.py
-│   ├── download_include.py
-│   ├── download_mediapipe_models.py
-│   ├── eval_isl.py
-│   ├── extract_landmarks.py
-│   ├── prepare_isl_csltr.py
-│   ├── train_isl.py
-│   └── webcam_landmark_preview.py
+│   ├── ...
+│   └── eval_clinical_reconstruction.py
 ├── src/
 │   └── cedalion/
-│       ├── ml/
+│       ├── language/
 │       │   ├── __init__.py
-│       │   ├── dataset.py
-│       │   ├── decoder.py
-│       │   ├── metrics.py
-│       │   ├── models.py
-│       │   ├── sign_recognizer.py
-│       │   ├── trainer.py
-│       │   └── vocabulary.py
-│       └── ... (core, api, schemas, data, vision, language, speech, signkit, safety, rag, agents)
+│       │   ├── clinical_lexicon.py
+│       │   ├── gloss_reconstructor.py
+│       │   ├── pipeline.py
+│       │   ├── sov_parser.py
+│       │   └── text_to_isl.py
+│       └── ... (core, api, schemas, data, vision, ml, speech, signkit, safety, rag, agents)
 └── tests/
-    ├── test_dataset_audit_and_leakage.py
-    ├── test_health_and_config.py
-    ├── test_ml_pipeline.py
-    ├── test_security.py
-    ├── test_translation_and_safety.py
-    ├── test_vision_landmarks.py
-    └── test_websockets.py
+    ├── test_clinical_reconstruction.py
+    ├── ... (Phase 1-4 test suites)
 ```
 
 ---

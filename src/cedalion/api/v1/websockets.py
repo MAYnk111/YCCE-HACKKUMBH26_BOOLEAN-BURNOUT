@@ -132,20 +132,23 @@ async def ws_sign_recognition(websocket: WebSocket) -> None:
                     )
                     continue
 
-                gloss_strs = [t.gloss for t in tokens]
-                english, _ = container.gloss_reconstructor.reconstruct_baseline(gloss_strs)
-                conf_val = confidence if confidence is not None else 0.0
-                needs_conf = container.safety_guard.requires_confirmation(conf_val)
+                recon = container.gloss_reconstructor.reconstruct_clinical(
+                    tokens,
+                    utterance_confidence=confidence,
+                )
                 await websocket.send_json(
                     SignRecognitionWSServerEvent(
-                        type="clarification_required" if needs_conf else "final_translation",
+                        type="clarification_required" if recon.needs_confirmation else "final_translation",
                         session_id=session.session_id,
                         sequence_id=payload.sequence_id,
-                        gloss_sequence=tokens,
-                        clinical_english=english,
-                        confidence=conf_val,
-                        confidence_level=container.safety_guard.classify_confidence(conf_val),
-                        needs_confirmation=needs_conf,
+                        gloss_sequence=recon.gloss_sequence,
+                        clinical_english=recon.clinical_english,
+                        sov_frame=recon.sov_frame,
+                        confidence=recon.confidence,
+                        confidence_level=recon.confidence_level,
+                        needs_confirmation=recon.needs_confirmation,
+                        clarification_prompt=recon.clarification_prompt,
+                        warnings=recon.warnings,
                         model_ready=True,
                     ).model_dump(mode="json")
                 )

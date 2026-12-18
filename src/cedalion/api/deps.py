@@ -52,7 +52,7 @@ class AppContainer:
             ws_manager=WebSocketConnectionManager(),
             landmark_processor=LandmarkProcessor(model_path=mp_model),
             sign_recognizer=recognizer,
-            gloss_reconstructor=GlossReconstructor(),
+            gloss_reconstructor=GlossReconstructor(safety_guard=safety),
             text_to_isl=TextToISLConverter(),
             speech_processor=SpeechProcessor(settings.whisper_model, settings.device),
             signkit_adapter=SignKitAdapter(settings.signkit_dir),

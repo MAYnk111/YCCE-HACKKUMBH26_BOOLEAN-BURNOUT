@@ -1,6 +1,6 @@
 """Schemas for live landmark streaming and continuous ISL recognition WebSockets."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -66,9 +66,11 @@ class SignRecognitionWSServerEvent(BaseModel):
     sequence_id: int | None = None
     gloss_sequence: list[GlossToken] = Field(default_factory=list)
     clinical_english: str | None = None
+    sov_frame: dict[str, Any] = Field(default_factory=dict)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     confidence_level: ConfidenceLevel | None = None
     needs_confirmation: bool = False
     clarification_prompt: str | None = None
+    warnings: list[str] = Field(default_factory=list)
     model_ready: bool = False
     message: str | None = None
