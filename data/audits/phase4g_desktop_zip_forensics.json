@@ -1,0 +1,41 @@
+{
+  "zip_path": "C:\\Users\\ADMIN\\OneDrive\\Desktop\\kcmpdxky7p-1.zip",
+  "zip_size_bytes": 8905445444,
+  "total_central_directory_entries": 1,
+  "directory_entries": 0,
+  "file_entries_tested": 1,
+  "compression_methods": {
+    "8": 1
+  },
+  "passed_entries": 0,
+  "failed_entries": 1,
+  "passed_before_first_failure": 0,
+  "passed_after_first_failure": 0,
+  "failure_span_header_min_offset": 0,
+  "failure_span_end_max_offset": 8905445236,
+  "failure_error_summary": {
+    "error: Error -3 while decompressing data: invalid stored block lengths": 1
+  },
+  "first_recorded_failures": [
+    {
+      "entry_index": 0,
+      "filename": "ISL_CSLRT_Corpus.zip",
+      "compress_type": 8,
+      "file_size": 8905822924,
+      "compress_size": 8905445186,
+      "expected_crc": "0xb4ab63ae",
+      "actual_crc_until_error": "0x192f3250",
+      "bytes_decompressed_before_error": 2967470080,
+      "local_header_sig_ok": true,
+      "header_offset": 0,
+      "compressed_data_offset": 50,
+      "compressed_data_end_offset": 8905445236,
+      "error_type": "error",
+      "error_detail": "Error -3 while decompressing data: invalid stored block lengths",
+      "head_hex": "8cb653702e0cd0a51bdbb69decd83676",
+      "ascii_preview": "..Sp..........6vl..m..m';.m..m.7",
+      "sample_len": 65536,
+      "zero_byte_ratio_sample": 0.0033
+    }
+  ]
+}
