@@ -94,6 +94,7 @@ class WebRtcCallController extends ChangeNotifier {
   Timer? _handshakeRetryTimer;
   Timer? _connectTimeoutTimer;
   RTCSessionDescription? _lastLocalOffer;
+  String? _lastReceivedOfferSdp;
   bool _signalingSubscribed = false;
   bool _hasRemoteDescription = false;
   bool _offerSent = false;
@@ -112,7 +113,7 @@ class WebRtcCallController extends ChangeNotifier {
   WebRtcCallState _state = const WebRtcCallState();
   WebRtcCallState get state => _state;
 
-  bool get isInitiator => session.initiatorId == currentUserId;
+  bool get isInitiator => session.doctorId == currentUserId;
 
   void _updateState(WebRtcCallState next) {
     if (_disposed) return;
@@ -141,10 +142,11 @@ class WebRtcCallController extends ChangeNotifier {
     if (_started || _disposed) return;
     _started = true;
     debugPrint(
-      '[CedalionWebRTC] start() session=${session.id} channel=${session.channelName} '
+      '[CedalionWebRTC] start() appointment=${session.appointmentId} '
+      'session=${session.id} channel=${session.channelName} '
       'doctor=${session.doctorId} patient=${session.patientId} '
       'initiator=${session.initiatorId} currentUser=$currentUserId '
-      'isInitiator=$isInitiator turnConfigured=${AppEnv.instance.hasTurnConfigured}',
+      'isDoctorInitiator=$isInitiator turnConfigured=${AppEnv.instance.hasTurnConfigured}',
     );
     try {
       await localRenderer.initialize();
@@ -253,20 +255,24 @@ class WebRtcCallController extends ChangeNotifier {
         ),
       );
 
-      // 4. Build RTCPeerConnection with Google STUN + optional TURN
+      // 4. Build single RTCPeerConnection with Google STUN + optional TURN
       await _createPeerConnection();
       if (_disposed) return;
 
-      // 5. Start 30-second connection timeout and begin signaling exchange
+      // 5. Start 30-second connection timeout and patient-ready handshake
       _startConnectionTimeout();
       _startHandshakeHeartbeat();
 
-      await _sendSignal('peer_ready', {
-        'user_id': currentUserId,
-        'role': isInitiator ? 'initiator' : 'responder',
-      });
-      if (isInitiator && !_offerSent) {
-        await _enqueueSignal(() => _createAndSendOffer());
+      if (isInitiator) {
+        debugPrint(
+          '[CedalionWebRTC] doctor subscribed; waiting for patient peer_ready before creating offer',
+        );
+        await _sendSignal('doctor_ready', {'user_id': currentUserId});
+      } else {
+        await _sendSignal('peer_ready', {
+          'user_id': currentUserId,
+          'role': 'patient',
+        });
       }
     } catch (e) {
       debugPrint('[CedalionWebRTC] start() error: $e');
@@ -314,6 +320,7 @@ class WebRtcCallController extends ChangeNotifier {
     _localCandidateTypes.clear();
     _remoteCandidateTypes.clear();
     _lastLocalOffer = null;
+    _lastReceivedOfferSdp = null;
     _hasRemoteDescription = false;
     _offerSent = false;
     _offerReceived = false;
@@ -569,7 +576,7 @@ class WebRtcCallController extends ChangeNotifier {
   void _startHandshakeHeartbeat() {
     _handshakeRetryTimer?.cancel();
     _handshakeRetryTimer = Timer.periodic(
-      const Duration(milliseconds: 2500),
+      const Duration(milliseconds: 2000),
       (timer) {
         if (_disposed ||
             _hasRemoteDescription ||
@@ -582,11 +589,13 @@ class WebRtcCallController extends ChangeNotifier {
         if (isInitiator) {
           if (_offerSent && !_answerReceived) {
             _enqueueSignal(() => _resendOfferAndIce());
+          } else if (!_offerSent) {
+            _sendSignal('doctor_ready', {'user_id': currentUserId});
           }
         } else if (!_offerReceived) {
           _sendSignal('peer_ready', {
             'user_id': currentUserId,
-            'role': 'responder',
+            'role': 'patient',
           });
         }
       },
@@ -666,20 +675,22 @@ class WebRtcCallController extends ChangeNotifier {
         .subscribe();
   }
 
-  Future<void> _sendSignal(String type, Map<String, dynamic> data) async {
+  Future<void> _sendSignal(String signalType, Map<String, dynamic> data) async {
     final ch = _signalingChannel;
     if (ch == null || _disposed || !_signalingSubscribed) return;
+    // Note: realtime_client overwrites payload['type'] with 'broadcast' and
+    // payload['event'] with the event name, so use 'signal_type'.
     final res = await ch.sendBroadcastMessage(
       event: 'webrtc_signal',
       payload: {
-        'type': type,
+        'signal_type': signalType,
         'sender_id': currentUserId,
         'call_session_id': session.id,
         'data': data,
       },
     );
     if (res != ChannelResponse.ok) {
-      debugPrint('[CedalionWebRTC] sendBroadcast($type) returned $res');
+      debugPrint('[CedalionWebRTC] sendBroadcast($signalType) returned $res');
     }
   }
 
@@ -688,11 +699,18 @@ class WebRtcCallController extends ChangeNotifier {
     if (payload['sender_id'] == currentUserId) return;
     if (payload['call_session_id'] != session.id) return;
 
-    final type = payload['type'] as String?;
+    final signalType = payload['signal_type'] as String?;
     final data = (payload['data'] as Map?)?.cast<String, dynamic>() ?? {};
-    debugPrint('[CedalionWebRTC] recv signal=$type');
+    debugPrint('[CedalionWebRTC] recv signal=$signalType');
 
-    switch (type) {
+    switch (signalType) {
+      case 'doctor_ready':
+        if (!isInitiator && !_offerReceived) {
+          await _sendSignal('peer_ready', {
+            'user_id': currentUserId,
+            'role': 'patient',
+          });
+        }
       case 'peer_ready':
         if (isInitiator) {
           if (_offerSent && !_hasRemoteDescription) {
@@ -771,11 +789,27 @@ class WebRtcCallController extends ChangeNotifier {
     if (pc == null || _disposed || sdp == null || sdp.isEmpty || type == null) {
       return;
     }
-    if (isInitiator && _offerSent && !_answerReceived) {
-      debugPrint('[CedalionWebRTC] ignoring unexpected offer on initiator');
+    if (isInitiator) {
+      debugPrint('[CedalionWebRTC] ignoring offer on doctor initiator');
+      return;
+    }
+    if (_answerSent && _lastReceivedOfferSdp == sdp) {
+      final localAnswer = await pc.getLocalDescription();
+      if (localAnswer != null && localAnswer.sdp != null) {
+        debugPrint('[CedalionWebRTC] duplicate offer received; resending answer + ${_localIceCandidates.length} ICE');
+        await _sendSignal('answer', {
+          'sdp': localAnswer.sdp,
+          'type': localAnswer.type,
+        });
+        for (final ice in List<Map<String, dynamic>>.from(_localIceCandidates)) {
+          if (_disposed) break;
+          await _sendSignal('ice', ice);
+        }
+      }
       return;
     }
 
+    _lastReceivedOfferSdp = sdp;
     _offerReceived = true;
     debugPrint(
       '[CedalionWebRTC] recv offer type=$type sdpLen=${sdp.length}',
