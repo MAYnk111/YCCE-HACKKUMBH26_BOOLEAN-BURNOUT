@@ -1,6 +1,6 @@
 # Phase 4D — Training Preparation & Validation Report
 
-**Real Continuous ISL-CSLTR Training Status:** **NOT STARTED (`BLOCKED`)** — `0` real ISL-CSLTR videos exist on disk due to Mendeley Cloudflare `HTTP 403`. Per strict scientific integrity rules, no model was trained on synthetic replacement data as an ISL model.
+**Real Continuous ISL-CSLTR Training Status:** **BLOCKED / NOT STARTED** — Mendeley "Download All" file `C:\Users\ADMIN\OneDrive\Desktop\kcmpdxky7p-1.zip` (`8,905,445,444` bytes, SHA-256 `d4fb1f9f899f7204b6608da5ffb2b40a44953942f6fbafc33a4e177f8e688f33`) failed stream decompression (`zlib error -3` / `bsdtar error -3`) when unpacking `ISL_CSLRT_Corpus.zip`, so `0` valid ISL-CSLTR videos or extracted `.npz` landmarks exist on disk. Per strict readiness and scientific integrity rules, real model training was NOT started and OpenHands SL-GCN weights were NOT touched.
 
 ---
 

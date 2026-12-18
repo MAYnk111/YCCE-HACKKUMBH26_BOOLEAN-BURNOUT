@@ -1,6 +1,6 @@
 # Phase 4D — Signer-Independent Split & Leakage Report
 
-**Status:** Splitting implementation verified by unit tests; **real ISL-CSLTR splits pending archive download**.
+**Status:** Splitting implementation verified by unit tests; **real ISL-CSLTR splits BLOCKED** (manual `kcmpdxky7p-1.zip` archive failed integrity/decompression `-3` before extraction, so `0` videos/signers exist on disk).
 
 ---
 

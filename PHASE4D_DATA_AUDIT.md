@@ -1,6 +1,6 @@
 # Phase 4D — ISL-CSLTR Dataset Audit Report
 
-**Status:** **BLOCKED PENDING RAW ARCHIVE DOWNLOAD** (`0` actual ISL-CSLTR videos on disk)  
+**Status:** **BLOCKED — CORRUPT OUTER CONTAINER STREAM** (`C:\Users\ADMIN\OneDrive\Desktop\kcmpdxky7p-1.zip` failed zlib/bsdtar `-3` decompression before inner `ISL_CSLRT_Corpus.zip` could pass SHA-256 verification; `0` extracted ISL-CSLTR videos or annotations on disk)  
 **Audit Tooling Ready:** [`src/cedalion/ml/phase4d_prep.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/src/cedalion/ml/phase4d_prep.py), [`scripts/prepare_isl_csltr.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/scripts/prepare_isl_csltr.py), [`tests/test_phase4d_training_pipeline.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/tests/test_phase4d_training_pipeline.py)
 
 ---
