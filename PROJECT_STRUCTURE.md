@@ -1,26 +1,27 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 6 Completed)
-After Phase 6 completion on branch `aiml`, the workspace includes the Phase 1–5 foundation plus the cloned Sign-Kit repository (`external/Sign-Kit/`, gitignored), `src/cedalion/signkit/` (`registry.py`, `adapter.py`, `player.html`), `/api/v1/ai/signkit/*` endpoints, `SIGN_KIT_INTEGRATION.md`, `SIGN_VOCABULARY_COVERAGE.md`, and 55 pytest checks:
+## Current State (Phase 7 Completed)
+After Phase 7 completion on branch `aiml`, the workspace includes the Phase 1–6 foundation plus Faster-Whisper STT (`audio_utils.py`, `speech_processor.py`, `speech/pipeline.py`), upgraded clinical `TextToISLConverter`, `POST /api/v1/ai/speech/transcribe-to-isl`, full `/ws/speech` audio streaming, doctor mic controls in `player.html`, `PHASE7_SPEECH_TO_ISL.md`, `benchmark_speech_to_isl.py`, and 60 pytest checks:
 
 ```
 ycce_aiml/
-├── SIGN_KIT_INTEGRATION.md
-├── SIGN_VOCABULARY_COVERAGE.md
-├── ... (Phase 0-5 docs, manifests, pyproject.toml, .env.example, .gitignore)
-├── external/Sign-Kit/               # Cloned Sign-Kit repo + local three@0.136.0 vendor (gitignored)
+├── PHASE7_SPEECH_TO_ISL.md
+├── ... (Phase 0-6 docs, manifests, pyproject.toml, .env.example, .gitignore)
+├── scripts/
+│   ├── ...
+│   └── benchmark_speech_to_isl.py
 ├── src/
 │   └── cedalion/
-│       ├── api/v1/signkit.py        # /vocabulary, /playback-plan, /player, /assets/{avatar}.glb
-│       ├── signkit/
+│       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
+│       ├── speech/
 │       │   ├── __init__.py
-│       │   ├── adapter.py
-│       │   ├── player.html
-│       │   └── registry.py
-│       └── ... (core, api, schemas, data, vision, ml, language, speech, safety, rag, agents)
+│       │   ├── audio_utils.py
+│       │   ├── pipeline.py
+│       │   └── speech_processor.py
+│       └── ... (core, api, schemas, data, vision, ml, language, signkit, safety, rag, agents)
 └── tests/
-    ├── test_signkit_integration.py
-    ├── ... (Phase 1-5 test suites)
+    ├── test_speech_to_isl.py
+    ├── ... (Phase 1-6 test suites)
 ```
 
 ---

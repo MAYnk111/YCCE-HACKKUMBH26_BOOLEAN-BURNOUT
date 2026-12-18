@@ -11,10 +11,10 @@
 - [~] Multi-sign sequence recognition (beyond isolated single-sign classification) — *Dual-head isolated + CTC sequence architecture (`transformer`/`bigru`/`bilstm`) implemented & tested*
 - [x] ISL Subject-Object-Verb (SOV) grammar handling — *Implemented in `src/cedalion/language/sov_parser.py` and `gloss_reconstructor.py`*
 - [x] Clinical English reconstruction preserving negation, symptoms, body location, and duration — *Verified `15/15` on held-out clinical phrase manifest (`verify_clinical_fidelity`)*
-- [ ] Doctor microphone speech recognition (live streaming / low-latency)
-- [ ] Doctor-facing transcript and TTS spoken output
-- [ ] Patient-facing synchronized high-contrast captions
-- [ ] Patient-facing signed avatar output via Sign Kit (real playback, verified animation IDs only)
+- [~] Doctor microphone speech recognition (live streaming / low-latency) — *Faster-Whisper `base.en` CUDA/CPU STT (`86.7 ms` mean), audio decoding, noise/silence detection, `/ws/speech`, `/speech/transcribe-to-isl`, and browser `MediaRecorder` mic controls implemented; physical mic test pending mic hardware*
+- [x] Doctor-facing transcript and TTS spoken output — *Offline `pyttsx3` WAV TTS (`synthesize_wav`) and STT transcript confidence output implemented*
+- [x] Patient-facing synchronized high-contrast captions — *Implemented & browser-verified in `player.html` and `/ws/speech`*
+- [x] Patient-facing signed avatar output via Sign Kit (real playback, verified animation IDs only) — *Browser-verified Three.js `0.136.0` playback of `ybot.glb`/`xbot.glb` for `HOME`, `PERSON`, `TIME`, `YOU` with safe fallback*
 - [ ] Confidence thresholds and human confirmation/clarification for uncertain clinical translations
 - [ ] Live two-machine WebRTC demonstration (Machine 1 Patient ↔ Machine 2 Doctor)
 
@@ -64,7 +64,7 @@
 - [x] **Phase 4:** AI/ML model for ISL recognition (`CedalionCTCTransformer`, `TCNBiGRURecognizer`, `BiLSTMRecognizer`, CTC timestamp/confidence decoder, training/eval scripts, RTX 4050 GPU benchmarked; real-dataset training pending video downloads)
 - [x] **Phase 5:** Continuous ISL & clinical language reconstruction (controlled clinical lexicon, transition filtering, SOV parser, deterministic + fidelity-checked LLM reconstruction, 15/15 clinical phrase evaluation)
 - [x] **Phase 6:** Sign Kit integration (`external/Sign-Kit` audited, `registry.py` + `adapter.py` + Three.js `0.136.0` player with Play/Pause/Resume/Replay + synchronized captions & head/neck cues)
-- [ ] **Phase 7:** Doctor speech to patient signed output
+- [x] **Phase 7:** Doctor speech to patient signed output (`faster-whisper` `base.en` CUDA STT, `pyttsx3` TTS, clinical English-to-ISL preserving dosage/duration/negation/questions, `/speech/transcribe-to-isl`, `/ws/speech`, mic controls in `player.html`)
 - [ ] **Phase 8:** LangChain, LangGraph & RAG
 - [ ] **Phase 9:** Smart Care Memos & clinical workflow
 - [ ] **Phase 10:** Pain location & accessibility features

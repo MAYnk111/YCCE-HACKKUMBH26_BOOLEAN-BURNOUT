@@ -18,6 +18,7 @@ from cedalion.schemas.sign_recognition import (
     SignRecognitionWSServerEvent,
 )
 from cedalion.schemas.speech import SpeechWSClientEvent, SpeechWSServerEvent
+from cedalion.speech.pipeline import DoctorSpeechToISLPipeline
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["websockets"])
@@ -178,6 +179,14 @@ async def ws_speech(websocket: WebSocket) -> None:
         requested_session_id=requested_sid,
     )
     token_ctx = session_id_ctx.set(session.session_id)
+    container.speech_processor.start_session(session.session_id)
+    speech_pipeline = DoctorSpeechToISLPipeline(
+        container.speech_processor,
+        container.text_to_isl,
+        container.signkit_adapter,
+    )
+    stream_encoding = "pcm_s16le"
+    stream_sr = 16000
 
     try:
         await websocket.send_json(
@@ -217,6 +226,9 @@ async def ws_speech(websocket: WebSocket) -> None:
                     ).model_dump(mode="json")
                 )
             elif payload.type in {"session_start", "audio_config"}:
+                stream_encoding = payload.encoding
+                stream_sr = payload.sample_rate_hz
+                container.speech_processor.start_session(session.session_id)
                 await websocket.send_json(
                     SpeechWSServerEvent(
                         type="session_ack",
@@ -224,7 +236,7 @@ async def ws_speech(websocket: WebSocket) -> None:
                         sequence_id=payload.sequence_id,
                         stt_ready=container.speech_processor.is_stt_ready,
                         signkit_ready=container.signkit_adapter.is_ready,
-                        message=f"Speech stream configured ({payload.sample_rate_hz} Hz, {payload.encoding}).",
+                        message=f"Speech stream configured ({stream_sr} Hz, {stream_encoding}).",
                     ).model_dump(mode="json")
                 )
             elif payload.type == "audio_chunk":
@@ -242,7 +254,13 @@ async def ws_speech(websocket: WebSocket) -> None:
                     continue
                 try:
                     audio_bytes = base64.b64decode(payload.audio_b64, validate=True)
-                except Exception:
+                    container.speech_processor.push_audio_chunk(
+                        session.session_id,
+                        audio_bytes,
+                        encoding=payload.encoding or stream_encoding,
+                        sample_rate_hz=payload.sample_rate_hz or stream_sr,
+                    )
+                except Exception as exc:
                     await websocket.send_json(
                         SpeechWSServerEvent(
                             type="error",
@@ -250,29 +268,43 @@ async def ws_speech(websocket: WebSocket) -> None:
                             sequence_id=payload.sequence_id,
                             stt_ready=container.speech_processor.is_stt_ready,
                             signkit_ready=container.signkit_adapter.is_ready,
-                            message="Invalid base64 audio_b64 payload.",
+                            message=f"Invalid audio_chunk payload: {exc}",
                         ).model_dump(mode="json")
                     )
                     continue
 
-                transcript = container.speech_processor.transcribe_chunk(
-                    audio_bytes, sample_rate_hz=payload.sample_rate_hz
-                )
-                await websocket.send_json(
-                    SpeechWSServerEvent(
-                        type="stt_partial",
-                        session_id=session.session_id,
-                        sequence_id=payload.sequence_id,
-                        transcript=transcript,
-                        stt_ready=container.speech_processor.is_stt_ready,
-                        signkit_ready=container.signkit_adapter.is_ready,
-                        message=(
-                            None
-                            if container.speech_processor.is_stt_ready
-                            else "Audio chunk received; Faster-Whisper STT model scheduled for Phase 7."
-                        ),
-                    ).model_dump(mode="json")
-                )
+                buf_audio = container.speech_processor.get_session_audio(session.session_id)
+                if container.speech_processor.is_stt_ready and len(buf_audio) >= 8000:
+                    stt = container.speech_processor.transcribe_waveform(buf_audio)
+                    await websocket.send_json(
+                        SpeechWSServerEvent(
+                            type="stt_partial",
+                            session_id=session.session_id,
+                            sequence_id=payload.sequence_id,
+                            transcript=stt.text or None,
+                            confidence=stt.confidence,
+                            is_uncertain=stt.is_uncertain,
+                            warnings=stt.warnings,
+                            stt_ready=True,
+                            signkit_ready=container.signkit_adapter.is_ready,
+                        ).model_dump(mode="json")
+                    )
+                else:
+                    await websocket.send_json(
+                        SpeechWSServerEvent(
+                            type="stt_partial",
+                            session_id=session.session_id,
+                            sequence_id=payload.sequence_id,
+                            transcript=None,
+                            stt_ready=container.speech_processor.is_stt_ready,
+                            signkit_ready=container.signkit_adapter.is_ready,
+                            message=(
+                                "Buffering audio chunk."
+                                if container.speech_processor.is_stt_ready
+                                else "Audio chunk received; Faster-Whisper STT model not loaded in this environment."
+                            ),
+                        ).model_dump(mode="json")
+                    )
             elif payload.type == "transcript_input":
                 if not payload.text or not payload.text.strip():
                     await websocket.send_json(
@@ -286,34 +318,69 @@ async def ws_speech(websocket: WebSocket) -> None:
                         ).model_dump(mode="json")
                     )
                     continue
-                conversion = container.text_to_isl.convert(payload.text)
-                animations, _ = container.signkit_adapter.map_glosses(conversion.glosses)
+                res = speech_pipeline.process_text(payload.text)
+                plan = res.playback_plan
                 await websocket.send_json(
                     SpeechWSServerEvent(
                         type="patient_signed_output",
                         session_id=session.session_id,
                         sequence_id=payload.sequence_id,
-                        transcript=payload.text.strip(),
-                        caption_text=conversion.high_contrast_caption,
-                        isl_glosses=conversion.glosses,
-                        animations=animations,
+                        transcript=res.transcript,
+                        confidence=1.0,
+                        is_uncertain=False,
+                        caption_text=plan.caption_text if plan else res.transcript,
+                        isl_glosses=res.conversion.glosses if res.conversion else [],
+                        non_manual_cues=res.conversion.non_manual_cues if res.conversion else [],
+                        clinical_slots=res.conversion.clinical_slots if res.conversion else {},
+                        animations=plan.steps if plan else [],
+                        missing_glosses=plan.missing_glosses if plan else [],
+                        coverage_ratio=plan.coverage_ratio if plan else 0.0,
+                        warnings=res.warnings,
                         stt_ready=container.speech_processor.is_stt_ready,
                         signkit_ready=container.signkit_adapter.is_ready,
                     ).model_dump(mode="json")
                 )
             elif payload.type == "end_of_speech":
-                await websocket.send_json(
-                    SpeechWSServerEvent(
-                        type="stt_final",
-                        session_id=session.session_id,
-                        sequence_id=payload.sequence_id,
-                        stt_ready=container.speech_processor.is_stt_ready,
-                        signkit_ready=container.signkit_adapter.is_ready,
-                        message="End of speech acknowledged.",
-                    ).model_dump(mode="json")
-                )
+                buf_audio = container.speech_processor.get_session_audio(session.session_id)
+                if len(buf_audio) > 0 and container.speech_processor.is_stt_ready:
+                    res = speech_pipeline.process_waveform(buf_audio)
+                    plan = res.playback_plan
+                    await websocket.send_json(
+                        SpeechWSServerEvent(
+                            type="patient_signed_output" if plan else "stt_final",
+                            session_id=session.session_id,
+                            sequence_id=payload.sequence_id,
+                            transcript=res.transcript,
+                            confidence=res.stt_confidence,
+                            is_uncertain=res.is_uncertain,
+                            caption_text=plan.caption_text if plan else res.transcript,
+                            isl_glosses=res.conversion.glosses if res.conversion else [],
+                            non_manual_cues=res.conversion.non_manual_cues if res.conversion else [],
+                            clinical_slots=res.conversion.clinical_slots if res.conversion else {},
+                            animations=plan.steps if plan else [],
+                            missing_glosses=plan.missing_glosses if plan else [],
+                            coverage_ratio=plan.coverage_ratio if plan else 0.0,
+                            warnings=res.warnings,
+                            stt_ready=True,
+                            signkit_ready=container.signkit_adapter.is_ready,
+                            message=None if res.transcript else "No speech transcribed from audio.",
+                        ).model_dump(mode="json")
+                    )
+                else:
+                    await websocket.send_json(
+                        SpeechWSServerEvent(
+                            type="stt_final",
+                            session_id=session.session_id,
+                            sequence_id=payload.sequence_id,
+                            stt_ready=container.speech_processor.is_stt_ready,
+                            signkit_ready=container.signkit_adapter.is_ready,
+                            message="End of speech acknowledged.",
+                        ).model_dump(mode="json")
+                    )
+                container.speech_processor.start_session(session.session_id)
     except WebSocketDisconnect:
         logger.info("Client disconnected from ws/speech")
     finally:
+        container.speech_processor.end_session(session.session_id)
         container.ws_manager.disconnect(session.session_id)
         session_id_ctx.reset(token_ctx)

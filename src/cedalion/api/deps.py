@@ -46,6 +46,16 @@ class AppContainer:
         best_ckpt = settings.checkpoints_dir / "best.pt"
         if best_ckpt.is_file():
             recognizer.load_checkpoint(best_ckpt)
+        whisper_dir = settings.whisper_download_dir or (
+            settings.data_dir / "models" / "whisper"
+        )
+        speech_proc = SpeechProcessor(
+            settings.whisper_model,
+            settings.device,
+            download_root=whisper_dir,
+        )
+        if speech_proc.has_local_model_cache():
+            speech_proc.load_model(local_files_only=True)
         return cls(
             settings=settings,
             auth_verifier=FirebaseAuthVerifier(settings),
@@ -54,7 +64,7 @@ class AppContainer:
             sign_recognizer=recognizer,
             gloss_reconstructor=GlossReconstructor(safety_guard=safety),
             text_to_isl=TextToISLConverter(),
-            speech_processor=SpeechProcessor(settings.whisper_model, settings.device),
+            speech_processor=speech_proc,
             signkit_adapter=SignKitAdapter(settings.signkit_dir),
             safety_guard=safety,
             rag_retriever=ClinicalRAGRetriever(),

@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     checkpoints_dir: Path = Path("./checkpoints")
     signkit_dir: Path = Path("./external/Sign-Kit")
     mediapipe_model_path: Path | None = None
+    whisper_download_dir: Path | None = None
 
     # Confidence thresholds for clinical translation safety
     confidence_high: float = Field(default=0.80, ge=0.0, le=1.0)
@@ -56,7 +57,7 @@ class Settings(BaseSettings):
     # Downstream ML / LLM / Speech settings (activated in later phases)
     llm_provider: str = "gemini"
     llm_model: str = "gemini-2.5-flash"
-    whisper_model: str = "small"
+    whisper_model: str = "base.en"
     device: str = "cuda"
 
     # WebSocket operational limits
