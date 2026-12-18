@@ -1,7 +1,7 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4C.4 Two-Sided Hackathon Demo Added)
-After Phase 4C.4 on branch `aiml`, the workspace includes isolated consultation room routing (`api/consultation_hub.py`, `schemas/consultation_live.py`, `WS /ws/consultation/{id}`), dedicated Patient and Doctor web UIs (`signkit/patient.html`, `signkit/doctor.html`, launcher `/api/v1/ai/demo`), editable STT (`POST /speech/transcribe`), Judge Demo Mode prepared samples & reset, `scripts/benchmark_phase4c4_e2e.py`, `data/audits/phase4c4_e2e_latency.json`, `PHASE4C4_DEMO_AUDIT.md`, `PHASE4C4_IMPLEMENTATION.md`, `PHASE4C4_E2E_TEST_REPORT.md`, `JUDGE_DEMO_RUNBOOK.md`, and `tests/test_phase4c4_two_sided_demo.py`:
+## Current State (Phase 4D Data Preparation, Resume Training & Live Demo Isolation Added)
+On branch `aiml`, Phase 4D adds ISL-CSLTR audit/signer-independent split & CTC manifest validation ([`ml/phase4d_prep.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/src/cedalion/ml/phase4d_prep.py)), checkpoint resume/periodic saving/VRAM headroom guards ([`ml/trainer.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/src/cedalion/ml/trainer.py), [`scripts/prepare_isl_csltr.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/scripts/prepare_isl_csltr.py), [`scripts/train_isl.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/scripts/train_isl.py)), live-demo isolation validation ([`scripts/verify_phase4d_isolation_and_sanity.py`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/scripts/verify_phase4d_isolation_and_sanity.py), `data/audits/phase4d_sanity_and_isolation.json`), [`run_cedalion_demo.ps1`](file:///c:/Users/ADMIN/OneDrive/Desktop/ycce_aiml/run_cedalion_demo.ps1), `tests/test_phase4d_training_pipeline.py`, and the five `PHASE4D_*.md` reports:
 
 ```
 ycce_aiml/

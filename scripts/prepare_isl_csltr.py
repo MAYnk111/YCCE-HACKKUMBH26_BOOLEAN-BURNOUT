@@ -10,10 +10,9 @@ from pathlib import Path
 
 from cedalion.data.isl_csltr import (
     build_unified_dataset_manifest,
-    parse_isl_csltr_annotations,
     safe_extract_zip,
-    validate_video_readable,
 )
+from cedalion.ml.phase4d_prep import audit_and_split_isl_csltr
 
 EXPECTED_SHA256 = "1a849c89c1d53b7e9ce43dc24f6d4f0afd95e707bf256febc26716782b736686"
 EXPECTED_SIZE_BYTES = 8905822924
@@ -30,21 +29,30 @@ def main() -> int:
     parser.add_argument("--manifest-out", type=Path, default=None, help="Optional JSON manifest output path.")
     args = parser.parse_args()
 
-    zip_path = args.data_dir / "isl_csltr" / "zips" / "ISL_CSLRT_Corpus.zip"
+    candidate_zips = [
+        args.data_dir / "datasets" / "isl_csltr" / "zips" / "ISL_CSLRT_Corpus.zip",
+        args.data_dir / "datasets" / "isl_csltr" / "ISL_CSLRT_Corpus.zip",
+        args.data_dir / "isl_csltr" / "zips" / "ISL_CSLRT_Corpus.zip",
+    ]
+    zip_path = next((p for p in candidate_zips if p.exists()), candidate_zips[0])
     if not zip_path.exists():
         print(
-            f"Archive not found at {zip_path}.\n"
-            "Because Mendeley direct downloads are protected by a Cloudflare browser challenge (HTTP 403),\n"
-            "download ISL_CSLRT_Corpus.zip via browser from https://data.mendeley.com/datasets/kcmpdxky7p/1\n"
-            f"and save it to: {zip_path}",
+            "Archive not found in:\n  - " + "\n  - ".join(str(p) for p in candidate_zips) + "\n"
+            "Because Mendeley direct downloads are protected by a Cloudflare anti-bot challenge (HTTP 403),\n"
+            "download ISL_CSLRT_Corpus.zip manually via browser from https://data.mendeley.com/datasets/kcmpdxky7p/1\n"
+            f"and save it to: {args.data_dir / 'datasets' / 'isl_csltr' / 'zips' / 'ISL_CSLRT_Corpus.zip'}",
             file=sys.stderr,
         )
         return 1
 
+    use_datasets_root = "datasets" in zip_path.parts
+    root_dir = (args.data_dir / "datasets" / "isl_csltr") if use_datasets_root else (args.data_dir / "isl_csltr")
+    raw_dir = root_dir / "raw"
+
     try:
         res = safe_extract_zip(
             zip_path,
-            args.data_dir / "isl_csltr" / "raw",
+            raw_dir,
             expected_sha256=EXPECTED_SHA256,
             expected_size_bytes=EXPECTED_SIZE_BYTES,
             force=False,
@@ -54,28 +62,26 @@ def main() -> int:
         return 2
 
     print(f"[VERIFIED] {zip_path} status={res['status']}")
-    raw_dir = args.data_dir / "isl_csltr" / "raw"
-    parsed = parse_isl_csltr_annotations(raw_dir)
-    enriched: list[dict[str, object]] = []
-    for item in parsed:
-        chk = validate_video_readable(Path(str(item["video_path"])))
-        enriched.append(
-            {
-                **item,
-                "split": "unassigned",
-                "frame_count": chk.frame_count,
-                "video_quality_status": chk.status,
-                "landmark_extraction_status": "pending",
-                "reviewer_verification_status": "source_dataset_annotation",
-                "consent_status": "public_cc_by_4_0",
-            }
-        )
-
+    audit_result = audit_and_split_isl_csltr(raw_dir)
+    enriched = [
+        {
+            **r,
+            "landmark_extraction_status": "pending",
+            "reviewer_verification_status": "source_dataset_annotation",
+            "consent_status": "public_cc_by_4_0",
+        }
+        for r in audit_result["records"]
+    ]
     manifest = build_unified_dataset_manifest(enriched)
-    out_path = args.manifest_out or (args.data_dir / "isl_csltr" / "metadata" / "isl_csltr_manifest.json")
+    out_path = args.manifest_out or (root_dir / "metadata" / "isl_csltr_manifest.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(f"Parsed {len(enriched)} ISL-CSLTR video(s) -> {out_path}")
+    audit_out = root_dir / "metadata" / "isl_csltr_audit.json"
+    audit_out.write_text(json.dumps(audit_result, indent=2), encoding="utf-8")
+    print(
+        f"Parsed {len(enriched)} usable ISL-CSLTR video(s) -> {out_path} "
+        f"(split_status={audit_result['split_status']}, splits={audit_result.get('split_counts')})"
+    )
     return 0
 
 

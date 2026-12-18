@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -31,6 +32,27 @@ class TrainConfig:
     use_amp: bool = True
     seed: int = 42
     device: str = "cuda"
+    save_every_epochs: int = 0
+    min_free_vram_mb: int = 0
+    allow_cpu_fallback_on_low_vram: bool = True
+
+
+def query_cuda_vram_mb() -> dict[str, float]:
+    """Inspect free/total/used GPU VRAM in MiB on device 0 without allocating tensors."""
+    if not torch.cuda.is_available():
+        return {"available": 0.0, "free_mb": 0.0, "total_mb": 0.0, "used_mb": 0.0}
+    try:
+        free_b, total_b = torch.cuda.mem_get_info(0)
+        free_mb = round(free_b / (1024.0 * 1024.0), 2)
+        total_mb = round(total_b / (1024.0 * 1024.0), 2)
+        return {
+            "available": 1.0,
+            "free_mb": free_mb,
+            "total_mb": total_mb,
+            "used_mb": round(total_mb - free_mb, 2),
+        }
+    except Exception:  # noqa: BLE001
+        return {"available": 0.0, "free_mb": 0.0, "total_mb": 0.0, "used_mb": 0.0}
 
 
 class EarlyStopping:
@@ -64,19 +86,32 @@ def save_checkpoint(
     epoch: int,
     val_loss: float,
     metrics: dict[str, object],
+    optimizer: torch.optim.Optimizer | None = None,
+    scheduler: object | None = None,
+    scaler: object | None = None,
+    early_stop_best_loss: float | None = None,
+    early_stop_counter: int = 0,
+    history: list[dict[str, object]] | None = None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            "model_state_dict": model.state_dict(),
-            "model_config": model_config.to_dict(),
-            "vocabulary": vocab.to_dict(),
-            "epoch": epoch,
-            "val_loss": val_loss,
-            "metrics": metrics,
-        },
-        path,
-    )
+    payload: dict[str, object] = {
+        "model_state_dict": model.state_dict(),
+        "model_config": model_config.to_dict(),
+        "vocabulary": vocab.to_dict(),
+        "epoch": epoch,
+        "val_loss": val_loss,
+        "metrics": metrics,
+        "early_stop_best_loss": early_stop_best_loss,
+        "early_stop_counter": early_stop_counter,
+        "history": history or [],
+    }
+    if optimizer is not None:
+        payload["optimizer_state_dict"] = optimizer.state_dict()
+    if scheduler is not None and hasattr(scheduler, "state_dict"):
+        payload["scheduler_state_dict"] = scheduler.state_dict()
+    if scaler is not None and hasattr(scaler, "state_dict"):
+        payload["scaler_state_dict"] = scaler.state_dict()
+    torch.save(payload, path)
 
 
 def load_model_checkpoint(
@@ -185,12 +220,26 @@ def train_model(
     train_loader: DataLoader,
     val_loader: DataLoader,
     checkpoint_dir: Path,
+    *,
+    resume_from: Path | None = None,
 ) -> dict[str, object]:
-    """Train model with AdamW, AMP (on CUDA), early stopping, and best checkpoint saving."""
+    """Train model with AdamW, AMP (on CUDA), VRAM isolation guard, early stopping, and resume."""
     torch.manual_seed(train_config.seed)
     np.random.seed(train_config.seed)
 
+    vram_before = query_cuda_vram_mb()
+    vram_guard_note: str | None = None
     use_cuda = train_config.device == "cuda" and torch.cuda.is_available()
+    if use_cuda and train_config.min_free_vram_mb > 0 and vram_before["free_mb"] < train_config.min_free_vram_mb:
+        msg = (
+            f"Free VRAM {vram_before['free_mb']} MiB < required min_free_vram_mb={train_config.min_free_vram_mb} MiB; "
+            "protecting live demo priority."
+        )
+        if not train_config.allow_cpu_fallback_on_low_vram:
+            raise RuntimeError(msg)
+        use_cuda = False
+        vram_guard_note = f"{msg} Fell back to CPU."
+
     device = torch.device("cuda" if use_cuda else "cpu")
     amp_enabled = use_cuda and train_config.use_amp
 
@@ -207,14 +256,51 @@ def train_model(
     early_stopper = EarlyStopping(patience=train_config.patience, min_delta=train_config.min_delta)
 
     history: list[dict[str, object]] = []
-    best_path = checkpoint_dir / "best.pt"
-    last_path = checkpoint_dir / "last.pt"
+    start_epoch = 1
     best_metrics: dict[str, object] = {}
 
-    for epoch in range(1, train_config.epochs + 1):
+    if resume_from is not None and resume_from.is_file():
+        resume_payload = torch.load(resume_from, map_location=device, weights_only=False)
+        model.load_state_dict(resume_payload["model_state_dict"])
+        if "optimizer_state_dict" in resume_payload:
+            optimizer.load_state_dict(resume_payload["optimizer_state_dict"])
+        if "scheduler_state_dict" in resume_payload:
+            scheduler.load_state_dict(resume_payload["scheduler_state_dict"])
+        if amp_enabled and "scaler_state_dict" in resume_payload and resume_payload["scaler_state_dict"]:
+            scaler.load_state_dict(resume_payload["scaler_state_dict"])
+        start_epoch = int(resume_payload.get("epoch", 0)) + 1
+        early_stopper.best_loss = resume_payload.get("early_stop_best_loss")
+        early_stopper.counter = int(resume_payload.get("early_stop_counter", 0))
+        history = list(resume_payload.get("history", []))
+        if isinstance(resume_payload.get("metrics"), dict):
+            best_metrics = dict(resume_payload["metrics"])
+
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    (checkpoint_dir / "experiment_config.json").write_text(
+        json.dumps(
+            {
+                "model_config": model_config.to_dict(),
+                "train_config": asdict(train_config),
+                "resolved_device": str(device),
+                "amp_enabled": amp_enabled,
+                "vram_before_mb": vram_before,
+                "vram_guard_note": vram_guard_note,
+                "resumed_from": str(resume_from) if resume_from else None,
+                "start_epoch": start_epoch,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    best_path = checkpoint_dir / "best.pt"
+    last_path = checkpoint_dir / "last.pt"
+
+    for epoch in range(start_epoch, train_config.epochs + 1):
         model.train()
         train_loss_sum = 0.0
         train_steps = 0
+        nonfinite_skipped = 0
 
         for batch in train_loader:
             feats = batch["features"].to(device)
@@ -231,6 +317,10 @@ def train_model(
                     ce_loss_fn=ce_loss_fn,
                     device=device,
                 )
+
+            if not torch.isfinite(loss):
+                nonfinite_skipped += 1
+                continue
 
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
@@ -253,6 +343,16 @@ def train_model(
         )
 
         is_best = early_stopper.step(val_loss)
+        history.append(
+            {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "val_loss": val_loss,
+                "nonfinite_skipped": nonfinite_skipped,
+                "val_metrics": val_metrics,
+            }
+        )
+
         if is_best:
             best_metrics = val_metrics
             save_checkpoint(
@@ -263,6 +363,12 @@ def train_model(
                 epoch=epoch,
                 val_loss=val_loss,
                 metrics=val_metrics,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                scaler=scaler if amp_enabled else None,
+                early_stop_best_loss=early_stopper.best_loss,
+                early_stop_counter=early_stopper.counter,
+                history=history,
             )
 
         save_checkpoint(
@@ -273,18 +379,49 @@ def train_model(
             epoch=epoch,
             val_loss=val_loss,
             metrics=val_metrics,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            scaler=scaler if amp_enabled else None,
+            early_stop_best_loss=early_stopper.best_loss,
+            early_stop_counter=early_stopper.counter,
+            history=history,
         )
-        history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss, "val_metrics": val_metrics})
+        if train_config.save_every_epochs > 0 and (epoch % train_config.save_every_epochs == 0):
+            save_checkpoint(
+                checkpoint_dir / f"epoch_{epoch}.pt",
+                model=model,
+                model_config=model_config,
+                vocab=vocab,
+                epoch=epoch,
+                val_loss=val_loss,
+                metrics=val_metrics,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                scaler=scaler if amp_enabled else None,
+                early_stop_best_loss=early_stopper.best_loss,
+                early_stop_counter=early_stopper.counter,
+                history=history,
+            )
+
+        (checkpoint_dir / "training_history.json").write_text(
+            json.dumps(history, indent=2),
+            encoding="utf-8",
+        )
         if early_stopper.should_stop:
             break
 
+    vram_after = query_cuda_vram_mb()
     return {
         "device": str(device),
         "amp_enabled": amp_enabled,
+        "vram_before_mb": vram_before,
+        "vram_after_mb": vram_after,
+        "vram_guard_note": vram_guard_note,
         "epochs_completed": len(history),
         "best_val_loss": early_stopper.best_loss,
         "best_metrics": best_metrics,
         "best_checkpoint": str(best_path),
+        "last_checkpoint": str(last_path),
         "history": history,
         "train_config": asdict(train_config),
         "model_config": model_config.to_dict(),

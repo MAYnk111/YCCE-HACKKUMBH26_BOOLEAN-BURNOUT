@@ -1,0 +1,107 @@
+{
+  "purpose": "SYNTHETIC_PIPELINE_SANITY_CHECK_AND_LIVE_DEMO_ISOLATION_ONLY",
+  "real_isl_csltr_training_started": false,
+  "blocker": "Mendeley ISL_CSLRT_Corpus.zip HTTP 403 Cloudflare anti-bot challenge",
+  "manifest_validation": {
+    "manifest_path": "C:\\Users\\ADMIN\\cedalion_data\\experiments\\phase4d\\pipeline_sanity_check\\sanity_manifest.json",
+    "total_samples": 2,
+    "valid_samples": 2,
+    "issue_count": 0,
+    "issues": [],
+    "vocab_size": 4,
+    "path_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "val_test": 0
+    },
+    "signer_overlaps": {
+      "train_val": 0,
+      "train_test": 0,
+      "val_test": 0
+    },
+    "passed": true
+  },
+  "vram_before_mb": {
+    "available": 1.0,
+    "free_mb": 5080.0,
+    "total_mb": 6140.5,
+    "used_mb": 1060.5
+  },
+  "vram_during_after_mb": {
+    "available": 1.0,
+    "free_mb": 5012.0,
+    "total_mb": 6140.5,
+    "used_mb": 1128.5
+  },
+  "sanity_device_used": "cuda",
+  "epoch1_train_loss": 14.5328,
+  "epoch12_train_loss": 1.6228,
+  "resumed_epoch18_train_loss": 1.6263,
+  "sanity_eval_ger": {
+    "num_sequences": 2,
+    "ger": 1.0,
+    "exact_match": 0.0,
+    "substitutions": 0,
+    "deletions": 2,
+    "insertions": 0,
+    "total_ref_glosses": 2
+  },
+  "checkpoints_written": [
+    "best.pt",
+    "epoch_12.pt",
+    "epoch_18.pt",
+    "epoch_6.pt",
+    "last.pt"
+  ],
+  "live_demo_pre_probe": {
+    "health": {
+      "status": 200,
+      "latency_ms": 47.33,
+      "summary": "ok"
+    },
+    "readiness": {
+      "status": 200,
+      "latency_ms": 25.62,
+      "summary": null
+    },
+    "consultation_state": {
+      "status": 200,
+      "latency_ms": 6.05,
+      "summary": "cedalion-demo-01"
+    }
+  },
+  "live_demo_during_probe": {
+    "health": {
+      "status": 200,
+      "latency_ms": 3.43,
+      "summary": "ok"
+    },
+    "readiness": {
+      "status": 200,
+      "latency_ms": 12.84,
+      "summary": null
+    },
+    "consultation_state": {
+      "status": 200,
+      "latency_ms": 15.47,
+      "summary": "cedalion-demo-01"
+    }
+  },
+  "live_demo_post_probe": {
+    "health": {
+      "status": 200,
+      "latency_ms": 19.57,
+      "summary": "ok"
+    },
+    "readiness": {
+      "status": 200,
+      "latency_ms": 2.14,
+      "summary": null
+    },
+    "consultation_state": {
+      "status": 200,
+      "latency_ms": 3.06,
+      "summary": "cedalion-demo-01"
+    }
+  }
+}

@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader
 from cedalion.data.loaders import load_include_github_splits, load_include_label_map, scan_isl_csltr_directory
 from cedalion.ml.dataset import LandmarkSample, NPZLandmarkDataset, collate_sequence_batch
 from cedalion.ml.models import ModelConfig
+from cedalion.ml.phase4d_prep import validate_ctc_feature_manifest
 from cedalion.ml.trainer import TrainConfig, train_model
 from cedalion.ml.vocabulary import SignVocabulary
 from cedalion.vision.constants import UNIFIED_FEAT_DIM
@@ -77,6 +78,10 @@ def main() -> int:
     parser.add_argument("--subsample", type=int, choices=[1, 2], default=2)
     parser.add_argument("--no-amp", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--resume", type=Path, default=None, help="Optional checkpoint (e.g. last.pt) to resume.")
+    parser.add_argument("--save-every", type=int, default=0, help="Save periodic epoch_N.pt every N epochs.")
+    parser.add_argument("--min-free-vram-mb", type=int, default=1500, help="Free VRAM headroom guard for live demo.")
+    parser.add_argument("--skip-manifest-validation", action="store_true")
     parser.add_argument(
         "--data-dir",
         type=Path,
@@ -98,6 +103,11 @@ def main() -> int:
         if not args.manifest or not args.manifest.is_file():
             print("--manifest must point to a valid JSON manifest.", file=sys.stderr)
             return 1
+        if not args.skip_manifest_validation:
+            report = validate_ctc_feature_manifest(args.manifest, subsample=args.subsample)
+            if not report["passed"]:
+                print(f"Manifest validation failed: {report['issues']}", file=sys.stderr)
+                return 2
         train_s, val_s, vocab = _load_manifest_samples(args.manifest)
 
     if not train_s or not val_s:
@@ -132,9 +142,19 @@ def main() -> int:
         patience=args.patience,
         use_amp=not args.no_amp,
         seed=args.seed,
+        save_every_epochs=args.save_every,
+        min_free_vram_mb=args.min_free_vram_mb,
     )
 
-    result = train_model(model_cfg, train_cfg, vocab, train_loader, val_loader, args.checkpoint_dir)
+    result = train_model(
+        model_cfg,
+        train_cfg,
+        vocab,
+        train_loader,
+        val_loader,
+        args.checkpoint_dir,
+        resume_from=args.resume,
+    )
     summary_path = args.checkpoint_dir / "train_summary.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
