@@ -1,35 +1,39 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 3 Completed)
-After Phase 3 completion on branch `aiml`, the workspace includes the Phase 1–2 foundation plus the OpenCV + MediaPipe `HolisticLandmarker` CV extraction, normalization, unified `(T, 654)` CTC-Transformer feature pipeline, batch/streaming scripts, feature schema docs, and 33 pytest checks. MediaPipe `holistic_landmarker.task` (`13.05 MB`) and dataset metadata reside externally at `C:\Users\ADMIN\cedalion_data`:
+## Current State (Phase 4 Completed)
+After Phase 4 completion on branch `aiml`, the workspace includes the Phase 1–3 foundation plus the PyTorch ISL recognition architectures (`CedalionCTCTransformer`, `TCNBiGRURecognizer`, `BiLSTMRecognizer`), CTC timestamp/confidence decoder, evaluation metrics, reproducible training/eval/benchmark scripts, `MODEL_TRAINING.md`, `MODEL_CARD.md`, and 40 pytest checks:
 
 ```
 ycce_aiml/
-├── FEATURE_SCHEMA.md
-├── PHASE3_VALIDATION_REPORT.md
-├── ... (Phase 0-2 docs, manifests, pyproject.toml, .env.example, .gitignore)
+├── MODEL_CARD.md
+├── MODEL_TRAINING.md
+├── ... (Phase 0-3 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── scripts/
 │   ├── audit_datasets.py
+│   ├── benchmark_ml_architectures.py
 │   ├── download_include.py
 │   ├── download_mediapipe_models.py
+│   ├── eval_isl.py
 │   ├── extract_landmarks.py
 │   ├── prepare_isl_csltr.py
+│   ├── train_isl.py
 │   └── webcam_landmark_preview.py
 ├── src/
 │   └── cedalion/
-│       ├── vision/
+│       ├── ml/
 │       │   ├── __init__.py
-│       │   ├── constants.py
-│       │   ├── extractor.py
-│       │   ├── features.py
-│       │   ├── landmark_processor.py
-│       │   ├── normalization.py
-│       │   └── pipeline.py
-│       └── ... (core, api, schemas, data, ml, language, speech, signkit, safety, rag, agents)
+│       │   ├── dataset.py
+│       │   ├── decoder.py
+│       │   ├── metrics.py
+│       │   ├── models.py
+│       │   ├── sign_recognizer.py
+│       │   ├── trainer.py
+│       │   └── vocabulary.py
+│       └── ... (core, api, schemas, data, vision, language, speech, signkit, safety, rag, agents)
 └── tests/
-    ├── conftest.py
     ├── test_dataset_audit_and_leakage.py
     ├── test_health_and_config.py
+    ├── test_ml_pipeline.py
     ├── test_security.py
     ├── test_translation_and_safety.py
     ├── test_vision_landmarks.py

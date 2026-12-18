@@ -7,8 +7,8 @@
 ## 1. Core MED-04 Functional Requirements
 - [~] Live webcam input (no prerecorded video substitution or static A–Z cheat buttons) — *Streaming CV & WebSocket frame pipeline implemented; live camera hardware verification pending on webcam-equipped patient device*
 - [x] Hands, pose, and facial landmark processing (non-manual ISL cues only; no emotion/medical diagnosis from faces) — *MediaPipe `HolisticLandmarker` (`IMAGE`/`VIDEO` modes), 40 non-manual facial keypoints, coordinate normalization, `(T, 654)` CTC-Transformer features verified*
-- [ ] Continuous ISL recognition including inter-sign transitions
-- [ ] Multi-sign sequence recognition (beyond isolated single-sign classification)
+- [~] Continuous ISL recognition including inter-sign transitions — *`CedalionCTCTransformer` + CTC segmentation decoder (`decode_ctc_with_timestamps`) built & verified; real-dataset weights pending INCLUDE/ISL-CSLTR video downloads*
+- [~] Multi-sign sequence recognition (beyond isolated single-sign classification) — *Dual-head isolated + CTC sequence architecture (`transformer`/`bigru`/`bilstm`) implemented & tested*
 - [ ] ISL Subject-Object-Verb (SOV) grammar handling
 - [ ] Clinical English reconstruction preserving negation, symptoms, body location, and duration
 - [ ] Doctor microphone speech recognition (live streaming / low-latency)
@@ -61,7 +61,7 @@
 - [x] **Phase 1:** Backend architecture & API foundation (`src/cedalion/`, REST + WebSocket contracts, safety/auth core, 18 pytest checks passing)
 - [x] **Phase 2:** Dataset acquisition & data science (official metadata acquired & audited, leakage checks, 15-phrase clinical protocol, scripts & docs; raw video downloads pending bandwidth/manual Mendeley browser download)
 - [x] **Phase 3:** Computer vision & landmark extraction (`opencv-python 5.1.0`, `mediapipe 1.4.0` `HolisticLandmarker`, `(T, 654)` CTC-Transformer feature pipeline, streaming & batch `.npz` extractors, 33 pytest checks passing)
-- [ ] **Phase 4:** AI/ML model for ISL recognition
+- [x] **Phase 4:** AI/ML model for ISL recognition (`CedalionCTCTransformer`, `TCNBiGRURecognizer`, `BiLSTMRecognizer`, CTC timestamp/confidence decoder, training/eval scripts, RTX 4050 GPU benchmarked; real-dataset training pending video downloads)
 - [ ] **Phase 5:** Continuous ISL & clinical language reconstruction
 - [ ] **Phase 6:** Sign Kit integration
 - [ ] **Phase 7:** Doctor speech to patient signed output

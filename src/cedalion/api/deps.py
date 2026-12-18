@@ -42,12 +42,16 @@ class AppContainer:
         mp_model = settings.mediapipe_model_path or (
             settings.data_dir / "models" / "mediapipe" / "holistic_landmarker.task"
         )
+        recognizer = SignRecognitionEngine(settings.checkpoints_dir, device=settings.device)
+        best_ckpt = settings.checkpoints_dir / "best.pt"
+        if best_ckpt.is_file():
+            recognizer.load_checkpoint(best_ckpt)
         return cls(
             settings=settings,
             auth_verifier=FirebaseAuthVerifier(settings),
             ws_manager=WebSocketConnectionManager(),
             landmark_processor=LandmarkProcessor(model_path=mp_model),
-            sign_recognizer=SignRecognitionEngine(settings.checkpoints_dir),
+            sign_recognizer=recognizer,
             gloss_reconstructor=GlossReconstructor(),
             text_to_isl=TextToISLConverter(),
             speech_processor=SpeechProcessor(settings.whisper_model, settings.device),
