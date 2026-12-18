@@ -66,6 +66,8 @@
       <button id="btn-connect" class="secondary">Connect</button>
       <span class="badge" id="ws-status">Connecting...</span>
       <span class="badge" id="peer-status">Doctor: offline</span>
+      <span class="badge" id="cam-badge">Cam: idle</span>
+      <span class="badge warn" title="Development prototype only">Prototype (Not Clinically Validated)</span>
       <a class="badge" href="/api/v1/ai/demo/doctor?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Doctor View</a>
     </div>
   </header>
@@ -197,6 +199,7 @@
       waitingPause: false,
       pauseTimer: null,
       running: false,
+      generationId: 0,
       lastPlan: null,
       neutralPose: [
         ["mixamorigNeck", "rotation", "x", Math.PI / 12],
@@ -219,6 +222,7 @@
 
     function resetAvatarToNeutral() {
       if (state.pauseTimer) { clearTimeout(state.pauseTimer); state.pauseTimer = null; }
+      state.generationId += 1;
       state.queue = [];
       state.running = false;
       state.paused = false;
@@ -269,8 +273,9 @@
       document.querySelectorAll("#gloss-strip .gloss-pill").forEach((el, i) => el.classList.toggle("active", i === idx));
     }
 
-    function tick() {
-      if (!state.running || state.paused) return;
+    function tick(expectedGen) {
+      if (expectedGen === undefined) expectedGen = state.generationId;
+      if (!state.running || state.paused || expectedGen !== state.generationId) return;
       if (state.queue.length === 0) {
         state.running = false;
         btnPause.disabled = true;
@@ -279,7 +284,7 @@
         playbackMetaEl.textContent = "Playback complete";
         return;
       }
-      requestAnimationFrame(tick);
+      requestAnimationFrame(() => tick(expectedGen));
       if (state.waitingPause) { state.renderer.render(state.scene, state.camera); return; }
       const item = state.queue[0];
       if (item && item.type === "marker") {
@@ -303,7 +308,7 @@
       } else {
         state.waitingPause = true;
         state.queue.shift();
-        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, 600);
+        state.pauseTimer = setTimeout(() => { if (expectedGen === state.generationId) state.waitingPause = false; }, 600);
       }
       state.renderer.render(state.scene, state.camera);
     }
@@ -344,7 +349,7 @@
       btnReplay.disabled = false;
       btnResume.disabled = true;
       playbackMetaEl.textContent = `Playing (${Math.round((plan.coverage_ratio || 0) * 100)}% animated; delivery ${payload.delivery_latency_ms || 0} ms)`;
-      tick();
+      tick(state.generationId);
     }
 
     function renderPatientRecognitionCard(data, isSample, sampleLabel) {
@@ -400,6 +405,11 @@
         } else if (msg.event_kind === "patient_recognition") {
           renderPatientRecognitionCard(msg.payload, msg.is_prepared_sample, msg.sample_label);
         }
+      } else if (evt.type === "doctor_transcript" && evt.transcript) {
+        doctorOrigEl.textContent = `Doctor (${evt.phase || "partial"}): "${evt.transcript}"`;
+        captionEl.textContent = evt.transcript;
+      } else if (evt.type === "subtitle_update" && evt.caption_text) {
+        captionEl.textContent = evt.caption_text;
       }
     }
 
@@ -473,10 +483,12 @@
           await sendVideoForRecognition(blob, "webcam_sign.webm");
         };
         mediaRecorder.start(250);
+        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: recording"; cb.className = "badge ok"; }
         btnCamStart.disabled = true;
         btnCamStop.disabled = false;
         loadingEl.textContent = "Recording patient sign... Click 'Stop & Recognize' when finished.";
       } catch (err) {
+        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: unavailable"; cb.className = "badge err"; }
         camErrEl.style.display = "block";
         camErrEl.textContent = `Camera permission/device error: ${err.message || err}. Use 'Upload Video Clip' fallback.`;
       }
@@ -484,6 +496,7 @@
 
     btnCamStop.addEventListener("click", () => {
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: idle"; cb.className = "badge"; }
       btnCamStart.disabled = false;
       btnCamStop.disabled = true;
     });
@@ -526,7 +539,7 @@
     document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); connectWS(); });
     document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
     btnPause.addEventListener("click", () => { state.paused = true; btnPause.disabled = true; btnResume.disabled = false; playbackMetaEl.textContent = "Paused"; });
-    btnResume.addEventListener("click", () => { if (!state.running) return; state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(); });
+    btnResume.addEventListener("click", () => { if (!state.running) return; state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(state.generationId); });
     btnReplay.addEventListener("click", () => { if (state.lastPlan) playDoctorSignedPayload({ playback_plan: state.lastPlan, transcript: state.lastPlan.caption_text, source_mode: "replay" }, false, null); });
 
     loadAvatar("ybot");

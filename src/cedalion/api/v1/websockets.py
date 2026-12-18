@@ -452,10 +452,12 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
     try:
         await websocket.send_json(
             {
+                "schema_version": "1.0.0",
                 "type": "room_sync",
                 "consultation_id": cid,
                 "role": role,
                 "connection_id": conn.connection_id,
+                "room_event_seq": room.event_seq,
                 "patient_connected_count": pat_cnt,
                 "doctor_connected_count": doc_cnt,
                 "history": [m.model_dump(mode="json") for m in room.history],
@@ -479,7 +481,12 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
 
             mtype = str(msg.get("type", ""))
             if mtype == "ping":
-                await websocket.send_json({"type": "pong", "consultation_id": cid})
+                await websocket.send_json({"type": "pong", "consultation_id": cid, "room_event_seq": room.event_seq})
+            elif mtype in {"partial_recognition", "doctor_transcript", "avatar_playback_state", "subtitle_update"}:
+                await container.consultation_hub.publish_ephemeral_event(
+                    cid,
+                    {**msg, "sender_role": role},
+                )
             else:
                 await websocket.send_json({"type": "error", "message": f"Unsupported inbound consultation WS event '{mtype}'."})
     except WebSocketDisconnect:

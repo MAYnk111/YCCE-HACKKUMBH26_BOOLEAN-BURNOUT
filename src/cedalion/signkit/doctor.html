@@ -64,6 +64,8 @@
       <button id="btn-connect" class="secondary">Connect</button>
       <span class="badge" id="ws-status">Connecting...</span>
       <span class="badge" id="peer-status">Patient: offline</span>
+      <span class="badge" id="mic-badge">Mic: idle</span>
+      <span class="badge warn" title="Development prototype only">Prototype (Not Clinically Validated)</span>
       <a class="badge" href="/api/v1/ai/demo/patient?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Patient View</a>
     </div>
   </header>
@@ -237,6 +239,10 @@
         seenMessageIds.add(m.message_id);
         appendHistoryItem(m);
         if (m.event_kind === "patient_recognition") updateLatestPatientCard(m);
+      } else if (evt.type === "partial_recognition" && evt.partial_gloss) {
+        latGlossEl.textContent = `[STREAM ${evt.is_stable ? "STABLE" : "PARTIAL"}] ${evt.partial_gloss}`;
+        latStatusEl.textContent = evt.is_isolated_baseline ? "isolated_partial" : "streaming_partial";
+        latStatusEl.className = "badge warn";
       }
     }
 
@@ -347,16 +353,19 @@
           await transcribeAudioOnly(blob, "webm");
         };
         mediaRecorder.start(250);
+        const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: listening"; mb.className = "badge ok"; }
         btnMicStart.disabled = true;
         btnMicStop.disabled = false;
         sttStatusEl.textContent = "Listening to doctor microphone...";
       } catch (err) {
+        const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: unavailable"; mb.className = "badge err"; }
         sttStatusEl.textContent = `Microphone error: ${err.message || err}. Use typed fallback.`;
       }
     });
 
     btnMicStop.addEventListener("click", () => {
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      const mb = document.getElementById("mic-badge"); if (mb) { mb.textContent = "Mic: idle"; mb.className = "badge"; }
       btnMicStart.disabled = false;
       btnMicStop.disabled = true;
     });
