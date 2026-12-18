@@ -191,6 +191,16 @@
       renderer: new THREE.WebGLRenderer({ antialias: true }),
       avatar: null,
       avatarReady: false,
+      initialBoneTransforms: new Map(),
+      activeSpeed: 0.12,
+      activePauseMs: 600,
+      defaultPose: [
+        [["mixamorigNeck", "rotation", "x", Math.PI / 12, "+"],
+         ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3, "-"],
+         ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5, "-"],
+         ["mixamorigRightArm", "rotation", "z", Math.PI / 3, "+"],
+         ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5, "+"]]
+      ],
       queue: [],
       paused: false,
       waitingPause: false,
@@ -208,6 +218,34 @@
     state.renderer.setSize(Math.max(wrap.clientWidth, 640), Math.max(wrap.clientHeight, 440));
     wrap.appendChild(state.renderer.domElement);
 
+    function resolvePlaybackTiming(plan, fallbackSpeedEl, fallbackPauseEl) {
+      const rawSpeed = plan ? Number(plan.speed) : Number(fallbackSpeedEl ? fallbackSpeedEl.value : NaN);
+      const rawPause = (plan && plan.pause_ms !== null && plan.pause_ms !== undefined && plan.pause_ms !== "")
+        ? Number(plan.pause_ms)
+        : Number(fallbackPauseEl ? fallbackPauseEl.value : NaN);
+      const speed = (Number.isFinite(rawSpeed) && rawSpeed > 0)
+        ? Math.max(0.05, Math.min(0.50, rawSpeed))
+        : 0.12;
+      const pauseMs = (Number.isFinite(rawPause) && rawPause >= 0)
+        ? Math.min(2000, Math.round(rawPause))
+        : 600;
+      return { speed, pauseMs };
+    }
+
+    function captureInitialBoneTransforms(avatarScene) {
+      state.initialBoneTransforms.clear();
+      if (!avatarScene || typeof avatarScene.traverse !== "function") return;
+      avatarScene.traverse((obj) => {
+        if (obj.isBone || (obj.name && obj.name.startsWith("mixamorig"))) {
+          state.initialBoneTransforms.set(obj, {
+            px: obj.position.x, py: obj.position.y, pz: obj.position.z,
+            qx: obj.quaternion.x, qy: obj.quaternion.y, qz: obj.quaternion.z, qw: obj.quaternion.w,
+            sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
+          });
+        }
+      });
+    }
+
     function applyImmediatePose(phases) {
       if (!state.avatar || !phases) return;
       for (const phase of phases) {
@@ -219,8 +257,22 @@
       state.renderer.render(state.scene, state.camera);
     }
 
+    function resetAvatarToNeutral() {
+      if (!state.avatar) return;
+      for (const [obj, t] of state.initialBoneTransforms.entries()) {
+        obj.position.set(t.px, t.py, t.pz);
+        obj.quaternion.set(t.qx, t.qy, t.qz, t.qw);
+        obj.scale.set(t.sx, t.sy, t.sz);
+      }
+      const posePhases = (state.lastPlan && state.lastPlan.default_pose && state.lastPlan.default_pose.length > 0)
+        ? state.lastPlan.default_pose
+        : state.defaultPose;
+      applyImmediatePose(posePhases);
+    }
+
     function loadAvatar(avatarId) {
       state.avatarReady = false;
+      state.initialBoneTransforms.clear();
       statusEl.textContent = `Loading ${avatarId}.glb...`;
       if (state.avatar) {
         state.scene.remove(state.avatar);
@@ -232,16 +284,11 @@
         (gltf) => {
           gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
           state.avatar = gltf.scene;
+          captureInitialBoneTransforms(gltf.scene);
           state.scene.add(state.avatar);
           state.avatarReady = true;
-          statusEl.textContent = `Sign-Kit Mixamo avatar '${avatarId}.glb' loaded (0 facial morph targets; head/neck cues active).`;
-          applyImmediatePose([
-            [["mixamorigNeck", "rotation", "x", Math.PI / 12, "+"],
-             ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3, "-"],
-             ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5, "-"],
-             ["mixamorigRightArm", "rotation", "z", Math.PI / 3, "+"],
-             ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5, "+"]]
-          ]);
+          statusEl.textContent = `Sign-Kit Mixamo avatar '${avatarId}.glb' loaded (${state.initialBoneTransforms.size} bones tracked; 0 facial morph targets).`;
+          resetAvatarToNeutral();
         },
         undefined,
         (err) => { statusEl.textContent = `Failed to load ${avatarId}.glb: ${err}`; }
@@ -261,6 +308,7 @@
         btnPause.disabled = true;
         btnResume.disabled = true;
         highlightGloss(-1);
+        resetAvatarToNeutral();
         metaEl.textContent = "Playback complete";
         return;
       }
@@ -272,12 +320,28 @@
       const item = state.queue[0];
       if (item && item.type === "marker") {
         highlightGloss(item.index);
-        metaEl.textContent = `Signing: ${item.gloss} (${item.available ? "Sign-Kit animated" : "Caption fallback"})`;
+        if (item.step_kind === "alphabet" && item.available) {
+          metaEl.textContent = `Word: ${item.source_word} | Letter: ${item.letter} (English Fingerspelling)`;
+        } else {
+          metaEl.textContent = `Signing: ${item.gloss} (${item.available ? "Sign-Kit animated" : "Sign animation unavailable"})`;
+        }
         state.queue.shift();
         return;
       }
+      if (item && item.type === "neutral_reset") {
+        resetAvatarToNeutral();
+        state.queue.shift();
+        return;
+      }
+      if (item && item.type === "pause") {
+        state.waitingPause = true;
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, item.ms || state.activePauseMs);
+        state.renderer.render(state.scene, state.camera);
+        return;
+      }
       if (item && item.length > 0 && state.avatar) {
-        const speed = parseFloat(speedInput.value);
+        const speed = state.activeSpeed;
         for (let i = 0; i < item.length;) {
           const [boneName, action, axis, limit, sign] = item[i];
           const obj = state.avatar.getObjectByName(boneName);
@@ -294,7 +358,7 @@
         }
       } else {
         state.waitingPause = true;
-        const pMs = parseInt(pauseInput.value, 10);
+        const pMs = state.activePauseMs;
         state.queue.shift();
         state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, pMs);
       }
@@ -303,6 +367,11 @@
 
     function enqueuePlan(plan) {
       if (state.pauseTimer) clearTimeout(state.pauseTimer);
+      state.lastPlan = plan;
+      const timing = resolvePlaybackTiming(plan, speedInput, pauseInput);
+      state.activeSpeed = timing.speed;
+      state.activePauseMs = timing.pauseMs;
+      resetAvatarToNeutral();
       state.queue = [];
       state.paused = false;
       state.waitingPause = false;
@@ -311,19 +380,24 @@
       plan.steps.forEach((step, idx) => {
         const pill = document.createElement("span");
         pill.className = "gloss-pill" + (step.available ? "" : " missing");
-        pill.textContent = step.available ? step.gloss : `${step.gloss} (caption only)`;
+        pill.textContent = (step.step_kind === "alphabet" && step.available)
+          ? `${step.source_word}:${step.gloss}`
+          : (step.available ? step.gloss : `${step.gloss} (Sign animation unavailable)`);
         glossStripEl.appendChild(pill);
-        state.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: step.available });
-        if (step.available && step.keyframes) {
+        state.queue.push({
+          type: "marker", index: idx, gloss: step.gloss, available: step.available,
+          step_kind: step.step_kind || (step.available ? "word" : "caption_only"),
+          source_word: step.source_word || step.gloss, letter: step.letter,
+        });
+        if (step.available && step.keyframes && step.keyframes.length > 0) {
           step.keyframes.forEach((ph) => {
             state.queue.push(ph.map((cmd) => [...cmd]));
-            state.queue.push([]);
+            state.queue.push({ type: "pause", ms: 80 });
           });
+          if (step.reset_neutral_after) state.queue.push({ type: "neutral_reset" });
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
         } else {
-          state.queue.push([]);
-        }
-        if (step.non_manual_keyframes) {
-          step.non_manual_keyframes.forEach((ph) => state.queue.push(ph.map((cmd) => [...cmd])));
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
         }
       });
 
@@ -440,8 +514,16 @@
       if (state.lastPlan) enqueuePlan(state.lastPlan);
     });
     document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
-    speedInput.addEventListener("input", () => { document.getElementById("speed-val").textContent = speedInput.value; });
-    pauseInput.addEventListener("input", () => { document.getElementById("pause-val").textContent = pauseInput.value; });
+    speedInput.addEventListener("input", () => {
+      const val = resolvePlaybackTiming({ speed: speedInput.value, pause_ms: state.activePauseMs });
+      state.activeSpeed = val.speed;
+      document.getElementById("speed-val").textContent = String(val.speed);
+    });
+    pauseInput.addEventListener("input", () => {
+      const val = resolvePlaybackTiming({ speed: state.activeSpeed, pause_ms: pauseInput.value });
+      state.activePauseMs = val.pauseMs;
+      document.getElementById("pause-val").textContent = String(val.pauseMs);
+    });
 
     // Patient Sign Recognition -> Clinical English UI handler (safe error boundary)
     const btnCamStart = document.getElementById("btn-cam-start");

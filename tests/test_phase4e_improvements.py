@@ -110,7 +110,9 @@ def test_avatar_vocabulary_strictly_genuine_and_patient_html_has_neutral_reset()
     assert [s.gloss for s in plan.steps] == ["YOU", "FEVER", "HOME", "NOT"]
     assert [s.available for s in plan.steps] == [True, False, True, False]
     assert all(not s.animation_id.startswith("signkit:alphabet:") for s in plan.steps if s.animation_id)
-    assert plan.steps[3].non_manual_cue == "head_shake"
+    # Phase 4M: unsupported 'FEVER' and 'NOT' must NOT receive placeholder neck/head keyframes
+    assert plan.steps[1].non_manual_keyframes == []
+    assert plan.steps[3].non_manual_keyframes == []
     assert len(plan.default_pose) >= 1
 
     html_text = (REPO_ROOT / "src" / "cedalion" / "signkit" / "patient.html").read_text(encoding="utf-8")

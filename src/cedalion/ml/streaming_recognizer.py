@@ -89,7 +89,7 @@ class OpenHandsIsolatedStreamingBackend:
         return self._pipe.is_ready
 
     def predict_window(self, raw_seq: RawLandmarkSequence) -> WindowPrediction:
-        out: ClinicalRecognitionOutput = self._pipe.recognize_raw_sequence(raw_seq, top_k=3)
+        out: ClinicalRecognitionOutput = self._pipe.recognize_raw_sequence(raw_seq, top_k=5)
         return WindowPrediction(
             gloss=out.recognized_sign,
             confidence=out.confidence,
@@ -173,9 +173,61 @@ class PatientStreamingPipeline:
         self._committed_tokens: list[GlossToken] = []
         self._last_warnings: list[str] = []
         self._last_uncertainty: UncertaintyConfirmationEvent | None = None
+        self._last_candidate_gloss: str | None = None
+        self._last_candidate_top_k: list[tuple[str, float]] = []
         self._last_frame_ts_ms: int | None = None
         self._backlog_pending_frames = 0
+        self._last_window_stable: bool = False
+        self._last_inference_ms: float = 0.0
+        self._debug_timeline: deque[dict[str, object]] = deque(maxlen=40)
         self.metrics = StreamMetrics()
+
+    def get_buffered_frames(self) -> list[LandmarkFrame]:
+        """Return a shallow snapshot of buffered frames without mutating pipeline state."""
+        return list(self._buffer)
+
+    def debug_snapshot(self) -> dict[str, object]:
+        """Read-only streaming recognizer & consensus snapshot for Phase 4K debug UI."""
+        recent = list(self._recent_glosses)
+        same_count = len(recent) if len(set(recent)) == 1 else (1 if recent else 0)
+        return {
+            "buffer_depth": len(self._buffer),
+            "max_buffer_frames": self._buffer.maxlen or self._window_size,
+            "window_size": self._window_size,
+            "stride": self._stride,
+            "window_fill_pct": round(min(100.0, (len(self._buffer) / max(1, self._window_size)) * 100.0), 2),
+            "stability_required": self._stability_count,
+            "stability_progress": f"{same_count}/{self._stability_count}",
+            "recent_window_glosses": recent,
+            "last_raw_gloss": self._last_candidate_gloss,
+            "last_stable_gloss": self._last_committed_gloss,
+            "last_window_stable": self._last_window_stable,
+            "top_predictions": [
+                {"gloss": g, "confidence": round(float(c), 4)}
+                for g, c in self._last_candidate_top_k[:5]
+            ],
+            "needs_confirmation": bool(
+                self._last_uncertainty is not None or self._backend.model_mode == "isolated"
+            ),
+            "clarification_prompt": self._last_uncertainty.clarification_prompt if self._last_uncertainty else None,
+            "calibration_status": "uncalibrated_softmax_isolated" if self._backend.model_mode == "isolated" else self._backend.model_mode,
+            "last_inference_latency_ms": self._last_inference_ms,
+            "peak_inference_latency_ms": self.metrics.peak_inference_latency_ms,
+            "frames_received": self.metrics.frames_received,
+            "frames_dropped_backpressure": self.metrics.frames_dropped_backpressure,
+            "frames_dropped_camera_gap": self.metrics.frames_dropped_camera_gap,
+            "windows_evaluated": self.metrics.windows_evaluated,
+            "duplicate_glosses_suppressed": self.metrics.duplicate_glosses_suppressed,
+            "timeline": list(self._debug_timeline),
+        }
+
+    @property
+    def last_candidate_gloss(self) -> str | None:
+        return self._last_candidate_gloss
+
+    @property
+    def last_candidate_top_k(self) -> list[tuple[str, float]]:
+        return list(self._last_candidate_top_k)
 
     def reset(self) -> None:
         self._buffer.clear()
@@ -186,8 +238,13 @@ class PatientStreamingPipeline:
         self._committed_tokens.clear()
         self._last_warnings.clear()
         self._last_uncertainty = None
+        self._last_candidate_gloss = None
+        self._last_candidate_top_k = []
         self._last_frame_ts_ms = None
         self._backlog_pending_frames = 0
+        self._last_window_stable = False
+        self._last_inference_ms = 0.0
+        self._debug_timeline.clear()
 
     def push_frames(
         self,
@@ -231,6 +288,10 @@ class PatientStreamingPipeline:
                 self._window_id += 1
                 self._seq_counter += 1
                 gloss = pred.gloss.upper() if pred.gloss else None
+                if gloss:
+                    self._last_candidate_gloss = gloss
+                    self._last_candidate_top_k = list(pred.top_k)
+                    self._last_warnings = list(pred.warnings)
 
                 if pred.needs_confirmation and (pred.confidence < 0.55 or pred.clarification_prompt):
                     u_evt = UncertaintyConfirmationEvent(
@@ -269,6 +330,20 @@ class PatientStreamingPipeline:
                         inference_latency_ms=inf_ms,
                     )
                 )
+                self._last_window_stable = stable
+                self._last_inference_ms = inf_ms
+                self._debug_timeline.append(
+                    {
+                        "window_id": self._window_id,
+                        "timestamp_ms": int(window_frames[-1].timestamp_ms),
+                        "raw_gloss": gloss,
+                        "confidence": round(float(pred.confidence), 4),
+                        "is_stable": stable,
+                        "stable_gloss": gloss if stable else self._last_committed_gloss,
+                        "latency_ms": inf_ms,
+                        "low_or_unknown": bool(gloss is None or pred.confidence < 0.55),
+                    }
+                )
 
                 if stable and gloss:
                     start_ms = int(window_frames[0].timestamp_ms)
@@ -300,12 +375,19 @@ class PatientStreamingPipeline:
             last_tok = self._committed_tokens[-1] if self._committed_tokens else None
             glosses = [last_tok.gloss] if last_tok else []
             conf = last_tok.confidence if last_tok else (self._last_uncertainty.confidence if self._last_uncertainty else 0.0)
-            clarification = (
-                "Isolated OpenHands SL-GCN baseline only; cannot treat isolated signs as verified continuous ISL sentences."
-                if glosses
-                else (self._last_uncertainty.clarification_prompt if self._last_uncertainty else "No confident sign detected.")
-            )
-            english = f"Isolated sign candidate: {glosses[0].lower()} (confirmation required)." if glosses else ""
+            if glosses:
+                clarification = "Isolated OpenHands SL-GCN baseline only; cannot treat isolated signs as verified continuous ISL sentences."
+                english = f"Isolated sign candidate: {glosses[0].lower()} (confirmation required)."
+            elif self._last_uncertainty is not None:
+                cand_label = self._last_uncertainty.recognized_sign or self._last_candidate_gloss or "UNKNOWN"
+                clarification = (
+                    f"Unconfirmed candidate '{cand_label}' did not reach stability consensus across streaming windows "
+                    f"(final recognized sign withheld as NONE). {self._last_uncertainty.clarification_prompt}"
+                )
+                english = ""
+            else:
+                clarification = "No confident sign detected."
+                english = ""
             evt = FinalizedGlossEvent(
                 sequence_id=self._seq_counter,
                 consultation_id=self._consultation_id,

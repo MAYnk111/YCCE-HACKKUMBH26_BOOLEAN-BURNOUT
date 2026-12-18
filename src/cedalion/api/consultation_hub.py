@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Literal
@@ -33,8 +34,10 @@ class ConsultationRoom:
     connections: dict[str, ConsultationConnection] = field(default_factory=dict)
     history: list[ConsultationMessageRecord] = field(default_factory=list)
     seen_message_ids: set[str] = field(default_factory=set)
+    seen_message_order: deque[str] = field(default_factory=deque)
     event_seq: int = 0
     max_history: int = 200
+    max_seen_ids: int = 1000
 
 
 class ConsultationHub:
@@ -138,6 +141,10 @@ class ConsultationHub:
             return False, existing
 
         room.seen_message_ids.add(record.message_id)
+        room.seen_message_order.append(record.message_id)
+        while len(room.seen_message_order) > room.max_seen_ids:
+            oldest = room.seen_message_order.popleft()
+            room.seen_message_ids.discard(oldest)
         room.history.append(record)
         if len(room.history) > room.max_history:
             room.history = room.history[-room.max_history :]
@@ -160,6 +167,7 @@ class ConsultationHub:
         cleared_count = len(room.history)
         room.history.clear()
         room.seen_message_ids.clear()
+        room.seen_message_order.clear()
         room.event_seq += 1
         evt = {
             "schema_version": "1.0.0",

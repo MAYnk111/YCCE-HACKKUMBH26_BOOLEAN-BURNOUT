@@ -1,0 +1,5784 @@
+{
+  "protocol": "internal_split_unverified_signers",
+  "signer_independence_verified": false,
+  "disclaimer": "Signer identities are unknown in ISL-CSLTR; signer leakage between splits cannot be ruled out. Metrics represent an internal closed-benchmark baseline, NOT signer-independent or clinically validated performance.",
+  "checkpoint": "C:\\Users\\ADMIN\\cedalion_data\\experiments\\phase4g_internal_ctc_v2\\best.pt",
+  "checkpoint_epoch": 28,
+  "checkpoint_best_val_loss": 3.1334,
+  "split": "test",
+  "num_samples": 98,
+  "mean_ctc_loss": 3.4083,
+  "pipeline_decoder_metrics": {
+    "num_sequences": 98,
+    "ger": 0.8534,
+    "exact_match": 0.0102,
+    "sequence_error_rate": 0.9898,
+    "substitutions": 44,
+    "deletions": 253,
+    "insertions": 0,
+    "total_ref_glosses": 348,
+    "evaluated_gloss_count": 165,
+    "macro_precision": 0.0387,
+    "macro_recall": 0.026,
+    "macro_f1": 0.0292
+  },
+  "raw_greedy_decoder_metrics": {
+    "num_sequences": 98,
+    "ger": 0.7931,
+    "exact_match": 0.0306,
+    "sequence_error_rate": 0.9694,
+    "substitutions": 139,
+    "deletions": 135,
+    "insertions": 2,
+    "total_ref_glosses": 348,
+    "evaluated_gloss_count": 165,
+    "macro_precision": 0.0496,
+    "macro_recall": 0.0651,
+    "macro_f1": 0.0534
+  },
+  "per_gloss_pipeline": {
+    "(AGE)": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "A": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ABOUT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ABUSE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AFRAID": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AGREE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ALL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AM": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ANGRY": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ANY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ANYTHING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "APPRECIATE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BAD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BEAUTIFUL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BECOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BORED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BRING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CAME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CARE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CHAT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CLASS": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COLD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COLLEGE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COMB": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COMING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CONGRATULATIIONS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CRY": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DARE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DIFFERENCE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DILEMMA": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DISAPPOINTED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DO": {
+      "support": 16,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 15,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DONOT": {
+      "support": 4,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 4,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ENJOYED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FAVOUR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FEELING": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FEVER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FINE.": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FOOD": {
+      "support": 2,
+      "predicted": 3,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.3333,
+      "recall": 0.5,
+      "f1": 0.4
+    },
+    "FREE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FRIEND": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FROM": {
+      "support": 3,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GLASS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GO": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GOOD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GOT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GRATEFUL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAIR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAPPENED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAPPY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HE": {
+      "support": 6,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 6,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HEAR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HEART": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HELP": {
+      "support": 4,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 4,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HI": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HIDE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HIM": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HOW": {
+      "support": 6,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 6,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HUNGRY": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "HURT": {
+      "support": 3,
+      "predicted": 1,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 1.0,
+      "recall": 0.3333,
+      "f1": 0.5
+    },
+    "I": {
+      "support": 32,
+      "predicted": 35,
+      "matched": 24,
+      "substitutions": 0,
+      "deletions": 8,
+      "insertions": 0,
+      "precision": 0.6857,
+      "recall": 0.75,
+      "f1": 0.7164
+    },
+    "IN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "INTO": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "IT": {
+      "support": 8,
+      "predicted": 4,
+      "matched": 2,
+      "substitutions": 3,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 0.25,
+      "f1": 0.3333
+    },
+    "KIND": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "KNOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LEAVE": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LET": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LIGHT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LIKE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LOT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LOVE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MAKE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ME": {
+      "support": 7,
+      "predicted": 6,
+      "matched": 1,
+      "substitutions": 2,
+      "deletions": 4,
+      "insertions": 0,
+      "precision": 0.1667,
+      "recall": 0.1429,
+      "f1": 0.1538
+    },
+    "MEAN": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MEDICINE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MEET": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MORE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MUCH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MY": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NAME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NEED": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NEVER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NICE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NOT": {
+      "support": 9,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 9,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NUMBER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OF": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OFF": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OLD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ON": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ONE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ONWARDS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OUTSIDE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PHONE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PLACE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PLEASE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "POUR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PREPARE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PROMISE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "REALLY": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "REPEAT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ROOM": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SCHOOL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SERVE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SHE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SHIRT": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SIR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SITTING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SLEEP": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SLOWER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SO": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOFTLY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMEHOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMEONE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMETHING": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SORRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SPEAK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "STOPPED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "STUBBORN": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SUFFERING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SURE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TAKE": {
+      "support": 4,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 4,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TALK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TELL": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THANK": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THAT": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THERE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THINGS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THINK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THIS": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TIME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TIRED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TO": {
+      "support": 4,
+      "predicted": 1,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 1.0,
+      "recall": 0.25,
+      "f1": 0.4
+    },
+    "TODAY": {
+      "support": 2,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRAIN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRUST": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRUTH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TURN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "UNDERSTAND": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VERY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WANT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WATER": {
+      "support": 3,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 0.3333,
+      "f1": 0.4
+    },
+    "WAY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WEAR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WELCOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHAT": {
+      "support": 9,
+      "predicted": 6,
+      "matched": 3,
+      "substitutions": 0,
+      "deletions": 6,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 0.3333,
+      "f1": 0.4
+    },
+    "WHEN": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHERE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHICH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHO": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHY": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WITH": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WORRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "XXXXXXXX": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "YOU": {
+      "support": 40,
+      "predicted": 23,
+      "matched": 16,
+      "substitutions": 3,
+      "deletions": 21,
+      "insertions": 0,
+      "precision": 0.6957,
+      "recall": 0.4,
+      "f1": 0.5079
+    },
+    "YOUR": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "YOURSELF": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "per_gloss_raw_greedy": {
+    "(AGE)": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "A": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ABOUT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ABUSE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AFRAID": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AGREE": {
+      "support": 1,
+      "predicted": 4,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ALL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "AM": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ANGRY": {
+      "support": 2,
+      "predicted": 1,
+      "matched": 1,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667
+    },
+    "ANY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ANYTHING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "APPRECIATE": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BAD": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BE": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BEAUTIFUL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BECOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BED": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "BORED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BRING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "BY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CAME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CARE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CHAT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CLASS": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COLD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COLLEGE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COMB": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "COMING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CONGRATULATIIONS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "CRY": {
+      "support": 2,
+      "predicted": 3,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DARE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DIFFERENCE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DILEMMA": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DISAPPOINTED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DO": {
+      "support": 16,
+      "predicted": 3,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 14,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "DONOT": {
+      "support": 4,
+      "predicted": 3,
+      "matched": 1,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.3333,
+      "recall": 0.25,
+      "f1": 0.2857
+    },
+    "ENJOYED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FAVOUR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FEELING": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FEVER": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FINE.": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FOOD": {
+      "support": 2,
+      "predicted": 8,
+      "matched": 1,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.125,
+      "recall": 0.5,
+      "f1": 0.2
+    },
+    "FREE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FRIEND": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "FROM": {
+      "support": 3,
+      "predicted": 4,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GLASS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GO": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GOOD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GOT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "GRATEFUL": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAIR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAPPENED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HAPPY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HE": {
+      "support": 6,
+      "predicted": 9,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 5,
+      "insertions": 1,
+      "precision": 0.1111,
+      "recall": 0.1667,
+      "f1": 0.1333
+    },
+    "HEAR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HEART": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HELP": {
+      "support": 4,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HI": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HIDE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HIM": {
+      "support": 3,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 3,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HOW": {
+      "support": 6,
+      "predicted": 4,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 4,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "HUNGRY": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "HURT": {
+      "support": 3,
+      "predicted": 3,
+      "matched": 2,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.6667,
+      "recall": 0.6667,
+      "f1": 0.6667
+    },
+    "I": {
+      "support": 32,
+      "predicted": 44,
+      "matched": 26,
+      "substitutions": 0,
+      "deletions": 6,
+      "insertions": 1,
+      "precision": 0.5909,
+      "recall": 0.8125,
+      "f1": 0.6842
+    },
+    "IN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "INTO": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "IT": {
+      "support": 8,
+      "predicted": 9,
+      "matched": 4,
+      "substitutions": 2,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.4444,
+      "recall": 0.5,
+      "f1": 0.4706
+    },
+    "KIND": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "KNOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LEAVE": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LET": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LIGHT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LIKE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LOT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "LOVE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MAKE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ME": {
+      "support": 7,
+      "predicted": 9,
+      "matched": 0,
+      "substitutions": 6,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MEAN": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MEDICINE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MEET": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MORE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MUCH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "MY": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NAME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NEED": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NEVER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NICE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NOT": {
+      "support": 9,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 7,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "NUMBER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OF": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OFF": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OLD": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ON": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ONE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ONWARDS": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "OUTSIDE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PHONE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PLACE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PLEASE": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "POUR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "PREPARE": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "PROMISE": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "REALLY": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "REPEAT": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "ROOM": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SCHOOL": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SERVE": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SHE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SHIRT": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SIR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SITTING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SLEEP": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "SLOWER": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SO": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOFTLY": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMEHOW": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMEONE": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SOMETHING": {
+      "support": 2,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SORRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SPEAK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "STOPPED": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "STUBBORN": {
+      "support": 1,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SUFFERING": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "SURE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TAKE": {
+      "support": 4,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TALK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TELL": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THANK": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THAT": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THE": {
+      "support": 2,
+      "predicted": 3,
+      "matched": 1,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.3333,
+      "recall": 0.5,
+      "f1": 0.4
+    },
+    "THERE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THINGS": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THINK": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "THIS": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TIME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TIRED": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TO": {
+      "support": 4,
+      "predicted": 6,
+      "matched": 1,
+      "substitutions": 1,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.1667,
+      "recall": 0.25,
+      "f1": 0.2
+    },
+    "TODAY": {
+      "support": 2,
+      "predicted": 2,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRAIN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRUST": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRUTH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "TURN": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "UNDERSTAND": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "VERY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WANT": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 2,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WATER": {
+      "support": 3,
+      "predicted": 2,
+      "matched": 1,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.5,
+      "recall": 0.3333,
+      "f1": 0.4
+    },
+    "WAY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WE": {
+      "support": 2,
+      "predicted": 3,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WEAR": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WELCOME": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHAT": {
+      "support": 9,
+      "predicted": 17,
+      "matched": 6,
+      "substitutions": 0,
+      "deletions": 3,
+      "insertions": 0,
+      "precision": 0.3529,
+      "recall": 0.6667,
+      "f1": 0.4615
+    },
+    "WHEN": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHERE": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHICH": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 0,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHO": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WHY": {
+      "support": 3,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 3,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WITH": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 2,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "WORRY": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "XXXXXXXX": {
+      "support": 1,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "YOU": {
+      "support": 40,
+      "predicted": 43,
+      "matched": 24,
+      "substitutions": 8,
+      "deletions": 8,
+      "insertions": 0,
+      "precision": 0.5581,
+      "recall": 0.6,
+      "f1": 0.5783
+    },
+    "YOUR": {
+      "support": 2,
+      "predicted": 0,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 1,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "YOURSELF": {
+      "support": 1,
+      "predicted": 1,
+      "matched": 0,
+      "substitutions": 1,
+      "deletions": 0,
+      "insertions": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "latency_ms_mean": 11.25,
+  "latency_ms_p95": 14.3,
+  "peak_eval_vram_mb": 62.29,
+  "vram_after_mb": {
+    "available": 1.0,
+    "free_mb": 4984.0,
+    "total_mb": 6140.5,
+    "used_mb": 1156.5
+  },
+  "predictions": [
+    {
+      "sample_id": "isl_csltr:what is your phone number/what is your phone number (1).MP4",
+      "num_frames": 147,
+      "reference": [
+        "WHAT",
+        "YOUR",
+        "PHONE",
+        "NUMBER"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2718,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3522,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7647
+    },
+    {
+      "sample_id": "isl_csltr:thank you so much/thank you so much (6).MP4",
+      "num_frames": 77,
+      "reference": [
+        "THANK",
+        "YOU",
+        "SO",
+        "MUCH"
+      ],
+      "predicted_pipeline": [
+        "FROM"
+      ],
+      "confidence_pipeline": 0.108,
+      "predicted_raw_greedy": [
+        "I",
+        "TO",
+        "FROM"
+      ],
+      "confidence_raw_greedy": 0.1098,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.3171
+    },
+    {
+      "sample_id": "isl_csltr:do me a favour/do me a favour.mp4",
+      "num_frames": 50,
+      "reference": [
+        "DO",
+        "ME",
+        "FAVOUR"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "TODAY"
+      ],
+      "confidence_pipeline": 0.1323,
+      "predicted_raw_greedy": [
+        "I",
+        "TODAY"
+      ],
+      "confidence_raw_greedy": 0.1895,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.3369
+    },
+    {
+      "sample_id": "isl_csltr:i was stopped by some one/i was stopped by someone (2).mp4",
+      "num_frames": 125,
+      "reference": [
+        "I",
+        "STOPPED",
+        "BY",
+        "SOMEONE"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "TO",
+        "YOURSELF"
+      ],
+      "confidence_raw_greedy": 0.1343,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.5119
+    },
+    {
+      "sample_id": "isl_csltr:wear the shirt/shirt (2).MP4",
+      "num_frames": 69,
+      "reference": [
+        "WEAR",
+        "SHIRT"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "I",
+        "GRATEFUL"
+      ],
+      "confidence_raw_greedy": 0.1744,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.2651
+    },
+    {
+      "sample_id": "isl_csltr:why are you angry/angry.MP4",
+      "num_frames": 79,
+      "reference": [
+        "WHY",
+        "YOU",
+        "ANGRY"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU",
+        "ANGRY"
+      ],
+      "confidence_raw_greedy": 0.1363,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.2618
+    },
+    {
+      "sample_id": "isl_csltr:turn on light turn off light/turn on light turn off light.mp4",
+      "num_frames": 75,
+      "reference": [
+        "TURN",
+        "ON",
+        "LIGHT",
+        "TURN",
+        "OFF",
+        "LIGHT"
+      ],
+      "predicted_pipeline": [
+        "IT"
+      ],
+      "confidence_pipeline": 0.3307,
+      "predicted_raw_greedy": [
+        "DO",
+        "APPRECIATE",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1478,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 6.4122
+    },
+    {
+      "sample_id": "isl_csltr:i am hungry/i am hungry   (6).MP4",
+      "num_frames": 100,
+      "reference": [
+        "I",
+        "HUNGRY"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "HUNGRY"
+      ],
+      "confidence_pipeline": 0.3417,
+      "predicted_raw_greedy": [
+        "I",
+        "HUNGRY"
+      ],
+      "confidence_raw_greedy": 0.5042,
+      "exact_match_pipeline": true,
+      "exact_match_raw_greedy": true,
+      "ctc_loss": 0.6636
+    },
+    {
+      "sample_id": "isl_csltr:do not be stubborn/stubborn.MP4",
+      "num_frames": 115,
+      "reference": [
+        "DONOT",
+        "BE",
+        "STUBBORN"
+      ],
+      "predicted_pipeline": [
+        "ME"
+      ],
+      "confidence_pipeline": 0.1754,
+      "predicted_raw_greedy": [
+        "DONOT",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.2366,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.0287
+    },
+    {
+      "sample_id": "isl_csltr:i do not like it/hate it.MP4",
+      "num_frames": 105,
+      "reference": [
+        "I",
+        "DO",
+        "NOT",
+        "LIKE",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.1889,
+      "predicted_raw_greedy": [
+        "HOW",
+        "YOU",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1642,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.14
+    },
+    {
+      "sample_id": "isl_csltr:do not make me angry/do not make me angry.mp4",
+      "num_frames": 75,
+      "reference": [
+        "DO",
+        "NOT",
+        "MAKE",
+        "ME",
+        "ANGRY"
+      ],
+      "predicted_pipeline": [
+        "STUBBORN"
+      ],
+      "confidence_pipeline": 0.1897,
+      "predicted_raw_greedy": [
+        "DONOT",
+        "BE",
+        "STUBBORN"
+      ],
+      "confidence_raw_greedy": 0.2756,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.4593
+    },
+    {
+      "sample_id": "isl_csltr:i enjoyed a lot/enjoyed (3).MP4",
+      "num_frames": 112,
+      "reference": [
+        "I",
+        "ENJOYED",
+        "A",
+        "LOT"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.5629,
+      "predicted_raw_greedy": [
+        "I",
+        "SOMETHING"
+      ],
+      "confidence_raw_greedy": 0.1924,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.8703
+    },
+    {
+      "sample_id": "isl_csltr:you are good/you are good.mp4",
+      "num_frames": 50,
+      "reference": [
+        "YOU",
+        "GOOD"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.1748,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.1587
+    },
+    {
+      "sample_id": "isl_csltr:i am so sorry to hear that/i am so sorry to hear that.mp4",
+      "num_frames": 75,
+      "reference": [
+        "I",
+        "AM",
+        "SO",
+        "SORRY",
+        "TO",
+        "HEAR",
+        "THAT"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2791,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.338,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.5354
+    },
+    {
+      "sample_id": "isl_csltr:i do not mean it/mean (2).MP4",
+      "num_frames": 149,
+      "reference": [
+        "I",
+        "DO",
+        "NOT",
+        "MEAN",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "IT"
+      ],
+      "confidence_pipeline": 0.3,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.2572,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.1374
+    },
+    {
+      "sample_id": "isl_csltr:i really appreciate it/i really appreciate it (6).MP4",
+      "num_frames": 93,
+      "reference": [
+        "I",
+        "REALLY",
+        "APPRECIATE",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "ME"
+      ],
+      "confidence_pipeline": 0.2521,
+      "predicted_raw_greedy": [
+        "I",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.3243,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.1365
+    },
+    {
+      "sample_id": "isl_csltr:i am really grateful/MVI_6395.MP4",
+      "num_frames": 131,
+      "reference": [
+        "I",
+        "REALLY",
+        "GRATEFUL"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3815,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.5118,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.3315
+    },
+    {
+      "sample_id": "isl_csltr:it does not make any difference to me/difference (3).MP4",
+      "num_frames": 121,
+      "reference": [
+        "IT",
+        "DO",
+        "NOT",
+        "MAKE",
+        "ANY",
+        "DIFFERENCE",
+        "TO",
+        "ME"
+      ],
+      "predicted_pipeline": [
+        "TO"
+      ],
+      "confidence_pipeline": 0.1036,
+      "predicted_raw_greedy": [
+        "I",
+        "TO",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.1896,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.1287
+    },
+    {
+      "sample_id": "isl_csltr:what do you think/what do you think (5).MP4",
+      "num_frames": 100,
+      "reference": [
+        "WHAT",
+        "DO",
+        "YOU",
+        "THINK"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3451,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.5132,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.8977
+    },
+    {
+      "sample_id": "isl_csltr:i am tired/tired (5).MP4",
+      "num_frames": 116,
+      "reference": [
+        "I",
+        "TIRED"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2923,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3801,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.152
+    },
+    {
+      "sample_id": "isl_csltr:what happened/happened.MP4",
+      "num_frames": 62,
+      "reference": [
+        "WHAT",
+        "HAPPENED"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3593,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.4052,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.3114
+    },
+    {
+      "sample_id": "isl_csltr:i am (age)/i am (age) (5).MP4",
+      "num_frames": 66,
+      "reference": [
+        "I",
+        "(AGE)"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.6021,
+      "predicted_raw_greedy": [
+        "I",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.2835,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.7767
+    },
+    {
+      "sample_id": "isl_csltr:i am in dilemma what to do/dilemma (2).MP4",
+      "num_frames": 153,
+      "reference": [
+        "I",
+        "IN",
+        "DILEMMA",
+        "WHAT",
+        "TO",
+        "DO"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "STUBBORN"
+      ],
+      "confidence_pipeline": 0.1892,
+      "predicted_raw_greedy": [
+        "I",
+        "STUBBORN"
+      ],
+      "confidence_raw_greedy": 0.2702,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7244
+    },
+    {
+      "sample_id": "isl_csltr:my name is xxxxxxxx/my name is xxxxxxxx (6).mp4",
+      "num_frames": 50,
+      "reference": [
+        "MY",
+        "NAME",
+        "XXXXXXXX"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.717,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.1566,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 6.211
+    },
+    {
+      "sample_id": "isl_csltr:nice to meet you/nice to meet you (8).mp4",
+      "num_frames": 99,
+      "reference": [
+        "NICE",
+        "MEET",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2877,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3514,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.9072
+    },
+    {
+      "sample_id": "isl_csltr:you are bad/bad (5).MP4",
+      "num_frames": 58,
+      "reference": [
+        "YOU",
+        "BAD"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.2274,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.8403
+    },
+    {
+      "sample_id": "isl_csltr:take care of yourself/take care (5).MP4",
+      "num_frames": 120,
+      "reference": [
+        "TAKE",
+        "CARE",
+        "OF",
+        "YOURSELF"
+      ],
+      "predicted_pipeline": [
+        "IT"
+      ],
+      "confidence_pipeline": 0.1281,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1602,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.446
+    },
+    {
+      "sample_id": "isl_csltr:serve the food/serve the food.mp4",
+      "num_frames": 75,
+      "reference": [
+        "SERVE",
+        "FOOD"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HE",
+        "TO",
+        "UNDERSTAND"
+      ],
+      "confidence_raw_greedy": 0.1385,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.7224
+    },
+    {
+      "sample_id": "isl_csltr:i am afraid of that/afraid (2).MP4",
+      "num_frames": 122,
+      "reference": [
+        "I",
+        "AFRAID",
+        "THAT"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HOW",
+        "THINGS"
+      ],
+      "confidence_raw_greedy": 0.218,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.3431
+    },
+    {
+      "sample_id": "isl_csltr:how dare you/dare (2).MP4",
+      "num_frames": 77,
+      "reference": [
+        "HOW",
+        "DARE",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "ME"
+      ],
+      "confidence_pipeline": 0.2218,
+      "predicted_raw_greedy": [
+        "WE",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.1284,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.0392
+    },
+    {
+      "sample_id": "isl_csltr:go and sleep/sleep (5).MP4",
+      "num_frames": 99,
+      "reference": [
+        "GO",
+        "SLEEP"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "PREPARE",
+        "SLEEP"
+      ],
+      "confidence_raw_greedy": 0.1607,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.0113
+    },
+    {
+      "sample_id": "isl_csltr:i am feeling cold/cold (3).MP4",
+      "num_frames": 83,
+      "reference": [
+        "I",
+        "FEELING",
+        "COLD"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.6444,
+      "predicted_raw_greedy": [
+        "I",
+        "CRY"
+      ],
+      "confidence_raw_greedy": 0.342,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.3752
+    },
+    {
+      "sample_id": "isl_csltr:do not take it to the heart/heart.MP4",
+      "num_frames": 119,
+      "reference": [
+        "DO",
+        "NOT",
+        "TAKE",
+        "IT",
+        "HEART"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "ME"
+      ],
+      "confidence_pipeline": 0.2137,
+      "predicted_raw_greedy": [
+        "I",
+        "ME",
+        "FEVER"
+      ],
+      "confidence_raw_greedy": 0.2386,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.6764
+    },
+    {
+      "sample_id": "isl_csltr:where are you from/where are you from (4).MP4",
+      "num_frames": 95,
+      "reference": [
+        "WHERE",
+        "YOU",
+        "FROM"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.5301,
+      "predicted_raw_greedy": [
+        "SERVE",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.2594,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.9845
+    },
+    {
+      "sample_id": "isl_csltr:he would be coming today/today (5).MP4",
+      "num_frames": 132,
+      "reference": [
+        "HE",
+        "COMING",
+        "TODAY"
+      ],
+      "predicted_pipeline": [
+        "LEAVE"
+      ],
+      "confidence_pipeline": 0.1171,
+      "predicted_raw_greedy": [
+        "SERVE",
+        "LEAVE"
+      ],
+      "confidence_raw_greedy": 0.1503,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.4281
+    },
+    {
+      "sample_id": "isl_csltr:can you repeat that please/can you repeat that please (1).MP4",
+      "num_frames": 110,
+      "reference": [
+        "YOU",
+        "REPEAT",
+        "PLEASE"
+      ],
+      "predicted_pipeline": [
+        "LEAVE"
+      ],
+      "confidence_pipeline": 0.1483,
+      "predicted_raw_greedy": [
+        "HE",
+        "LEAVE"
+      ],
+      "confidence_raw_greedy": 0.227,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.2412
+    },
+    {
+      "sample_id": "isl_csltr:we are all with you/MVI_6208.MP4",
+      "num_frames": 89,
+      "reference": [
+        "WE",
+        "ALL",
+        "WITH",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3007,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3937,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.9301
+    },
+    {
+      "sample_id": "isl_csltr:tell me truth/tell me truth.mp4",
+      "num_frames": 50,
+      "reference": [
+        "TELL",
+        "ME",
+        "TRUTH"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "ROOM"
+      ],
+      "confidence_raw_greedy": 0.1043,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.6551
+    },
+    {
+      "sample_id": "isl_csltr:i am sitting in the class/sitting (4).MP4",
+      "num_frames": 177,
+      "reference": [
+        "I",
+        "SITTING",
+        "IN",
+        "THE",
+        "CLASS"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "FOOD"
+      ],
+      "confidence_pipeline": 0.3066,
+      "predicted_raw_greedy": [
+        "I",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.4536,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.3289
+    },
+    {
+      "sample_id": "isl_csltr:are you hiding something/MVI_6209.MP4",
+      "num_frames": 95,
+      "reference": [
+        "YOU",
+        "HIDE",
+        "SOMETHING"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.3773,
+      "predicted_raw_greedy": [
+        "I",
+        "SHIRT"
+      ],
+      "confidence_raw_greedy": 0.2426,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.5905
+    },
+    {
+      "sample_id": "isl_csltr:comb your hair/comb your hair.mp4",
+      "num_frames": 75,
+      "reference": [
+        "COMB",
+        "YOU",
+        "HAIR"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.4504,
+      "predicted_raw_greedy": [
+        "YOU",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.21,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.0711
+    },
+    {
+      "sample_id": "isl_csltr:i do not agree/agree (2).MP4",
+      "num_frames": 102,
+      "reference": [
+        "I",
+        "DONOT",
+        "AGREE"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "I",
+        "HIM"
+      ],
+      "confidence_raw_greedy": 0.185,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.8156
+    },
+    {
+      "sample_id": "isl_csltr:how old are you/how old are you (3).MP4",
+      "num_frames": 111,
+      "reference": [
+        "HOW",
+        "OLD",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3154,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.367,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.8264
+    },
+    {
+      "sample_id": "isl_csltr:i am very happy/i am very happy.mp4",
+      "num_frames": 75,
+      "reference": [
+        "I",
+        "VERY",
+        "HAPPY"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.6398,
+      "predicted_raw_greedy": [
+        "I",
+        "HUNGRY"
+      ],
+      "confidence_raw_greedy": 0.2826,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.0331
+    },
+    {
+      "sample_id": "isl_csltr:i am fine. thank you sir/fine thank (4).MP4",
+      "num_frames": 102,
+      "reference": [
+        "I",
+        "FINE.",
+        "THANK",
+        "YOU",
+        "SIR"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.4843,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.5418,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.2805
+    },
+    {
+      "sample_id": "isl_csltr:what do you want to become/become (3).MP4",
+      "num_frames": 113,
+      "reference": [
+        "WHAT",
+        "DO",
+        "YOU",
+        "WANT",
+        "BECOME"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.1494,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.2589,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.2325
+    },
+    {
+      "sample_id": "isl_csltr:you are welcome/you are welcome (2).mp4",
+      "num_frames": 50,
+      "reference": [
+        "YOU",
+        "WELCOME"
+      ],
+      "predicted_pipeline": [
+        "HE",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2224,
+      "predicted_raw_greedy": [
+        "HE",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.2938,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.1938
+    },
+    {
+      "sample_id": "isl_csltr:hi how are you/hi how are you (7).MP4",
+      "num_frames": 92,
+      "reference": [
+        "HI",
+        "HOW",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3544,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3279,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7998
+    },
+    {
+      "sample_id": "isl_csltr:are you free today/free (5).MP4",
+      "num_frames": 117,
+      "reference": [
+        "YOU",
+        "FREE",
+        "TODAY"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "I",
+        "AGREE"
+      ],
+      "confidence_raw_greedy": 0.1642,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.3723
+    },
+    {
+      "sample_id": "isl_csltr:congratulations/congratulations.mp4",
+      "num_frames": 50,
+      "reference": [
+        "CONGRATULATIIONS"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.4438,
+      "predicted_raw_greedy": [
+        "I",
+        "CRY"
+      ],
+      "confidence_raw_greedy": 0.2267,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 14.8482
+    },
+    {
+      "sample_id": "isl_csltr:you need a medicine, take this one/medicine.MP4",
+      "num_frames": 118,
+      "reference": [
+        "YOU",
+        "NEED",
+        "A",
+        "MEDICINE",
+        "TAKE",
+        "THIS",
+        "ONE"
+      ],
+      "predicted_pipeline": [
+        "FROM"
+      ],
+      "confidence_pipeline": 0.1595,
+      "predicted_raw_greedy": [
+        "YOU",
+        "YOU",
+        "FROM"
+      ],
+      "confidence_raw_greedy": 0.1811,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.2399
+    },
+    {
+      "sample_id": "isl_csltr:let him take time/time (3).MP4",
+      "num_frames": 117,
+      "reference": [
+        "LET",
+        "HIM",
+        "TAKE",
+        "TIME"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "THE",
+        "AGREE"
+      ],
+      "confidence_raw_greedy": 0.1185,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.5284
+    },
+    {
+      "sample_id": "isl_csltr:i promise/promise (3).MP4",
+      "num_frames": 94,
+      "reference": [
+        "I",
+        "PROMISE"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.8137,
+      "predicted_raw_greedy": [
+        "I",
+        "PROMISE"
+      ],
+      "confidence_raw_greedy": 0.3686,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": true,
+      "ctc_loss": 1.1236
+    },
+    {
+      "sample_id": "isl_csltr:i like you i love you/i love you (2).mp4",
+      "num_frames": 75,
+      "reference": [
+        "I",
+        "LIKE",
+        "YOU",
+        "I",
+        "LOVE",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.2608,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.3312,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.1135
+    },
+    {
+      "sample_id": "isl_csltr:what did you tell him/tell him (3).MP4",
+      "num_frames": 106,
+      "reference": [
+        "WHAT",
+        "YOU",
+        "TELL",
+        "HIM"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "DO"
+      ],
+      "confidence_raw_greedy": 0.1988,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.4269
+    },
+    {
+      "sample_id": "isl_csltr:do not hurt me/hurt.MP4",
+      "num_frames": 89,
+      "reference": [
+        "DONOT",
+        "HURT",
+        "ME"
+      ],
+      "predicted_pipeline": [
+        "ME"
+      ],
+      "confidence_pipeline": 0.1071,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "HURT",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1297,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7105
+    },
+    {
+      "sample_id": "isl_csltr:when will the train leave/when will the train leave (2).mp4",
+      "num_frames": 50,
+      "reference": [
+        "WHEN",
+        "TRAIN",
+        "LEAVE"
+      ],
+      "predicted_pipeline": [
+        "CLASS"
+      ],
+      "confidence_pipeline": 0.1192,
+      "predicted_raw_greedy": [
+        "WE",
+        "THE",
+        "CLASS"
+      ],
+      "confidence_raw_greedy": 0.1312,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.5231
+    },
+    {
+      "sample_id": "isl_csltr:do not worry/worry (3).MP4",
+      "num_frames": 88,
+      "reference": [
+        "DO",
+        "NOT",
+        "WORRY"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.5534,
+      "predicted_raw_greedy": [
+        "I",
+        "HURT"
+      ],
+      "confidence_raw_greedy": 0.1921,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.7584
+    },
+    {
+      "sample_id": "isl_csltr:i am crying/i am crying (6).MP4",
+      "num_frames": 111,
+      "reference": [
+        "I",
+        "CRY"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "WATER"
+      ],
+      "confidence_pipeline": 0.3867,
+      "predicted_raw_greedy": [
+        "I",
+        "WATER"
+      ],
+      "confidence_raw_greedy": 0.4506,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7686
+    },
+    {
+      "sample_id": "isl_csltr:i am not really sure/i am not really sure (2).mp4",
+      "num_frames": 50,
+      "reference": [
+        "I",
+        "NOT",
+        "REALLY",
+        "SURE"
+      ],
+      "predicted_pipeline": [
+        "TODAY"
+      ],
+      "confidence_pipeline": 0.1362,
+      "predicted_raw_greedy": [
+        "HE",
+        "TODAY"
+      ],
+      "confidence_raw_greedy": 0.2231,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.5578
+    },
+    {
+      "sample_id": "isl_csltr:now onwards he will never hurt you/never hurt (3).MP4",
+      "num_frames": 170,
+      "reference": [
+        "NOW",
+        "ONWARDS",
+        "HE",
+        "NEVER",
+        "HURT",
+        "YOU"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "I",
+        "ME",
+        "AGREE"
+      ],
+      "confidence_raw_greedy": 0.1188,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.2016
+    },
+    {
+      "sample_id": "isl_csltr:speak softly/softly (5).MP4",
+      "num_frames": 75,
+      "reference": [
+        "SPEAK",
+        "SOFTLY"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1923,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.9936
+    },
+    {
+      "sample_id": "isl_csltr:i need water/i need water 2.mp4",
+      "num_frames": 75,
+      "reference": [
+        "I",
+        "NEED",
+        "WATER"
+      ],
+      "predicted_pipeline": [
+        "WATER"
+      ],
+      "confidence_pipeline": 0.2213,
+      "predicted_raw_greedy": [
+        "I",
+        "WATER"
+      ],
+      "confidence_raw_greedy": 0.2854,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.5831
+    },
+    {
+      "sample_id": "isl_csltr:you do anything, i do not care/dont care (2).MP4",
+      "num_frames": 150,
+      "reference": [
+        "YOU",
+        "DO",
+        "ANYTHING",
+        "I",
+        "DO",
+        "NOT",
+        "CARE"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.3335,
+      "predicted_raw_greedy": [
+        "I",
+        "AGREE"
+      ],
+      "confidence_raw_greedy": 0.1691,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.5634
+    },
+    {
+      "sample_id": "isl_csltr:help me/help me (8).MP4",
+      "num_frames": 98,
+      "reference": [
+        "HELP",
+        "ME"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.5742,
+      "predicted_raw_greedy": [
+        "I",
+        "PROMISE"
+      ],
+      "confidence_raw_greedy": 0.4213,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.0878
+    },
+    {
+      "sample_id": "isl_csltr:had your food/food (5).MP4",
+      "num_frames": 93,
+      "reference": [
+        "YOUR",
+        "FOOD"
+      ],
+      "predicted_pipeline": [
+        "FOOD"
+      ],
+      "confidence_pipeline": 0.1699,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.3035,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7878
+    },
+    {
+      "sample_id": "isl_csltr:i am suffering from fever/fever.MP4",
+      "num_frames": 98,
+      "reference": [
+        "I",
+        "SUFFERING",
+        "FROM",
+        "FEVER"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "ME"
+      ],
+      "confidence_pipeline": 0.3285,
+      "predicted_raw_greedy": [
+        "I",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.4437,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.2865
+    },
+    {
+      "sample_id": "isl_csltr:why are you disappointed/disappointed (3).MP4",
+      "num_frames": 103,
+      "reference": [
+        "WHY",
+        "YOU",
+        "DISAPPOINTED"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.4145,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.6085,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.022
+    },
+    {
+      "sample_id": "isl_csltr:that is so kind of you/MVI_6850.MP4",
+      "num_frames": 79,
+      "reference": [
+        "THAT",
+        "KIND",
+        "YOU"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1418,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.054
+    },
+    {
+      "sample_id": "isl_csltr:how are things/things (4).MP4",
+      "num_frames": 186,
+      "reference": [
+        "HOW",
+        "THINGS"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.618,
+      "predicted_raw_greedy": [
+        "I",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.3019,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.3056
+    },
+    {
+      "sample_id": "isl_csltr:try to understand/try to understand (2).mp4",
+      "num_frames": 75,
+      "reference": [
+        "TRY",
+        "TO",
+        "UNDERSTAND"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.6269,
+      "predicted_raw_greedy": [
+        "I",
+        "HIM"
+      ],
+      "confidence_raw_greedy": 0.1913,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.4245
+    },
+    {
+      "sample_id": "isl_csltr:how can i trust you/trust.MP4",
+      "num_frames": 117,
+      "reference": [
+        "HOW",
+        "I",
+        "TRUST",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "DO"
+      ],
+      "confidence_pipeline": 0.2713,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "DO"
+      ],
+      "confidence_raw_greedy": 0.3801,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.3236
+    },
+    {
+      "sample_id": "isl_csltr:bring water for me/bring water for me (8).MP4",
+      "num_frames": 97,
+      "reference": [
+        "BRING",
+        "WATER",
+        "ME"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "CRY"
+      ],
+      "confidence_raw_greedy": 0.2229,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.206
+    },
+    {
+      "sample_id": "isl_csltr:who are you/who are you (8).mp4",
+      "num_frames": 50,
+      "reference": [
+        "WHO",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.377,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.4827,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.6313
+    },
+    {
+      "sample_id": "isl_csltr:i can not help you there/i can not help you there.mp4",
+      "num_frames": 100,
+      "reference": [
+        "I",
+        "NOT",
+        "HELP",
+        "YOU",
+        "THERE"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.593,
+      "predicted_raw_greedy": [
+        "I",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.2254,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.1157
+    },
+    {
+      "sample_id": "isl_csltr:This place is beautiful/MVI_6502.MP4",
+      "num_frames": 105,
+      "reference": [
+        "THIS",
+        "PLACE",
+        "BEAUTIFUL"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "WE",
+        "TO",
+        "FROM"
+      ],
+      "confidence_raw_greedy": 0.0986,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.1856
+    },
+    {
+      "sample_id": "isl_csltr:prepare the bed/bed (4).MP4",
+      "num_frames": 110,
+      "reference": [
+        "PREPARE",
+        "BED"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "PREPARE",
+        "BED"
+      ],
+      "confidence_raw_greedy": 0.2633,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": true,
+      "ctc_loss": 1.3056
+    },
+    {
+      "sample_id": "isl_csltr:what you want/what you want (8).mp4",
+      "num_frames": 100,
+      "reference": [
+        "WHAT",
+        "YOU",
+        "WANT"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3925,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.5641,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.6453
+    },
+    {
+      "sample_id": "isl_csltr:shall we go outside/MVI_6498.MP4",
+      "num_frames": 92,
+      "reference": [
+        "WE",
+        "GO",
+        "OUTSIDE"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "TO",
+        "FROM"
+      ],
+      "confidence_raw_greedy": 0.1159,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.7578
+    },
+    {
+      "sample_id": "isl_csltr:which collegeschool are you from/college school (3).MP4",
+      "num_frames": 149,
+      "reference": [
+        "WHICH",
+        "COLLEGE",
+        "SCHOOL",
+        "YOU",
+        "FROM"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.4124,
+      "predicted_raw_greedy": [
+        "HE",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.2243,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.8943
+    },
+    {
+      "sample_id": "isl_csltr:i am feeling bored/bored.MP4",
+      "num_frames": 96,
+      "reference": [
+        "I",
+        "FEELING",
+        "BORED"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.5447,
+      "predicted_raw_greedy": [
+        "I",
+        "TIRED"
+      ],
+      "confidence_raw_greedy": 0.1768,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7827
+    },
+    {
+      "sample_id": "isl_csltr:i somehow got to know about it/somehow (5).MP4",
+      "num_frames": 122,
+      "reference": [
+        "I",
+        "SOMEHOW",
+        "GOT",
+        "KNOW",
+        "ABOUT",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "IT"
+      ],
+      "confidence_pipeline": 0.2363,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU",
+        "IT"
+      ],
+      "confidence_raw_greedy": 0.1406,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.9908
+    },
+    {
+      "sample_id": "isl_csltr:why are you crying/crying (3).MP4",
+      "num_frames": 116,
+      "reference": [
+        "WHY",
+        "YOU",
+        "CRY"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HOW",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.1037,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.4012
+    },
+    {
+      "sample_id": "isl_csltr:pour some more water into the glass/pour some more water into the glass.mp4",
+      "num_frames": 100,
+      "reference": [
+        "POUR",
+        "SOME",
+        "MORE",
+        "WATER",
+        "INTO",
+        "THE",
+        "GLASS"
+      ],
+      "predicted_pipeline": [
+        "CLASS"
+      ],
+      "confidence_pipeline": 0.1125,
+      "predicted_raw_greedy": [
+        "HE",
+        "THE",
+        "CLASS"
+      ],
+      "confidence_raw_greedy": 0.1809,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.8462
+    },
+    {
+      "sample_id": "isl_csltr:he is on the way/way.MP4",
+      "num_frames": 86,
+      "reference": [
+        "HE",
+        "ON",
+        "WAY"
+      ],
+      "predicted_pipeline": [
+        "FOOD"
+      ],
+      "confidence_pipeline": 0.1178,
+      "predicted_raw_greedy": [
+        "DONOT",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.143,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.157
+    },
+    {
+      "sample_id": "isl_csltr:what do you do/what do you do (5).MP4",
+      "num_frames": 89,
+      "reference": [
+        "WHAT",
+        "YOU",
+        "DO"
+      ],
+      "predicted_pipeline": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3782,
+      "predicted_raw_greedy": [
+        "WHAT",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.5272,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.4075
+    },
+    {
+      "sample_id": "isl_csltr:he she is my friend/friend.MP4",
+      "num_frames": 78,
+      "reference": [
+        "HE",
+        "SHE",
+        "MY",
+        "FRIEND"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "SOFTLY"
+      ],
+      "confidence_raw_greedy": 0.1906,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.0268
+    },
+    {
+      "sample_id": "isl_csltr:He is going into the room/room (2).MP4",
+      "num_frames": 146,
+      "reference": [
+        "HE",
+        "GO",
+        "INTO",
+        "ROOM"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "BED"
+      ],
+      "confidence_raw_greedy": 0.1275,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.5331
+    },
+    {
+      "sample_id": "isl_csltr:do you need something/something.MP4",
+      "num_frames": 113,
+      "reference": [
+        "DO",
+        "YOU",
+        "NEED",
+        "SOMETHING"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HOW",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.1635,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.9597
+    },
+    {
+      "sample_id": "isl_csltr:he came by train/train (4).MP4",
+      "num_frames": 106,
+      "reference": [
+        "HE",
+        "CAME",
+        "TRAIN"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HE",
+        "FOOD"
+      ],
+      "confidence_raw_greedy": 0.2067,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.0239
+    },
+    {
+      "sample_id": "isl_csltr:you can do it/can do.MP4",
+      "num_frames": 95,
+      "reference": [
+        "YOU",
+        "DO",
+        "IT"
+      ],
+      "predicted_pipeline": [
+        "YOU"
+      ],
+      "confidence_pipeline": 0.3661,
+      "predicted_raw_greedy": [
+        "YOU",
+        "BAD"
+      ],
+      "confidence_raw_greedy": 0.2341,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.4319
+    },
+    {
+      "sample_id": "isl_csltr:do not abuse him/abuse (2).MP4",
+      "num_frames": 182,
+      "reference": [
+        "DONOT",
+        "ABUSE",
+        "HIM"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "HE",
+        "SOMEONE"
+      ],
+      "confidence_raw_greedy": 0.1623,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.6392
+    },
+    {
+      "sample_id": "isl_csltr:could you please talk slower/could you please talk slower (3).MP4",
+      "num_frames": 141,
+      "reference": [
+        "YOU",
+        "PLEASE",
+        "TALK",
+        "SLOWER"
+      ],
+      "predicted_pipeline": [
+        "SHIRT"
+      ],
+      "confidence_pipeline": 0.1935,
+      "predicted_raw_greedy": [
+        "HE",
+        "SHIRT"
+      ],
+      "confidence_raw_greedy": 0.2904,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 5.4311
+    },
+    {
+      "sample_id": "isl_csltr:it was nice chatting with you/it was nice chatting with you (2).mp4",
+      "num_frames": 100,
+      "reference": [
+        "IT",
+        "NICE",
+        "CHAT",
+        "WITH",
+        "YOU"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "I",
+        "ME"
+      ],
+      "confidence_raw_greedy": 0.201,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 4.0282
+    },
+    {
+      "sample_id": "isl_csltr:what are you doing/what are you doing (7).mp4",
+      "num_frames": 50,
+      "reference": [
+        "WHAT",
+        "YOU",
+        "DO"
+      ],
+      "predicted_pipeline": [],
+      "confidence_pipeline": 0.0,
+      "predicted_raw_greedy": [
+        "YOU",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.1704,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.0977
+    },
+    {
+      "sample_id": "isl_csltr:can i help you/can i help you.mp4",
+      "num_frames": 75,
+      "reference": [
+        "I",
+        "HELP",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.5908,
+      "predicted_raw_greedy": [
+        "I",
+        "GRATEFUL"
+      ],
+      "confidence_raw_greedy": 0.2024,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 3.1784
+    },
+    {
+      "sample_id": "isl_csltr:how can i help you/how can i help you (2).mp4",
+      "num_frames": 50,
+      "reference": [
+        "HOW",
+        "I",
+        "HELP",
+        "YOU"
+      ],
+      "predicted_pipeline": [
+        "I"
+      ],
+      "confidence_pipeline": 0.4721,
+      "predicted_raw_greedy": [
+        "I",
+        "YOU"
+      ],
+      "confidence_raw_greedy": 0.4729,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 2.7198
+    },
+    {
+      "sample_id": "isl_csltr:i got hurt/got hurt (4).MP4",
+      "num_frames": 95,
+      "reference": [
+        "I",
+        "GOT",
+        "HURT"
+      ],
+      "predicted_pipeline": [
+        "I",
+        "HURT"
+      ],
+      "confidence_pipeline": 0.2019,
+      "predicted_raw_greedy": [
+        "I",
+        "HURT"
+      ],
+      "confidence_raw_greedy": 0.2518,
+      "exact_match_pipeline": false,
+      "exact_match_raw_greedy": false,
+      "ctc_loss": 1.7099
+    }
+  ]
+}

@@ -464,14 +464,15 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                 "model_ready": container.clinical_recognizer.is_ready,
                 "stt_ready": container.speech_processor.is_stt_ready,
                 "signkit_ready": container.signkit_adapter.is_ready,
+                "streaming_backend": container.realtime_bridge.active_backend_info(),
             }
         )
         await container.consultation_hub.broadcast_presence(cid)
 
         while True:
             raw = await websocket.receive_text()
-            if len(raw) > 65536:
-                await websocket.send_json({"type": "error", "message": "Message payload exceeds 64 KB limit."})
+            if len(raw) > 262144:
+                await websocket.send_json({"type": "error", "message": "Message payload exceeds 256 KB limit."})
                 continue
             try:
                 msg = json.loads(raw)
@@ -482,7 +483,118 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
             mtype = str(msg.get("type", ""))
             if mtype == "ping":
                 await websocket.send_json({"type": "pong", "consultation_id": cid, "room_event_seq": room.event_seq})
-            elif mtype in {"partial_recognition", "doctor_transcript", "avatar_playback_state", "subtitle_update"}:
+            elif mtype == "video_frame":
+                if role != "patient":
+                    await websocket.send_json({"type": "error", "message": "Only patient role may stream video_frame."})
+                    continue
+                img_b64 = msg.get("image_b64")
+                if not img_b64 or not isinstance(img_b64, str):
+                    await websocket.send_json({"type": "error", "message": "video_frame requires base64 'image_b64'."})
+                    continue
+                try:
+                    raw_cap_fps = msg.get("capture_fps")
+                    ack = await container.realtime_bridge.process_patient_video_frame_b64(
+                        cid,
+                        img_b64,
+                        timestamp_ms=int(msg.get("timestamp_ms", 0)),
+                        frame_index=int(msg.get("frame_index", 0)),
+                        simulated_slow_ms=float(msg.get("simulated_slow_ms", 0.0)),
+                        debug=bool(msg.get("debug", False)),
+                        capture_fps=float(raw_cap_fps) if raw_cap_fps is not None else None,
+                    )
+                    await websocket.send_json(ack)
+                except Exception as exc:  # noqa: BLE001
+                    await websocket.send_json({"type": "error", "message": f"video_frame failed: {exc}"})
+            elif mtype == "landmark_frame":
+                if role != "patient":
+                    await websocket.send_json({"type": "error", "message": "Only patient role may stream landmark_frame."})
+                    continue
+                try:
+                    from cedalion.schemas.sign_recognition import LandmarkFrame
+
+                    frame_obj = LandmarkFrame.model_validate(msg.get("frame") or {})
+                    raw_cap_fps = msg.get("capture_fps")
+                    ack = await container.realtime_bridge.process_patient_landmark_frame(
+                        cid,
+                        frame_obj,
+                        simulated_slow_ms=float(msg.get("simulated_slow_ms", 0.0)),
+                        debug=bool(msg.get("debug", False)),
+                        capture_fps=float(raw_cap_fps) if raw_cap_fps is not None else None,
+                    )
+                    await websocket.send_json(ack)
+                except Exception as exc:  # noqa: BLE001
+                    await websocket.send_json({"type": "error", "message": f"Invalid landmark_frame: {exc}"})
+            elif mtype == "patient_stream_stop":
+                if role != "patient":
+                    await websocket.send_json({"type": "error", "message": "Only patient role may finalize patient_stream_stop."})
+                    continue
+                fin, _ = await container.realtime_bridge.finalize_patient_stream(
+                    cid,
+                    message_id=msg.get("message_id"),
+                )
+                await websocket.send_json(fin.model_dump(mode="json"))
+            elif mtype == "doctor_audio_chunk":
+                if role != "doctor":
+                    await websocket.send_json({"type": "error", "message": "Only doctor role may send doctor_audio_chunk."})
+                    continue
+                audio_b64 = msg.get("audio_b64")
+                if not audio_b64 or not isinstance(audio_b64, str):
+                    await websocket.send_json({"type": "error", "message": "doctor_audio_chunk requires 'audio_b64'."})
+                    continue
+                try:
+                    ack = await container.realtime_bridge.push_doctor_audio_chunk(
+                        cid,
+                        audio_b64=audio_b64,
+                        encoding=msg.get("encoding", "pcm_s16le"),
+                        sample_rate_hz=int(msg.get("sample_rate_hz", 16000)),
+                    )
+                    await websocket.send_json(ack)
+                except Exception as exc:  # noqa: BLE001
+                    await websocket.send_json({"type": "error", "message": f"doctor_audio_chunk failed: {exc}"})
+            elif mtype == "doctor_audio_interrupt":
+                if role != "doctor":
+                    await websocket.send_json({"type": "error", "message": "Only doctor role may interrupt doctor audio."})
+                    continue
+                evt = await container.realtime_bridge.interrupt_doctor_audio(cid)
+                await websocket.send_json(
+                    {
+                        "type": "doctor_audio_interrupted",
+                        "consultation_id": cid,
+                        "partial_transcript": evt.transcript if evt else "",
+                    }
+                )
+            elif mtype == "doctor_audio_stop":
+                if role != "doctor":
+                    await websocket.send_json({"type": "error", "message": "Only doctor role may stop doctor audio."})
+                    continue
+                try:
+                    res = await container.realtime_bridge.finalize_doctor_audio(
+                        cid,
+                        auto_send=bool(msg.get("auto_send", False)),
+                        avatar_id=msg.get("avatar_id", "ybot"),
+                        message_id=msg.get("message_id"),
+                    )
+                    await websocket.send_json(res)
+                except Exception as exc:  # noqa: BLE001
+                    await websocket.send_json({"type": "error", "message": f"doctor_audio_stop failed: {exc}"})
+            elif mtype == "doctor_text_send":
+                if role != "doctor":
+                    await websocket.send_json({"type": "error", "message": "Only doctor role may send doctor_text_send."})
+                    continue
+                txt = str(msg.get("text") or "").strip()
+                if not txt:
+                    await websocket.send_json({"type": "error", "message": "doctor_text_send requires non-empty 'text'."})
+                    continue
+                stored = await container.realtime_bridge.send_doctor_text(
+                    cid,
+                    text=txt,
+                    source_mode=msg.get("source_mode", "typed"),
+                    stt_confidence=msg.get("stt_confidence"),
+                    avatar_id=msg.get("avatar_id", "ybot"),
+                    message_id=msg.get("message_id"),
+                )
+                await websocket.send_json({"type": "doctor_text_ack", "message_id": stored.message_id})
+            elif mtype in {"partial_recognition", "doctor_transcript", "avatar_playback_state", "subtitle_update", "uncertainty_confirmation"}:
                 await container.consultation_hub.publish_ephemeral_event(
                     cid,
                     {**msg, "sender_role": role},
@@ -492,6 +604,7 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
     except WebSocketDisconnect:
         logger.info("Consultation WS disconnected room=%s role=%s", cid, role)
     finally:
+        container.realtime_bridge.cleanup_role(cid, role)  # type: ignore[arg-type]
         container.consultation_hub.disconnect(cid, conn.connection_id)
         try:
             await container.consultation_hub.broadcast_presence(cid)

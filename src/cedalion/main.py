@@ -30,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.container = container
         logger.info("Cedalion AI Backend started (env=%s, auth_mode=%s)", cfg.env, cfg.auth_mode)
         yield
+        container.realtime_bridge.close()
         container.clinical_recognizer.close()
         logger.info("Cedalion AI Backend shutting down.")
 

@@ -55,9 +55,12 @@ class DoctorResponseBroadcastRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1500)
     source_mode: Literal["mic_edited", "typed", "prepared_sample"] = "typed"
     stt_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    doctor_confirmed: bool = True
+    fallback_mode: Literal["caption_only", "english_fingerspelling"] = "caption_only"
     avatar_id: Literal["ybot", "xbot"] = "ybot"
     speed: float = Field(default=0.12, ge=0.05, le=0.50)
     pause_ms: int = Field(default=600, ge=0, le=2000)
+    letter_pause_ms: int = Field(default=250, ge=0, le=2000)
     is_prepared_sample: bool = False
     sample_label: str | None = Field(default=None, max_length=120)
 
@@ -105,6 +108,10 @@ class DoctorSignedBroadcastPayload(BaseModel):
     transcript: str
     source_mode: str
     stt_confidence: float | None = None
+    doctor_confirmed: bool = True
+    matched_expression: dict[str, Any] | None = None
+    expression_coverage_status: Literal["fully_animated", "partially_animated", "caption_only"] = "caption_only"
+    safety_flags: list[str] = Field(default_factory=list)
     isl_glosses: list[str] = Field(default_factory=list)
     non_manual_cues: list[str] = Field(default_factory=list)
     clinical_slots: dict[str, Any] = Field(default_factory=dict)

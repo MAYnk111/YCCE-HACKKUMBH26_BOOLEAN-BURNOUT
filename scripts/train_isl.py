@@ -84,6 +84,14 @@ def main() -> int:
     parser.add_argument("--resume", type=Path, default=None, help="Optional checkpoint (e.g. last.pt) to resume.")
     parser.add_argument("--save-every", type=int, default=0, help="Save periodic epoch_N.pt every N epochs.")
     parser.add_argument("--min-free-vram-mb", type=int, default=1500, help="Free VRAM headroom guard for live demo.")
+    parser.add_argument("--early-stop-metric", choices=["val_loss", "val_ger"], default="val_loss")
+    parser.add_argument("--eval-smooth-kernel", type=int, default=3)
+    parser.add_argument("--eval-min-conf", type=float, default=0.10)
+    parser.add_argument("--augment", action="store_true", help="Enable training-only landmark jitter and speed augmentation.")
+    parser.add_argument("--jitter-prob", type=float, default=0.5)
+    parser.add_argument("--jitter-sigma", type=float, default=0.01)
+    parser.add_argument("--speed-min", type=float, default=0.9)
+    parser.add_argument("--speed-max", type=float, default=1.1)
     parser.add_argument("--skip-manifest-validation", action="store_true")
     parser.add_argument(
         "--data-dir",
@@ -123,8 +131,19 @@ def main() -> int:
         return 2
 
     max_frames = None if args.max_frames <= 0 else args.max_frames
-    train_ds = NPZLandmarkDataset(train_s, vocab, max_frames=max_frames)
-    val_ds = NPZLandmarkDataset(val_s, vocab, max_frames=max_frames)
+    train_ds = NPZLandmarkDataset(
+        train_s,
+        vocab,
+        max_frames=max_frames,
+        augment=args.augment,
+        jitter_prob=args.jitter_prob,
+        jitter_sigma=args.jitter_sigma,
+        speed_min=args.speed_min,
+        speed_max=args.speed_max,
+        temporal_subsample=args.subsample,
+        augment_seed=args.seed,
+    )
+    val_ds = NPZLandmarkDataset(val_s, vocab, max_frames=max_frames, augment=False)
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collate_sequence_batch)
     val_loader = DataLoader(val_ds, batch_size=args.val_batch_size, shuffle=False, collate_fn=collate_sequence_batch)
 
@@ -149,6 +168,9 @@ def main() -> int:
         seed=args.seed,
         save_every_epochs=args.save_every,
         min_free_vram_mb=args.min_free_vram_mb,
+        early_stop_metric=args.early_stop_metric,
+        eval_smooth_kernel=args.eval_smooth_kernel,
+        eval_min_segment_confidence=args.eval_min_conf,
     )
 
     result = train_model(

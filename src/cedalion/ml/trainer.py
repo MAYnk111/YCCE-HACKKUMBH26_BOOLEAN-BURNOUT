@@ -39,6 +39,9 @@ class TrainConfig:
     min_free_vram_mb: int = 0
     allow_cpu_fallback_on_low_vram: bool = True
     max_consecutive_nonfinite: int = 10
+    early_stop_metric: Literal["val_loss", "val_ger"] = "val_loss"
+    eval_smooth_kernel: int = 3
+    eval_min_segment_confidence: float = 0.10
 
 
 def query_cuda_vram_mb() -> dict[str, float]:
@@ -161,6 +164,8 @@ def evaluate_model(
     *,
     task: Literal["isolated", "ctc"],
     temporal_subsample: int = 2,
+    smooth_kernel: int = 3,
+    min_segment_confidence: float = 0.10,
     device: torch.device,
 ) -> tuple[float, dict[str, object]]:
     model.eval()
@@ -204,6 +209,8 @@ def evaluate_model(
                     ts_list[i],
                     vocab,
                     temporal_subsample=temporal_subsample,
+                    smooth_kernel=smooth_kernel,
+                    min_segment_confidence=min_segment_confidence,
                 )
                 ctc_refs.append([g.upper() for g in refs[i]])
                 ctc_hyps.append([t.gloss for t in tokens])
@@ -263,6 +270,8 @@ def train_model(
     start_epoch = 1
     best_epoch: int | None = None
     best_metrics: dict[str, object] = {}
+    best_val_loss_overall: float | None = None
+    best_val_loss_at_best: float | None = None
     stop_reason = "completed"
     error_detail: str | None = None
 
@@ -402,6 +411,8 @@ def train_model(
                 vocab,
                 task=train_config.task,
                 temporal_subsample=model_config.temporal_subsample,
+                smooth_kernel=train_config.eval_smooth_kernel,
+                min_segment_confidence=train_config.eval_min_segment_confidence,
                 device=device,
             )
         except torch.cuda.OutOfMemoryError as exc:
@@ -449,7 +460,27 @@ def train_model(
             )
             break
 
-        is_best = early_stopper.step(val_loss)
+        if best_val_loss_overall is None or val_loss < best_val_loss_overall:
+            best_val_loss_overall = val_loss
+
+        if train_config.early_stop_metric == "val_ger" and "ger" in val_metrics:
+            cur_ger = float(val_metrics["ger"])  # type: ignore[arg-type]
+            # Primary selection on validation GER; break ties using validation CTC loss.
+            if early_stopper.best_loss is None or cur_ger < (early_stopper.best_loss - early_stopper.min_delta):
+                is_best = early_stopper.step(cur_ger)
+                best_val_loss_at_best = val_loss
+            elif abs(cur_ger - early_stopper.best_loss) <= early_stopper.min_delta and (
+                best_val_loss_at_best is None or val_loss < (best_val_loss_at_best - 1e-4)
+            ):
+                is_best = True
+                early_stopper.counter = 0
+                best_val_loss_at_best = val_loss
+            else:
+                is_best = early_stopper.step(cur_ger)
+        else:
+            is_best = early_stopper.step(val_loss)
+            if is_best:
+                best_val_loss_at_best = val_loss
         history.append(
             {
                 "epoch": epoch,
@@ -523,7 +554,7 @@ def train_model(
             f"[epoch {epoch:03d}/{train_config.epochs:03d}] "
             f"lr={current_lr:.6g} train_loss={train_loss:.4f} val_loss={val_loss:.4f} "
             f"ger={val_metrics.get('ger')} ser={val_metrics.get('sequence_error_rate')} "
-            f"dur={epoch_dur:.2f}s peak_vram={peak_gpu_mb:.1f}MB",
+            f"dur={epoch_dur:.2f}s peak_vram={peak_gpu_mb:.1f}MB{' [BEST]' if is_best else ''}",
             flush=True,
         )
         if early_stopper.should_stop:
@@ -544,8 +575,11 @@ def train_model(
         "stop_reason": stop_reason,
         "error_detail": error_detail,
         "epochs_completed": len(history),
+        "early_stop_metric": train_config.early_stop_metric,
         "best_epoch": best_epoch,
-        "best_val_loss": early_stopper.best_loss,
+        "best_selection_score": early_stopper.best_loss,
+        "best_val_loss": best_val_loss_overall if best_val_loss_overall is not None else early_stopper.best_loss,
+        "best_checkpoint_val_loss": best_val_loss_at_best,
         "best_metrics": best_metrics,
         "best_checkpoint": str(best_path),
         "last_checkpoint": str(last_path),

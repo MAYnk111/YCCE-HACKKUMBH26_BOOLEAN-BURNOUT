@@ -208,10 +208,16 @@ def build_temporal_features(
     if not include_velocity:
         return static_feats, valid
 
+    vel = compute_spatial_velocity(static_feats[:, :SPATIAL_FEAT_DIM], valid)
+    return np.concatenate([static_feats, vel], axis=-1), valid
+
+
+def compute_spatial_velocity(spatial_feats: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Compute first-order temporal differences while zeroing invalid stream transitions."""
+    t_len = len(spatial_feats)
     vel = np.zeros((t_len, SPATIAL_FEAT_DIM), dtype=np.float32)
     if t_len > 1:
-        vel[1:] = static_feats[1:, :SPATIAL_FEAT_DIM] - static_feats[:-1, :SPATIAL_FEAT_DIM]
-        # Zero velocity on frames where a stream transitioned from invalid to valid or vice versa
+        vel[1:] = spatial_feats[1:, :SPATIAL_FEAT_DIM] - spatial_feats[:-1, :SPATIAL_FEAT_DIM]
         both_pose = valid[1:, 0] & valid[:-1, 0]
         both_lh = valid[1:, 1] & valid[:-1, 1]
         both_rh = valid[1:, 2] & valid[:-1, 2]
@@ -220,8 +226,7 @@ def build_temporal_features(
         vel[1:, 75:138] *= both_lh[:, None]
         vel[1:, 138:201] *= both_rh[:, None]
         vel[1:, 201:321] *= both_face[:, None]
-
-    return np.concatenate([static_feats, vel], axis=-1), valid
+    return vel
 
 
 def pad_and_mask_batch(
