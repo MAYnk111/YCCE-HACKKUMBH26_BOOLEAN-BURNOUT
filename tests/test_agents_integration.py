@@ -130,11 +130,11 @@ def test_real_sentence_transformers_and_faiss_patient_rag(tmp_path: Path):
 
 
 @pytest.mark.skipif(
-    not (os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")),
-    reason="Live Gemini integration test skipped: GOOGLE_API_KEY / GEMINI_API_KEY not configured.",
+    not AgentSettings().has_google_api_key,
+    reason="Live Gemini integration test skipped: GOOGLE_API_KEY not configured.",
 )
 def test_live_gemini_single_call_extraction(tmp_path: Path):
-    settings = AgentSettings(agents_data_dir=tmp_path)
+    settings = AgentSettings(agents_db_path=tmp_path / "live_gemini.db", agents_rag_dir=tmp_path / "rag_live")
     store = AgentsSQLiteStore(tmp_path / "live_gemini.db")
     rag = PatientScopedVectorRAG(
         rag_dir=tmp_path / "rag_live",
@@ -151,24 +151,44 @@ def test_live_gemini_single_call_extraction(tmp_path: Path):
             scheduler=scheduler,
             extractor=GeminiStructuredExtractor(settings),
         )
-        run = orch.process_consultation(
-            ProcessConsultationRequest(
-                consultation_id="live-c1",
-                patient_id="live-p1",
-                doctor_id="live-d1",
-                segments=[
-                    TranscriptSegment(
-                        segment_id="seg-d1",
-                        speaker="doctor",
-                        text="Take Paracetamol 500 mg after meals every 8 hours for 3 days. Follow up in 4 days.",
-                        confirmed=True,
-                    )
-                ],
-                use_rag=False,
-            )
+        req = ProcessConsultationRequest(
+            consultation_id="live-c1",
+            patient_id="live-p1",
+            doctor_id="live-d1",
+            segments=[
+                TranscriptSegment(
+                    segment_id="seg-d1",
+                    speaker="doctor",
+                    text="Take Paracetamol 500 mg after meals at 08:00 for 3 days. Follow up in 4 days.",
+                    confirmed=True,
+                )
+            ],
+            use_rag=False,
         )
+        run = orch.process_consultation(req)
         assert run.usage.llm_calls == 1
+        assert run.usage.is_demo_fallback is False
+        assert run.usage.input_tokens > 0
+        assert run.usage.output_tokens > 0
         assert len(run.proposed_reminders) >= 1
         assert len(run.proposed_followups) >= 1
+
+        # Second identical call hits persistent extraction cache (zero extra LLM calls)
+        cached_run = orch.process_consultation(req)
+        assert cached_run.run_id == run.run_id
     finally:
         scheduler.shutdown()
+
+
+@pytest.mark.skipif(
+    not AgentSettings().langsmith_api_key.strip(),
+    reason="Live LangSmith test skipped: LANGSMITH_API_KEY not configured.",
+)
+def test_live_langsmith_synthetic_connectivity():
+    from langsmith import Client
+
+    settings = AgentSettings()
+    client = Client(api_key=settings.langsmith_api_key.strip())
+    # Verify authenticated control-plane read without sending any real patient data
+    projects = list(client.list_projects(limit=3))
+    assert isinstance(projects, list)

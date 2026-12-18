@@ -33,11 +33,12 @@
 
 ## 3. LLM Configuration, Calls & Token Consumption
 
-- **Configured Model:** `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite` (alternative configurable via `LLM_MODEL=gemini-3.1-flash-lite`, `LLM_TEMPERATURE=0`, `LLM_MAX_OUTPUT_TOKENS=1024`, `LLM_MAX_RETRIES=1`, minimum thinking budget `0`).
-- **Credentials Status on Test Machine:** Neither `GOOGLE_API_KEY` nor `GEMINI_API_KEY` is configured in the environment. Therefore:
-  - **Live Gemini API calls:** `0` (`test_live_gemini_single_call_extraction` cleanly skipped).
-  - **Mocked unit verification (`SpyExtractor`):** Verified **strictly 1 structured extraction call per normal consultation** (`llm_calls=1`), `0` additional calls on cache hit (keyed by `patient_id`, `consultation_id`, `transcript_version`, `content_hash`), and rejection on truncated `MAX_TOKENS` output (`TruncatedExtractionError`).
-  - **Live port `8768` demo fallback verification (`allow_demo_fallback=True`):** Explicit deterministic local demo fallback (`provider=local_demo_fallback`, `model=deterministic-demo-extractor`, `llm_calls=0`, `input_tokens=0`, `output_tokens=0`, `latency_ms=0.24`).
+- **Configured & Verified Model:** `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite` (fallback configured as `gemini-3.1-flash-lite`, `LLM_TEMPERATURE=0`, `LLM_MAX_OUTPUT_TOKENS=1024`, `LLM_MAX_RETRIES=1`, minimum thinking budget `0`).
+- **Live Gemini API Verification (`gemini-3.5-flash-lite` native structured output):**
+  - **Direct Orchestrator Run (synthetic consultation):** `llm_calls=1`, `input_tokens=275`, `output_tokens=658`, `thinking_tokens=0`, `latency_ms=12261.63`, `finish_reason=STOP`, `truncated=False`, `is_demo_fallback=False`. Extracted `Amoxicillin`/`Paracetamol 500 mg`, preserved negation on `Ibuprofen 400 mg` (`negated=True`), resolved `in 5 days` → `2026-12-24`, zero autonomous diagnosis (`diagnosis=None`).
+  - **Live Port `8768` HTTP `POST /api/v1/agents/process-consultation` (`allow_demo_fallback=False`):** `200 awaiting_approval`, `llm_calls=1`, `input_tokens=276`, `output_tokens=594`, `thinking_tokens=0`, `latency_ms=4160.1`, `finish_reason=STOP`, `is_demo_fallback=False`.
+  - **Extraction Cache Verification:** Repeat `process-consultation` with identical transcript hit persistent SQLite cache (`0` additional LLM calls).
+  - **Mocked Unit Verification (`SpyExtractor`):** Verified single call per consultation, `MAX_TOKENS` truncation rejection (`TruncatedExtractionError`), and bounded retry semantics.
 
 ## 4. Patient-Scoped FAISS Vector RAG Results
 
@@ -45,7 +46,7 @@
 - **Isolation & Safety:** Separate disk directory + FAISS index per `sha256(patient_id)[:24]`; `authorize_patient_access` enforces ownership before retrieval; rejects unapproved indexing; `RAG_TOP_K=3`; `should_retrieve_rag` skips RAG when historical cue words are absent.
 - **Verified Integration Results:**
   - `test_real_sentence_transformers_and_faiss_patient_rag`: Indexed `1` approved synthetic memo for `patient-minilm-A`, persisted to disk, reloaded cleanly, and retrieved `1` matching hit for `"cough syrup bedtime dosage"` (`score > 0.25`).
-  - Live port `8768` HTTP probe: Approved consultation indexed **2 documents** (`approved_memo` + `approved_followup`); `POST /api/v1/agents/memos/search` returned `200` with `2` hits (`top score = 0.6729`).
+  - Live port `8768` HTTP probe (after real Gemini approval): Approved consultation indexed **2 documents** (`approved_memo` + `approved_followup`); `POST /api/v1/agents/memos/search` returned `200` with `2` hits (`top score = 0.6886`; prior demo run `0.6729`).
   - Cross-patient isolation test verified `AuthorizationError` when `patient-B` attempts to query `patient-A`.
 
 ## 5. LangGraph & LangSmith Status
@@ -54,7 +55,9 @@
   - `START -> validate_input -> optional_rag_retrieval -> extract_structured -> [reminder_agent, followup_agent, memo_agent] -> consolidate_outputs -> safety_validation -> (doctor approval interrupt) -> persist_approved -> activate_schedules -> END`
   - Unapproved runs never persist approved records, never schedule APScheduler jobs, and never index into FAISS.
   - Restart recovery in `approve_run()` reconstructs approval state cleanly from SQLite (`cedalion_agents.db`).
-- **LangSmith (`src/cedalion/agents/config.py`):** Telemetry hooks configured with `LANGSMITH_TRACING=false` and `LANGSMITH_RAW_PATIENT_DATA=false` by default (redacted patient refs only). Live LangSmith tracing was **not exercised** because `LANGSMITH_API_KEY` is unset.
+- **LangSmith (`src/cedalion/agents/config.py`):** Telemetry hooks configured with `LANGSMITH_TRACING=false` and `LANGSMITH_RAW_PATIENT_DATA=false` by default (redacted patient refs only). With `LANGSMITH_API_KEY` configured:
+  - `test_live_langsmith_synthetic_connectivity` verified authenticated LangSmith API project listing (`PASSED`).
+  - Live port `8768` run with `LANGSMITH_TRACING=true` reported `{'enabled': True, 'configured': True, 'project': 'cedalion-agents', 'raw_patient_data_disabled': True, 'detail': 'LangSmith tracing enabled (synthetic/redacted payloads only).'}` during synthetic consultation processing.
 
 ## 6. Scheduler & Notification Adapter Results
 
@@ -106,7 +109,8 @@ Example `POST /api/v1/agents/process-consultation` payload:
 - **Mocked & Unit Suite (`python -m pytest tests/test_agents_mocked.py -v`):**
   - `8 passed` (`test_single_llm_call_extraction_dosage_negation_timezone_and_approval_enforcement`, `test_safety_validator_enforces_negation_and_flags_dose_mismatch`, `test_duplicate_prevention_scheduler_restart_recovery_and_overdue_checkins`, `test_cross_patient_rag_isolation_and_unauthorized_requests`, `test_prompt_injection_and_truncated_or_failed_llm_output`, `test_gemini_extractor_rejects_max_tokens_truncation`, `test_end_to_end_fastapi_endpoints_with_auth_and_actions`, `test_required_auth_blocks_unauthenticated_agent_endpoints`).
 - **Integration Suite (`python -m pytest tests/test_agents_integration.py -v`):**
-  - `2 passed, 1 skipped` (`test_real_apscheduler_synthetic_reminder_fires_and_writes_local_notification` PASSED; `test_real_sentence_transformers_and_faiss_patient_rag` PASSED; `test_live_gemini_single_call_extraction` SKIPPED due to unset `GOOGLE_API_KEY`).
+  - `4 passed, 0 skipped` (`test_real_apscheduler_synthetic_reminder_fires_and_writes_local_notification`, `test_real_sentence_transformers_and_faiss_patient_rag`, `test_live_gemini_single_call_extraction`, `test_live_langsmith_synthetic_connectivity`).
+  - Combined `tests/test_agents_mocked.py tests/test_agents_integration.py`: **`12 passed in 14.59s`**.
 - **Baseline Regression Check (`tests/test_health_and_config.py`, `tests/test_translation_and_safety.py`, `tests/test_phase4f_realtime_integration.py`):**
   - `12 passed, 3 failed` — the 3 failures are pre-existing environment skips/assertions expecting `./external/Sign-Kit` assets (`signkit_adapter == not_loaded`), which is gitignored (`external/`).
 
@@ -133,6 +137,5 @@ Example `POST /api/v1/agents/process-consultation` payload:
 
 ## 11. Remaining Blockers
 
-1. **Live Gemini API Key Missing:** Set `GOOGLE_API_KEY` and test `test_live_gemini_single_call_extraction` against `gemini-3.5-flash-lite` (or `gemini-3.1-flash-lite`) to verify real provider schema compatibility and live token counts.
-2. **LangSmith Credentials Missing:** Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to verify remote synthetic trace ingestion.
-3. **FCM / Push Device Tokens Missing:** Reminder delivery currently uses `local_notification_adapter` in SQLite; wire FCM device tokens when Flutter push registration is connected.
+1. **FCM / Push Device Tokens Missing:** Reminder delivery uses `local_notification_adapter` in SQLite (`delivered_local`) until Firebase Admin service credentials and Flutter FCM client device tokens are provided.
+2. **Baseline Sign-Kit Assets on This Checkout:** `external/Sign-Kit` is gitignored, so `signkit_adapter` stays `not_loaded` unless Sign-Kit assets are placed under `CEDALION_SIGNKIT_DIR` (TextToISL SOV conversion still works independently).

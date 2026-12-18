@@ -60,8 +60,9 @@ class PersistentReminderScheduler:
         _ACTIVE_STORES[self._db_key] = store
         self._tz = ZoneInfo(timezone_name)
         jobstore_url = f"sqlite:///{store.db_path.resolve().as_posix()}"
+        self._jobstore = SQLAlchemyJobStore(url=jobstore_url)
         self._scheduler = BackgroundScheduler(
-            jobstores={"default": SQLAlchemyJobStore(url=jobstore_url)},
+            jobstores={"default": self._jobstore},
             timezone=self._tz,
         )
         self._started = False
@@ -76,6 +77,10 @@ class PersistentReminderScheduler:
         if self._started:
             self._scheduler.shutdown(wait=False)
             self._started = False
+        try:
+            self._jobstore.engine.dispose()
+        except Exception:
+            pass
 
     def recover_active_reminders(self) -> int:
         """Ensure all approved active reminders in SQLite have live scheduler jobs."""
