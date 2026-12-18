@@ -177,13 +177,15 @@ class AuthController extends StateNotifier<AuthSessionState> {
         : (user.email?.split('@').first ?? 'Cedalion User');
     final phone = (user.userMetadata?['phone'] as String?)?.trim();
 
-    await _client.from('profiles').upsert({
-      'id': user.id,
-      'role': role.dbValue,
-      'full_name': safeName,
-      'email': user.email ?? '',
-      if (phone != null && phone.isNotEmpty) 'phone': phone,
-    }, onConflict: 'id');
+    try {
+      await _client.from('profiles').insert({
+        'id': user.id,
+        'role': role.dbValue,
+        'full_name': safeName,
+        'email': user.email ?? '',
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      });
+    } catch (_) {}
 
     if (role == UserRole.doctor) {
       final exp = int.tryParse(
@@ -193,31 +195,34 @@ class AuthController extends StateNotifier<AuthSessionState> {
       final regNo =
           (user.userMetadata?['medical_registration_number'] as String?)
               ?.trim();
-      await _client.from('doctor_profiles').upsert({
-        'user_id': user.id,
-        'full_name': safeName,
-        'specialization':
-            (user.userMetadata?['specialization'] as String?) ??
-                'General Physician',
-        'qualifications':
-            (user.userMetadata?['qualifications'] as String?) ?? 'MBBS',
-        'medical_registration_number': (regNo != null && regNo.isNotEmpty)
-            ? regNo
-            : 'PENDING-${user.id.substring(0, 8)}',
-        'experience_years': exp < 0 ? 0 : exp,
-        'consultation_details':
-            (user.userMetadata?['consultation_details'] as String?) ?? '',
-        'verification_status': 'pending',
-      }, onConflict: 'user_id');
+      try {
+        await _client.from('doctor_profiles').insert({
+          'user_id': user.id,
+          'full_name': safeName,
+          'specialization':
+              (user.userMetadata?['specialization'] as String?) ??
+                  'General Physician',
+          'qualifications':
+              (user.userMetadata?['qualifications'] as String?) ?? 'MBBS',
+          'medical_registration_number': (regNo != null && regNo.isNotEmpty)
+              ? regNo
+              : 'PENDING-${user.id.substring(0, 8)}',
+          'experience_years': exp < 0 ? 0 : exp,
+          'consultation_details':
+              (user.userMetadata?['consultation_details'] as String?) ?? '',
+        });
+      } catch (_) {}
     } else {
       final dob = (user.userMetadata?['date_of_birth'] as String?)?.trim();
-      await _client.from('patient_profiles').upsert({
-        'user_id': user.id,
-        if (dob != null && dob.isNotEmpty) 'date_of_birth': dob,
-        'accessibility_mode':
-            (user.userMetadata?['accessibility_mode'] as String?) ??
-                'combined',
-      }, onConflict: 'user_id');
+      try {
+        await _client.from('patient_profiles').insert({
+          'user_id': user.id,
+          if (dob != null && dob.isNotEmpty) 'date_of_birth': dob,
+          'accessibility_mode':
+              (user.userMetadata?['accessibility_mode'] as String?) ??
+                  'combined',
+        });
+      } catch (_) {}
     }
   }
 

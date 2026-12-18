@@ -99,7 +99,7 @@ create table if not exists public.appointments (
   id uuid primary key default gen_random_uuid(),
   slot_id uuid unique references public.appointment_slots(id) on delete set null,
   doctor_id uuid not null references public.doctor_profiles(user_id) on delete cascade,
-  patient_id uuid not null references public.patient_profiles(user_id) on delete cascade,
+  patient_id uuid not null references public.profiles(id) on delete cascade,
   scheduled_start timestamptz not null,
   scheduled_end timestamptz not null,
   status text not null default 'pending'

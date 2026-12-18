@@ -15,20 +15,22 @@ FASTAPI_WS_URL=ws://localhost:8000/ws
 
 > Never commit `.env`, service role keys, database passwords, or TURN credentials.
 
-## 2. Apply Supabase SQL Migrations
-Run the three migration files in order inside **Supabase Dashboard -> SQL Editor** (or via `supabase db push` if linked with Supabase CLI):
+## 2. Apply Supabase SQL Setup
+Open **Supabase Dashboard -> SQL Editor -> New Query** and run the single-file idempotent script:
 
-1. `supabase/migrations/0001_initial_schema.sql` — Creates all 17 core tables (`profiles`, `doctor_profiles`, `patient_profiles`, `doctor_availability`, `appointment_slots`, `appointments`, `call_sessions`, `notifications`, `consultation_transcripts`, `consultation_memos`, `medical_records`, `medical_access_requests`, `family_members`, `family_relationships`, `reminders`, `emergency_contacts`, `pain_logs`), constraints, indexes, and `updated_at` triggers.
-2. `supabase/migrations/0002_rls_and_functions.sql` — Enables Row Level Security on every table, adds role/verification anti-escalation triggers, creates `public_verified_doctors` view, atomic `book_appointment_slot` and `update_appointment_status` RPCs, and enables `supabase_realtime` publication.
-3. `supabase/migrations/0003_storage_buckets.sql` — Creates the four private storage buckets (`profile-pictures`, `medical-documents`, `lab-reports`, `prescriptions`) and RLS policies for owner & consent-approved doctor access.
+- `supabase/cedalion_complete_setup.sql` — Creates all 17 tables (`profiles`, `doctor_profiles`, `patient_profiles`, `doctor_availability`, `appointment_slots`, `appointments`, `call_sessions`, `notifications`, `consultation_transcripts`, `consultation_memos`, `medical_records`, `medical_access_requests`, `family_members`, `family_relationships`, `reminders`, `emergency_contacts`, `pain_logs`), `public_verified_doctors` view, atomic booking RPCs (`book_appointment_slot`, `update_appointment_status`), RLS policies, `realtime.messages` private call channel policy, `supabase_realtime` publication, all 4 private storage buckets, and safely backfills profiles for existing `auth.users` accounts.
+
+*(The equivalent modular migration files remain in `supabase/migrations/0001_initial_schema.sql`, `0002_rls_and_functions.sql`, and `0003_storage_buckets.sql`.)*
 
 ## 3. Verifying a Doctor Account (Admin Only)
-Doctor accounts always register with `verification_status = 'pending'`. Users cannot self-verify. To approve a doctor in Supabase SQL Editor:
+Doctor accounts always register (and backfill) with `verification_status = 'pending'`. Users cannot self-verify. Run `supabase/approve_doctor.sql` in **Supabase SQL Editor** (replacing `doctor@example.com` with your test doctor email):
 
 ```sql
-update public.doctor_profiles
+update public.doctor_profiles dp
 set verification_status = 'verified'
-where medical_registration_number = '<REG_NUMBER>';
+from public.profiles p
+where dp.user_id = p.id
+  and lower(p.email) = lower('doctor@example.com');
 ```
 
 ## 4. Running the Flutter App
