@@ -1,0 +1,75 @@
+# Cedalion (MED-04) — Compliance Checklist
+
+**Legend:** `[ ]` Not Started | `[~]` In Progress / Planned | `[x]` Verified Complete | `[!]` Blocked / External Dependency
+
+---
+
+## 1. Core MED-04 Functional Requirements
+- [ ] Live webcam input (no prerecorded video substitution or static A–Z cheat buttons)
+- [ ] Hands, pose, and facial landmark processing (non-manual ISL cues only; no emotion/medical diagnosis from faces)
+- [ ] Continuous ISL recognition including inter-sign transitions
+- [ ] Multi-sign sequence recognition (beyond isolated single-sign classification)
+- [ ] ISL Subject-Object-Verb (SOV) grammar handling
+- [ ] Clinical English reconstruction preserving negation, symptoms, body location, and duration
+- [ ] Doctor microphone speech recognition (live streaming / low-latency)
+- [ ] Doctor-facing transcript and TTS spoken output
+- [ ] Patient-facing synchronized high-contrast captions
+- [ ] Patient-facing signed avatar output via Sign Kit (real playback, verified animation IDs only)
+- [ ] Confidence thresholds and human confirmation/clarification for uncertain clinical translations
+- [ ] Live two-machine WebRTC demonstration (Machine 1 Patient ↔ Machine 2 Doctor)
+
+## 2. Mandatory Datasets & Evaluation Hygiene
+- [ ] AI4Bharat INCLUDE audited (official source, licence, splits, signer metadata) and integrated
+- [ ] AI4Bharat INCLUDE-50 audited and evaluated separately
+- [ ] ISL-CSLTR audited and integrated for continuous sequence recognition
+- [ ] Separate held-out clinical vocabulary evaluation set created (15 phrases, 3–5 chained signs each)
+- [ ] Strict train/val/test separation with signer-independent splits where metadata permits
+- [ ] Duplicate and signer leakage checks executed and logged
+- [ ] Zero training on the held-out clinical evaluation set
+- [ ] Zero fabricated samples, metrics, or benchmark results
+
+## 3. Sign Kit Repository Requirements
+- [ ] `https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit.git` cloned and audited
+- [ ] `main` and `api` branches inspected
+- [ ] Repository licence and third-party avatar/asset licences documented
+- [ ] Supported ISL signs and exact animation identifiers inventoried
+- [ ] Gloss-to-animation adapter built without inventing animation IDs
+- [ ] Unsupported-sign fallback implemented (preserves captions + safe clarification)
+- [ ] Real avatar playback verified end-to-end
+
+## 4. Architecture & AI Safety Guardrails
+- [ ] Raw video frames are **never** sent to an LLM for sign recognition (CV + temporal ML only)
+- [ ] Controlled LLM usage via LangChain for language reconstruction & structured outputs
+- [ ] Stateful confirmation/correction/memo workflows via LangGraph
+- [ ] RAG (Chroma or FAISS) grounded in approved clinical vocabulary & verified patient education
+- [ ] Deterministic permissions, scheduling, and clinical action gates (patient/clinician confirmation required)
+- [ ] Never invent symptoms, diagnoses, prescriptions, dosages, frequencies, or clinical instructions
+- [ ] No duplicate WebRTC signalling or Flutter UI infrastructure built inside AI backend
+
+## 5. Performance & Benchmark Targets (To Be Measured in Phase 12)
+- [ ] INCLUDE Top-1 & Top-3 accuracy measured
+- [ ] INCLUDE-50 metrics reported separately
+- [ ] Precision, Recall, F1, and Confusion Matrix generated
+- [ ] ISL-CSLTR WER / Gloss Error Rate measured
+- [ ] 15 multi-sign clinical phrases evaluated for meaning preservation
+- [ ] Patient sign completion → Doctor text/TTS latency measured (Target: `< 1.5 s`)
+- [ ] Doctor speech-end → Patient captions/signed avatar measured (Target: `< 1.2 s`)
+- [ ] Two-machine WebRTC latency, frame drops, and caption/avatar sync measured
+
+## 6. Security, Privacy & Phase Progress
+- [x] **Phase 0:** Workspace audit, hardware inventory, compliance checklist, and roadmap created
+- [x] **Phase 1:** Backend architecture & API foundation (`src/cedalion/`, REST + WebSocket contracts, safety/auth core, 18 pytest checks passing)
+- [ ] **Phase 2:** Dataset acquisition & data science
+- [ ] **Phase 3:** Computer vision & landmark extraction
+- [ ] **Phase 4:** AI/ML model for ISL recognition
+- [ ] **Phase 5:** Continuous ISL & clinical language reconstruction
+- [ ] **Phase 6:** Sign Kit integration
+- [ ] **Phase 7:** Doctor speech to patient signed output
+- [ ] **Phase 8:** LangChain, LangGraph & RAG
+- [ ] **Phase 9:** Smart Care Memos & clinical workflow
+- [ ] **Phase 10:** Pain location & accessibility features
+- [ ] **Phase 11:** Flutter, Firebase & WebRTC integration
+- [ ] **Phase 12:** Testing, evaluation & optimization
+- [ ] **Phase 13:** Security, privacy & reliability
+- [ ] **Phase 14:** Live two-machine demonstration
+- [ ] **Phase 15:** Final documentation & handover

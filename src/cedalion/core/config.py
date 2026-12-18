@@ -1,0 +1,77 @@
+"""Application configuration management using pydantic-settings."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed runtime configuration loaded from environment variables and `.env`."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="CEDALION_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    env: Literal["dev", "staging", "prod", "test"] = "dev"
+    app_name: str = "Cedalion MED-04 AI Backend"
+    version: str = "0.1.0"
+    api_prefix: str = "/api/v1/ai"
+    host: str = "0.0.0.0"
+    port: int = 8000
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_json: bool = False
+    log_redact_clinical_text: bool = True
+
+    cors_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://localhost:8080",
+        ]
+    )
+
+    # Authentication integration (Firebase Admin SDK)
+    auth_mode: Literal["disabled", "optional", "required"] = "disabled"
+    firebase_project_id: str | None = None
+    firebase_credentials_path: str | None = None
+
+    # Filesystem directories
+    data_dir: Path = Path("./data")
+    checkpoints_dir: Path = Path("./checkpoints")
+    signkit_dir: Path = Path("./external/Sign-Kit")
+
+    # Confidence thresholds for clinical translation safety
+    confidence_high: float = Field(default=0.80, ge=0.0, le=1.0)
+    confidence_confirm: float = Field(default=0.55, ge=0.0, le=1.0)
+
+    # Downstream ML / LLM / Speech settings (activated in later phases)
+    llm_provider: str = "gemini"
+    llm_model: str = "gemini-2.5-flash"
+    whisper_model: str = "small"
+    device: str = "cuda"
+
+    # WebSocket operational limits
+    ws_max_frame_landmarks: int = Field(default=1500, ge=1)
+    ws_heartbeat_interval_sec: int = Field(default=30, ge=5)
+
+    @field_validator("confidence_confirm")
+    @classmethod
+    def _validate_thresholds(cls, v: float, info) -> float:
+        high = info.data.get("confidence_high", 0.80)
+        if v > high:
+            raise ValueError("confidence_confirm must be <= confidence_high")
+        return v
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached Settings instance."""
+    return Settings()

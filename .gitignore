@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
+*firebase*adminsdk*.json
+serviceAccountKey*.json
+
+# Large data & model artifacts (keep raw datasets outside OneDrive where possible)
+data/raw/
+data/processed/
+checkpoints/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.mp4
+*.avi
+*.mkv
+*.wav
+
+# External repos
+external/
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

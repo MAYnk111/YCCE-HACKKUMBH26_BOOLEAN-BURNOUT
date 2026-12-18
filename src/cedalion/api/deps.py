@@ -1,0 +1,80 @@
+"""Application service container and FastAPI dependency injection."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from fastapi import Request
+
+from cedalion.agents.workflow import ConsultationWorkflowService
+from cedalion.api.ws_manager import WebSocketConnectionManager
+from cedalion.core.config import Settings
+from cedalion.core.security import FirebaseAuthVerifier
+from cedalion.language.gloss_reconstructor import GlossReconstructor
+from cedalion.language.text_to_isl import TextToISLConverter
+from cedalion.ml.sign_recognizer import SignRecognitionEngine
+from cedalion.rag.retriever import ClinicalRAGRetriever
+from cedalion.safety.clinical_safety import ClinicalSafetyGuard
+from cedalion.schemas.common import ComponentStatus, ReadinessResponse
+from cedalion.signkit.adapter import SignKitAdapter
+from cedalion.speech.speech_processor import SpeechProcessor
+from cedalion.vision.landmark_processor import LandmarkProcessor
+
+
+@dataclass
+class AppContainer:
+    settings: Settings
+    auth_verifier: FirebaseAuthVerifier
+    ws_manager: WebSocketConnectionManager
+    landmark_processor: LandmarkProcessor
+    sign_recognizer: SignRecognitionEngine
+    gloss_reconstructor: GlossReconstructor
+    text_to_isl: TextToISLConverter
+    speech_processor: SpeechProcessor
+    signkit_adapter: SignKitAdapter
+    safety_guard: ClinicalSafetyGuard
+    rag_retriever: ClinicalRAGRetriever
+    consultation_workflow: ConsultationWorkflowService
+
+    @classmethod
+    def build(cls, settings: Settings) -> "AppContainer":
+        safety = ClinicalSafetyGuard(settings)
+        return cls(
+            settings=settings,
+            auth_verifier=FirebaseAuthVerifier(settings),
+            ws_manager=WebSocketConnectionManager(),
+            landmark_processor=LandmarkProcessor(),
+            sign_recognizer=SignRecognitionEngine(settings.checkpoints_dir),
+            gloss_reconstructor=GlossReconstructor(),
+            text_to_isl=TextToISLConverter(),
+            speech_processor=SpeechProcessor(settings.whisper_model, settings.device),
+            signkit_adapter=SignKitAdapter(settings.signkit_dir),
+            safety_guard=safety,
+            rag_retriever=ClinicalRAGRetriever(),
+            consultation_workflow=ConsultationWorkflowService(safety),
+        )
+
+    def readiness_report(self) -> ReadinessResponse:
+        components = [
+            self.landmark_processor.readiness(),
+            self.sign_recognizer.readiness(),
+            self.gloss_reconstructor.readiness(),
+            self.speech_processor.readiness(),
+            self.signkit_adapter.readiness(),
+            self.safety_guard.readiness(),
+            self.rag_retriever.readiness(),
+            self.consultation_workflow.readiness(),
+        ]
+        full_ready = all(c.status == ComponentStatus.READY for c in components)
+        return ReadinessResponse(
+            ready_for_core_api=True,
+            ready_for_full_inference=full_ready,
+            auth_mode=self.settings.auth_mode,
+            device=self.settings.device,
+            components=components,
+        )
+
+
+def get_container(request: Request) -> AppContainer:
+    """FastAPI dependency returning the initialized AppContainer."""
+    return request.app.state.container
