@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/config/app_env.dart';
 import '../../core/services/supabase_storage_service.dart';
 import '../../shared/models/backend_models.dart';
 
@@ -64,6 +65,13 @@ class AuthSessionState {
   bool get isVerifiedDoctor =>
       role == UserRole.doctor &&
       doctorVerificationStatus == DoctorVerificationStatus.verified;
+
+  /// In Hackathon Demo Mode (`HACKATHON_DEMO_MODE=true`), authenticated doctors
+  /// enter their Doctor Dashboard immediately after signup/login without
+  /// waiting for admin approval. Production builds keep `isVerifiedDoctor` required.
+  bool get canAccessDoctorPortal =>
+      role == UserRole.doctor &&
+      (isVerifiedDoctor || AppEnv.instance.hackathonDemoMode);
 
   AuthSessionState copyWith({
     AuthGateStatus? status,

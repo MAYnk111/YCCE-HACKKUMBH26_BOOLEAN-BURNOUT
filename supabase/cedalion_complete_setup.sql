@@ -279,6 +279,38 @@ create index if not exists idx_records_patient on public.medical_records (patien
 create index if not exists idx_access_doctor_patient on public.medical_access_requests (doctor_id, patient_id, status);
 create index if not exists idx_pain_logs_patient on public.pain_logs (patient_id, created_at desc);
 
+-- Runtime flags (admin-only controlled; defaults to strict production verification)
+create table if not exists public.app_runtime_flags (
+  key text primary key,
+  enabled boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.app_runtime_flags (key, enabled)
+values ('demo_doctor_discovery', false)
+on conflict (key) do nothing;
+
+alter table public.app_runtime_flags enable row level security;
+
+drop policy if exists "Authenticated users read runtime flags" on public.app_runtime_flags;
+create policy "Authenticated users read runtime flags"
+  on public.app_runtime_flags for select
+  to authenticated
+  using (true);
+
+create or replace function public.is_hackathon_demo_mode()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select enabled from public.app_runtime_flags where key = 'demo_doctor_discovery'),
+    false
+  );
+$$;
+
 create or replace view public.public_verified_doctors as
 select
   dp.user_id,
@@ -294,7 +326,8 @@ select
   dp.avatar_path,
   dp.is_accepting_consultations
 from public.doctor_profiles dp
-where dp.verification_status = 'verified';
+where dp.verification_status = 'verified'
+   or public.is_hackathon_demo_mode();
 
 grant select on public.public_verified_doctors to authenticated;
 
@@ -575,7 +608,7 @@ begin
     raise exception 'Cannot book a past appointment slot.';
   end if;
 
-  select (verification_status = 'verified' and is_accepting_consultations)
+  select ((verification_status = 'verified' or public.is_hackathon_demo_mode()) and is_accepting_consultations)
   into v_doctor_verified
   from public.doctor_profiles
   where user_id = v_slot.doctor_id;
@@ -748,7 +781,11 @@ create policy "Users update own profile"
 drop policy if exists "Doctors view own profile; patients view verified doctors" on public.doctor_profiles;
 create policy "Doctors view own profile; patients view verified doctors"
   on public.doctor_profiles for select
-  using (auth.uid() = user_id or verification_status = 'verified');
+  using (
+    auth.uid() = user_id
+    or verification_status = 'verified'
+    or public.is_hackathon_demo_mode()
+  );
 
 drop policy if exists "Doctors insert own pending profile" on public.doctor_profiles;
 create policy "Doctors insert own pending profile"
@@ -806,7 +843,8 @@ create policy "Read available slots of verified doctors or own slots"
       status = 'available'
       and exists (
         select 1 from public.doctor_profiles dp
-        where dp.user_id = doctor_id and dp.verification_status = 'verified'
+        where dp.user_id = doctor_id
+          and (dp.verification_status = 'verified' or public.is_hackathon_demo_mode())
       )
     )
     or exists (

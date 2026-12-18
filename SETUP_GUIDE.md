@@ -22,8 +22,9 @@ Open **Supabase Dashboard -> SQL Editor -> New Query** and run the single-file i
 
 *(The equivalent modular migration files remain in `supabase/migrations/0001_initial_schema.sql`, `0002_rls_and_functions.sql`, and `0003_storage_buckets.sql`.)*
 
-## 3. Verifying a Doctor Account (Admin Only)
-Doctor accounts always register (and backfill) with `verification_status = 'pending'`. Users cannot self-verify. Run `supabase/approve_doctor.sql` in **Supabase SQL Editor** (replacing `doctor@example.com` with your test doctor email):
+## 3. Hackathon Demo Mode vs Production Doctor Verification
+- **Hackathon Demo Mode (Default for demo builds)**: Set `HACKATHON_DEMO_MODE=true` in `.env` and run `supabase/hackathon_demo_mode.sql` in **Supabase SQL Editor**. Test doctors access the Doctor Dashboard immediately upon signup/login without manual admin approval, and patients can discover and book their slots in real time.
+- **Production Mode**: Set `HACKATHON_DEMO_MODE=false` (and keep `demo_doctor_discovery = false` in `app_runtime_flags`). Doctor accounts remain gated by `DoctorVerificationScreen` until verified by an administrator via `supabase/approve_doctor.sql`:
 
 ```sql
 update public.doctor_profiles dp

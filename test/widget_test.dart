@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cedalion/core/config/app_env.dart';
 import 'package:cedalion/core/theme/cedalion_theme.dart';
+import 'package:cedalion/features/authentication/auth_provider.dart';
 import 'package:cedalion/features/authentication/auth_screen.dart';
+import 'package:cedalion/shared/models/backend_models.dart';
 
 void main() {
   setUpAll(() async {
@@ -49,5 +52,28 @@ void main() {
     await tester.pump();
     expect(find.text('Create Doctor Account'), findsOneWidget);
     expect(find.text('Medical Registration Number'), findsOneWidget);
+  });
+
+  test('Doctor portal gate bypasses pending verification only in hackathon demo mode',
+      () {
+    const pendingDoctor = AuthSessionState(
+      status: AuthGateStatus.authenticated,
+      role: UserRole.doctor,
+      doctorVerificationStatus: DoctorVerificationStatus.pending,
+    );
+
+    AppEnv.configureRuntime(
+      supabaseUrl: 'https://example.supabase.co',
+      supabasePublishableKey: 'test',
+      hackathonDemoMode: true,
+    );
+    expect(pendingDoctor.canAccessDoctorPortal, isTrue);
+
+    AppEnv.configureRuntime(
+      supabaseUrl: 'https://example.supabase.co',
+      supabasePublishableKey: 'test',
+      hackathonDemoMode: false,
+    );
+    expect(pendingDoctor.canAccessDoctorPortal, isFalse);
   });
 }

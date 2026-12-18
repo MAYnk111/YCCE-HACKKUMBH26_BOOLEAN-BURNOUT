@@ -49,7 +49,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // Authenticated role-based routing
       if (auth.role == UserRole.doctor) {
-        if (!auth.isVerifiedDoctor) {
+        if (!auth.canAccessDoctorPortal) {
           return loc == '/doctor/verify' ? null : '/doctor/verify';
         }
         if (loc == '/auth' || loc == '/doctor/verify' || loc == '/home') {

@@ -33,7 +33,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     if (auth.status == AuthGateStatus.authenticated) {
       if (auth.role == UserRole.doctor) {
         context.go(
-          auth.isVerifiedDoctor ? '/doctor/dashboard' : '/doctor/verify',
+          auth.canAccessDoctorPortal ? '/doctor/dashboard' : '/doctor/verify',
         );
       } else {
         context.go('/home');

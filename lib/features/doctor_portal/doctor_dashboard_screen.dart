@@ -148,6 +148,13 @@ class DoctorDashboardScreen extends ConsumerWidget {
                       color: CedalionColors.cream,
                     ),
                   ),
+                  if (!auth.isVerifiedDoctor) ...[
+                    const SizedBox(height: 6),
+                    const CedalionStatusPill(
+                      label: 'Hackathon Demo Mode • Unverified Doctor Access',
+                      icon: Icons.science_outlined,
+                    ),
+                  ],
                   const SizedBox(height: 10),
 
                   // Doctor Availability Toggle

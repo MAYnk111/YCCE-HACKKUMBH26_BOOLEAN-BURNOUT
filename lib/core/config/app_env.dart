@@ -2,13 +2,14 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-/// Runtime environment configuration for Supabase, TURN, and FastAPI AI services.
+/// Runtime environment configuration for Supabase, TURN, Demo Mode, and FastAPI AI services.
 /// Reads compile-time `--dart-define` / `--dart-define-from-file=.env` values
 /// first, then falls back to local `.env` (gitignored) when available on desktop/tests.
 class AppEnv {
   AppEnv._({
     required this.supabaseUrl,
     required this.supabasePublishableKey,
+    this.hackathonDemoMode = false,
     this.turnServerUrl = '',
     this.turnUsername = '',
     this.turnCredential = '',
@@ -18,6 +19,7 @@ class AppEnv {
 
   final String supabaseUrl;
   final String supabasePublishableKey;
+  final bool hackathonDemoMode;
   final String turnServerUrl;
   final String turnUsername;
   final String turnCredential;
@@ -34,6 +36,8 @@ class AppEnv {
       String.fromEnvironment('SUPABASE_URL');
   static const String _defineSupabaseKey =
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  static const String _defineDemoMode =
+      String.fromEnvironment('HACKATHON_DEMO_MODE');
   static const String _defineTurnUrl =
       String.fromEnvironment('TURN_SERVER_URL');
   static const String _defineTurnUser =
@@ -49,6 +53,7 @@ class AppEnv {
   static AppEnv get instance => _instance ??= AppEnv._(
         supabaseUrl: _defineSupabaseUrl,
         supabasePublishableKey: _defineSupabaseKey,
+        hackathonDemoMode: _defineDemoMode.toLowerCase() == 'true',
         turnServerUrl: _defineTurnUrl,
         turnUsername: _defineTurnUser,
         turnCredential: _defineTurnCred,
@@ -59,13 +64,14 @@ class AppEnv {
   static Future<AppEnv> load() async {
     String url = _defineSupabaseUrl;
     String key = _defineSupabaseKey;
+    String demoRaw = _defineDemoMode;
     String turnUrl = _defineTurnUrl;
     String turnUser = _defineTurnUser;
     String turnCred = _defineTurnCred;
     String fastHttp = _defineFastApiHttp;
     String fastWs = _defineFastApiWs;
 
-    if (!kIsWeb && (url.isEmpty || key.isEmpty)) {
+    if (!kIsWeb && (url.isEmpty || key.isEmpty || demoRaw.isEmpty)) {
       try {
         final envFile = File('.env');
         if (await envFile.exists()) {
@@ -74,6 +80,9 @@ class AppEnv {
           key = key.isEmpty
               ? (dotenv.env['SUPABASE_PUBLISHABLE_KEY'] ?? '')
               : key;
+          demoRaw = demoRaw.isEmpty
+              ? (dotenv.env['HACKATHON_DEMO_MODE'] ?? '')
+              : demoRaw;
           turnUrl = turnUrl.isEmpty
               ? (dotenv.env['TURN_SERVER_URL'] ?? '')
               : turnUrl;
@@ -90,14 +99,13 @@ class AppEnv {
               ? (dotenv.env['FASTAPI_WS_URL'] ?? '')
               : fastWs;
         }
-      } catch (_) {
-        // Safe ignore when running in packaged mobile/test sandbox without local .env file
-      }
+      } catch (_) {}
     }
 
     _instance = AppEnv._(
       supabaseUrl: url.trim(),
       supabasePublishableKey: key.trim(),
+      hackathonDemoMode: demoRaw.trim().toLowerCase() == 'true',
       turnServerUrl: turnUrl.trim(),
       turnUsername: turnUser.trim(),
       turnCredential: turnCred.trim(),
@@ -107,10 +115,11 @@ class AppEnv {
     return _instance!;
   }
 
-  /// Allows runtime overrides (e.g. if launched without dart-define in a demo test).
+  /// Allows runtime overrides (e.g. tests or unconfigured launch dialog).
   static void configureRuntime({
     required String supabaseUrl,
     required String supabasePublishableKey,
+    bool hackathonDemoMode = false,
     String turnServerUrl = '',
     String turnUsername = '',
     String turnCredential = '',
@@ -118,11 +127,14 @@ class AppEnv {
     _instance = AppEnv._(
       supabaseUrl: supabaseUrl.trim(),
       supabasePublishableKey: supabasePublishableKey.trim(),
-      turnServerUrl: turnServerUrl.trim(),
+      hackathonDemoMode: hackathonDemoMode,
+      turnServerUrl: turnUrlOrEmpty(turnServerUrl),
       turnUsername: turnUsername.trim(),
       turnCredential: turnCredential.trim(),
       fastApiBaseUrl: _defineFastApiHttp,
       fastApiWsUrl: _defineFastApiWs,
     );
   }
+
+  static String turnUrlOrEmpty(String v) => v.trim();
 }
