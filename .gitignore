@@ -19,11 +19,18 @@ env/
 
 # Environment & secrets
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 *.key
 *firebase*adminsdk*.json
 serviceAccountKey*.json
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
 
 # Large data & model artifacts (keep raw datasets outside OneDrive where possible)
 data/raw/
@@ -42,8 +49,49 @@ checkpoints/
 # External repos
 external/
 
-# IDE & OS
-.vscode/
-.idea/
-Thumbs.db
+# Miscellaneous
+*.class
+*.log
+*.swp
 .DS_Store
+Thumbs.db
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IDE & OS
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication & obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android Studio artifacts
+/android/app/debug
+/android/app/profile
+/android/app/release
+android/.gradle/
+android/.kotlin/
+**/.gradle/
+android/local.properties
+*.apk
+*.aab
+*.ap_
