@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cedalion Doctor — Two-Way ISL Telehealth Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090d16;
+      --panel: #111827;
+      --card: #172033;
+      --border: #2b3852;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #2dd4bf;
+      --ok: #22c55e;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --err-bg: #450a0a;
+      --err-border: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border); padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { font-weight: 800; color: var(--accent); font-size: 1.05rem; }
+    .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); }
+    .badge.ok { border-color: var(--ok); color: #86efac; }
+    .badge.warn { border-color: var(--warn-border); color: var(--warn-text); background: var(--warn-bg); }
+    .badge.err { border-color: var(--err-border); color: #fecaca; background: var(--err-bg); }
+    .grid { display: grid; grid-template-columns: 1fr 480px; gap: 14px; padding: 14px; min-height: calc(100vh - 64px); }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    h2 { margin: 0; font-size: 0.98rem; color: var(--accent); }
+    textarea, input, select { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.9rem; width: 100%; }
+    button { background: #0d9488; color: #fff; border: none; border-radius: 6px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
+    button.secondary { background: #334155; }
+    button.warnbtn { background: #b45309; }
+    button.danger { background: #991b1b; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .history { flex: 1; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .msg-item { background: #0f172a; border-left: 4px solid var(--accent); padding: 9px 11px; border-radius: 6px; font-size: 0.86rem; }
+    .msg-item.patient { border-left-color: #38bdf8; }
+    .warn-box { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
+    .err-box { background: var(--err-bg); border: 1px solid var(--err-border); color: #fecaca; padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
+    .gloss-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .gloss-pill { padding: 3px 9px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; background: #1e293b; border: 1px solid #475569; }
+    .gloss-pill.missing { border-style: dashed; border-color: #f59e0b; color: var(--warn-text); }
+    .meta { font-size: 0.79rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Cedalion Doctor Clinical Dashboard</div>
+    <div class="status-row">
+      <label>Session: <input id="session-id" value="cedalion-demo-01" style="width:150px;" /></label>
+      <button id="btn-connect" class="secondary">Connect</button>
+      <span class="badge" id="ws-status">Connecting...</span>
+      <span class="badge" id="peer-status">Patient: offline</span>
+      <a class="badge" href="/api/v1/ai/demo/patient?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Patient View</a>
+    </div>
+  </header>
+
+  <div id="backend-banner" class="err-box" style="display:none; margin:10px 14px 0 14px;"></div>
+
+  <div class="grid">
+    <!-- Left Column: Incoming Patient Sign Recognition + Conversation History -->
+    <section class="panel">
+      <h2>1. Latest Patient Sign Recognition</h2>
+      <div class="card" id="latest-patient-card">
+        <div><strong>Original Recognized Gloss:</strong> <span id="lat-gloss">—</span> <span class="badge" id="lat-status">waiting</span></div>
+        <div style="margin-top:6px;"><strong>Clinical English Interpretation:</strong> <span id="lat-english">Waiting for patient sign...</span></div>
+        <div style="margin-top:6px;"><strong>Confidence:</strong> <span id="lat-conf">—</span> <span class="meta">(Model confidence, not medical certainty)</span></div>
+        <div class="meta" id="lat-topk" style="margin-top:6px;">Top candidates: —</div>
+        <div class="warn-box" id="lat-clarify" style="display:none; margin-top:8px;"></div>
+      </div>
+
+      <h2>2. Consultation History (<span id="hist-cid">cedalion-demo-01</span>)</h2>
+      <div class="history" id="history-list"></div>
+    </section>
+
+    <!-- Right Column: Doctor Microphone + Editable Transcript -> ISL Response + Judge Demo -->
+    <section class="panel">
+      <h2>3. Doctor Response (Mic STT or Typed &rarr; Editable Text &rarr; Signed ISL)</h2>
+      <div class="btn-row">
+        <button id="btn-mic-start">Start Mic</button>
+        <button id="btn-mic-stop" class="warnbtn" disabled>Stop &amp; Transcribe</button>
+      </div>
+      <div class="btn-row">
+        <label class="secondary" style="display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:#334155;font-size:0.85rem;font-weight:600;padding:8px;">
+          Upload Doctor Audio
+          <input id="audio-upload" type="file" accept="audio/*" style="display:none;" />
+        </label>
+        <select id="avatar-select">
+          <option value="ybot">Patient Avatar: ybot.glb</option>
+          <option value="xbot">Patient Avatar: xbot.glb</option>
+        </select>
+      </div>
+      <div class="meta" id="stt-status">Mic idle. You can also type directly below.</div>
+
+      <label class="meta" for="doc-text">Editable Doctor English Message (review/edit before sending):</label>
+      <textarea id="doc-text" rows="3" placeholder="Example: Do not take 500 mg tablet for 3 days">You have time at home</textarea>
+
+      <div class="btn-row">
+        <button id="btn-preview-isl" class="secondary">Preview ISL Glosses</button>
+        <button id="btn-send-patient">Send Signed Response to Patient</button>
+      </div>
+
+      <div class="card">
+        <div class="meta">Original Doctor English vs Generated ISL Glosses:</div>
+        <div id="preview-english" style="margin-top:4px;font-weight:600;">—</div>
+        <div class="gloss-strip" id="preview-glosses"></div>
+        <div class="warn-box" id="preview-warn" style="display:none;margin-top:8px;"></div>
+      </div>
+
+      <hr style="border-color:var(--border); width:100%;" />
+      <h2>Judge Demo Mode Controls</h2>
+      <div class="meta">Sample buttons trigger clearly badged <strong>PREPARED SAMPLES</strong> (never presented as live sensor recognition).</div>
+      <div class="btn-row">
+        <button class="secondary" onclick="triggerSample('supported_doctor')">Sample Patient: DOCTOR</button>
+        <button class="secondary" onclick="triggerSample('doctor_dosage_negation')">Sample Doctor: 500mg + NOT</button>
+        <button class="secondary" onclick="triggerSample('ambiguous_cold')">Sample Ambiguous: COLD</button>
+        <button class="danger" onclick="resetConsultation()">Reset Consultation</button>
+      </div>
+      <div class="meta" id="service-flags">Checking service status...</div>
+    </section>
+  </div>
+
+  <script>
+    const qs = new URLSearchParams(window.location.search);
+    const sessionInput = document.getElementById("session-id");
+    sessionInput.value = qs.get("session") || "cedalion-demo-01";
+
+    const wsStatusEl = document.getElementById("ws-status");
+    const peerStatusEl = document.getElementById("peer-status");
+    const backendBannerEl = document.getElementById("backend-banner");
+    const histCidEl = document.getElementById("hist-cid");
+    const historyListEl = document.getElementById("history-list");
+
+    const latGlossEl = document.getElementById("lat-gloss");
+    const latStatusEl = document.getElementById("lat-status");
+    const latEnglishEl = document.getElementById("lat-english");
+    const latConfEl = document.getElementById("lat-conf");
+    const latTopkEl = document.getElementById("lat-topk");
+    const latClarifyEl = document.getElementById("lat-clarify");
+
+    const btnMicStart = document.getElementById("btn-mic-start");
+    const btnMicStop = document.getElementById("btn-mic-stop");
+    const audioUploadEl = document.getElementById("audio-upload");
+    const sttStatusEl = document.getElementById("stt-status");
+    const docTextEl = document.getElementById("doc-text");
+    const previewEngEl = document.getElementById("preview-english");
+    const previewGlossesEl = document.getElementById("preview-glosses");
+    const previewWarnEl = document.getElementById("preview-warn");
+    const serviceFlagsEl = document.getElementById("service-flags");
+
+    const seenMessageIds = new Set();
+    let ws = null;
+    let reconnectTimer = null;
+    let mediaRecorder = null;
+    let micStream = null;
+    let micChunks = [];
+    let lastSourceMode = "typed";
+    let lastSttConfidence = null;
+
+    function getSessionId() { return (sessionInput.value || "cedalion-demo-01").trim(); }
+    function showBackendError(msg) {
+      backendBannerEl.style.display = msg ? "block" : "none";
+      backendBannerEl.textContent = msg || "";
+    }
+
+    function appendHistoryItem(msg) {
+      const div = document.createElement("div");
+      div.className = "msg-item " + (msg.sender_role === "patient" ? "patient" : "");
+      const sampleTag = msg.is_prepared_sample ? ` [PREPARED SAMPLE]` : "";
+      if (msg.event_kind === "patient_recognition") {
+        const p = msg.payload;
+        div.innerHTML = `<strong>Patient${sampleTag} (${p.recognized_sign || "NONE"}, ${Math.round((p.confidence || 0) * 100)}%):</strong> ${p.clinical_english || "(needs confirmation)"}`;
+      } else if (msg.event_kind === "doctor_signed_response") {
+        const p = msg.payload;
+        div.innerHTML = `<strong>Doctor${sampleTag}:</strong> "${p.transcript}"<br/><span class="meta">ISL Glosses: ${(p.isl_glosses || []).join(" -> ")}</span>`;
+      }
+      historyListEl.prepend(div);
+    }
+
+    function updateLatestPatientCard(msg) {
+      const p = msg.payload;
+      latGlossEl.textContent = (msg.is_prepared_sample ? "[SAMPLE] " : "") + (p.recognized_sign || "UNRECOGNIZED");
+      latStatusEl.textContent = p.clinical_mapping_status || "unsupported";
+      latStatusEl.className = "badge " + (p.clinical_mapping_status === "verified_equivalent" && !p.needs_confirmation ? "ok" : "warn");
+      latEnglishEl.textContent = p.clinical_english || "(clinical statement withheld pending confirmation)";
+      latConfEl.textContent = `${Math.round((p.confidence || 0) * 100)}% (${p.confidence_level || "low"})`;
+      const top = (p.top_predictions || []).map((c) => `${c.canonical_gloss}: ${Math.round(c.confidence * 100)}%`).join(" | ");
+      latTopkEl.textContent = top ? `Top candidates: ${top}` : "Top candidates: —";
+      const alerts = [];
+      if (msg.is_prepared_sample) alerts.push(msg.sample_label || "PREPARED DEMO SAMPLE (NOT LIVE RECOGNITION).");
+      if (p.clarification_prompt) alerts.push(p.clarification_prompt);
+      if (p.warnings && p.warnings.length) alerts.push(...p.warnings);
+      if (alerts.length) {
+        latClarifyEl.style.display = "block";
+        latClarifyEl.textContent = alerts.join(" | ");
+      } else {
+        latClarifyEl.style.display = "none";
+      }
+    }
+
+    function handleRoomEvent(evt) {
+      if (evt.type === "room_sync") {
+        histCidEl.textContent = evt.consultation_id;
+        peerStatusEl.textContent = `Patient: ${evt.patient_connected_count > 0 ? "online" : "offline"}`;
+        peerStatusEl.className = "badge " + (evt.patient_connected_count > 0 ? "ok" : "");
+        serviceFlagsEl.textContent = `OpenHands: ${evt.model_ready ? "READY" : "NOT LOADED (lazy)"} | Whisper STT: ${evt.stt_ready ? "READY" : "TYPED FALLBACK"} | Sign-Kit: ${evt.signkit_ready ? "READY" : "MISSING"} | Cedalion CTC: UNTRAINED`;
+        (evt.history || []).forEach((m) => handleRoomEvent({ type: "consultation_message", message: m }));
+      } else if (evt.type === "presence_update") {
+        peerStatusEl.textContent = `Patient: ${evt.patient_connected_count > 0 ? "online" : "offline"}`;
+        peerStatusEl.className = "badge " + (evt.patient_connected_count > 0 ? "ok" : "");
+      } else if (evt.type === "consultation_reset") {
+        seenMessageIds.clear();
+        historyListEl.innerHTML = "";
+        latGlossEl.textContent = "—";
+        latStatusEl.textContent = "waiting";
+        latStatusEl.className = "badge";
+        latConfEl.textContent = "—";
+        latTopkEl.textContent = "Top candidates: —";
+        latEnglishEl.textContent = "Consultation reset.";
+        latClarifyEl.style.display = "none";
+      } else if (evt.type === "consultation_message" && evt.message) {
+        const m = evt.message;
+        if (seenMessageIds.has(m.message_id)) return;
+        seenMessageIds.add(m.message_id);
+        appendHistoryItem(m);
+        if (m.event_kind === "patient_recognition") updateLatestPatientCard(m);
+      }
+    }
+
+    function connectWS() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (ws) { try { ws.close(); } catch (_) {} }
+      const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      const cid = encodeURIComponent(getSessionId());
+      wsStatusEl.textContent = "Connecting...";
+      wsStatusEl.className = "badge warn";
+      ws = new WebSocket(`${proto}://${window.location.host}/api/v1/ai/ws/consultation/${cid}?role=doctor`);
+      ws.onopen = () => { wsStatusEl.textContent = "Connected"; wsStatusEl.className = "badge ok"; showBackendError(""); };
+      ws.onmessage = (e) => { try { handleRoomEvent(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+      ws.onerror = () => { showBackendError("Backend WebSocket disconnected. Retrying..."); };
+      ws.onclose = () => { wsStatusEl.textContent = "Disconnected — retrying..."; wsStatusEl.className = "badge err"; reconnectTimer = setTimeout(connectWS, 2500); };
+    }
+
+    async function transcribeAudioOnly(blob, encodingName) {
+      sttStatusEl.textContent = "Transcribing doctor speech (Faster-Whisper)...";
+      try {
+        const fd = new FormData();
+        fd.append("audio", blob, `doctor.${encodingName}`);
+        fd.append("encoding", encodingName);
+        const resp = await fetch("/api/v1/ai/speech/transcribe", { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.message || data.detail || `HTTP ${resp.status}`);
+        if (data.transcript) {
+          docTextEl.value = data.transcript;
+          lastSourceMode = "mic_edited";
+          lastSttConfidence = data.stt_confidence;
+          sttStatusEl.textContent = `Transcribed (${Math.round(data.stt_confidence * 100)}% conf, ${data.stt_inference_ms} ms)` + (data.is_uncertain ? " [UNCERTAIN — please edit before sending]" : " — edit below if needed");
+          await previewISL();
+        } else {
+          sttStatusEl.textContent = (data.warnings && data.warnings.length) ? data.warnings.join(" | ") : "No speech transcribed; please type message.";
+        }
+      } catch (err) {
+        sttStatusEl.textContent = `STT unavailable: ${err.message || err}. Use typed message fallback.`;
+      }
+    }
+
+    async function previewISL() {
+      const txt = docTextEl.value.trim();
+      if (!txt) return;
+      try {
+        const resp = await fetch("/api/v1/ai/signkit/playback-plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: txt, avatar_id: document.getElementById("avatar-select").value }),
+        });
+        const plan = await resp.json();
+        if (!resp.ok) throw new Error(plan.message || plan.detail || `HTTP ${resp.status}`);
+        previewEngEl.textContent = `Doctor English: "${txt}"`;
+        previewGlossesEl.innerHTML = "";
+        (plan.steps || []).forEach((s) => {
+          const span = document.createElement("span");
+          span.className = "gloss-pill" + (s.available ? "" : " missing");
+          span.textContent = s.available ? s.gloss : `${s.gloss} (caption fallback)`;
+          previewGlossesEl.appendChild(span);
+        });
+        if (plan.warnings && plan.warnings.length) {
+          previewWarnEl.style.display = "block";
+          previewWarnEl.textContent = plan.warnings.join(" | ");
+        } else {
+          previewWarnEl.style.display = "none";
+        }
+      } catch (err) {
+        showBackendError(`ISL preview error: ${err.message || err}`);
+      }
+    }
+
+    async function sendDoctorResponse() {
+      const txt = docTextEl.value.trim();
+      if (!txt) { showBackendError("Enter or transcribe a doctor message before sending."); return; }
+      try {
+        const msgId = `doc-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+        const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/doctor-response`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message_id: msgId,
+            text: txt,
+            source_mode: lastSourceMode,
+            stt_confidence: lastSttConfidence,
+            avatar_id: document.getElementById("avatar-select").value,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.message || data.detail || `HTTP ${resp.status}`);
+        await previewISL();
+        showBackendError("");
+      } catch (err) {
+        showBackendError(`Failed to send to patient: ${err.message || err}`);
+      }
+    }
+
+    btnMicStart.addEventListener("click", async () => {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Microphone API unavailable; use audio upload or typed fallback.");
+        }
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        micChunks = [];
+        mediaRecorder = new MediaRecorder(micStream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) micChunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          const blob = new Blob(micChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          if (micStream) micStream.getTracks().forEach((t) => t.stop());
+          await transcribeAudioOnly(blob, "webm");
+        };
+        mediaRecorder.start(250);
+        btnMicStart.disabled = true;
+        btnMicStop.disabled = false;
+        sttStatusEl.textContent = "Listening to doctor microphone...";
+      } catch (err) {
+        sttStatusEl.textContent = `Microphone error: ${err.message || err}. Use typed fallback.`;
+      }
+    });
+
+    btnMicStop.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      btnMicStart.disabled = false;
+      btnMicStop.disabled = true;
+    });
+
+    audioUploadEl.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const ext = (f.name.split(".").pop() || "wav").toLowerCase();
+      await transcribeAudioOnly(f, ["wav", "webm", "opus"].includes(ext) ? ext : "wav");
+      audioUploadEl.value = "";
+    });
+
+    async function triggerSample(scenarioId) {
+      try {
+        const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/sample`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scenario_id: scenarioId }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      } catch (err) {
+        showBackendError(`Sample trigger error: ${err.message || err}`);
+      }
+    }
+
+    async function resetConsultation() {
+      try {
+        const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/reset`, { method: "POST" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      } catch (err) {
+        showBackendError(`Reset error: ${err.message || err}`);
+      }
+    }
+
+    docTextEl.addEventListener("input", () => { if (lastSourceMode !== "mic_edited") lastSourceMode = "typed"; });
+    document.getElementById("btn-preview-isl").addEventListener("click", previewISL);
+    document.getElementById("btn-send-patient").addEventListener("click", sendDoctorResponse);
+    document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); historyListEl.innerHTML = ""; connectWS(); });
+
+    connectWS();
+  </script>
+</body>
+</html>

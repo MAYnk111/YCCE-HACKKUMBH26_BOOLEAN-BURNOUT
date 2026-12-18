@@ -415,3 +415,78 @@ async def ws_speech(websocket: WebSocket) -> None:
         container.speech_processor.end_session(session.session_id)
         container.ws_manager.disconnect(session.session_id)
         session_id_ctx.reset(token_ctx)
+
+
+@router.websocket("/ws/consultation/{consultation_id}")
+async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> None:
+    """Two-sided Patient <-> Doctor consultation room WebSocket with room isolation and dedup."""
+    from cedalion.schemas.consultation_live import validate_consultation_id
+
+    container: AppContainer = websocket.app.state.container
+    try:
+        _ = authenticate_websocket(websocket, container.settings)
+    except AuthenticationError as exc:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=exc.message)
+        return
+
+    role = (websocket.query_params.get("role") or "").strip().lower()
+    if role not in {"patient", "doctor"}:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Query param 'role' must be 'patient' or 'doctor'.")
+        return
+
+    try:
+        cid = validate_consultation_id(consultation_id)
+    except ValueError as exc:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=str(exc))
+        return
+
+    client_id = (websocket.query_params.get("client_id") or "").strip()[:64] or None
+    room, conn = await container.consultation_hub.connect(
+        websocket,
+        consultation_id=cid,
+        role=role,  # type: ignore[arg-type]
+        client_id=client_id,
+    )
+    pat_cnt, doc_cnt = container.consultation_hub.role_counts(cid)
+
+    try:
+        await websocket.send_json(
+            {
+                "type": "room_sync",
+                "consultation_id": cid,
+                "role": role,
+                "connection_id": conn.connection_id,
+                "patient_connected_count": pat_cnt,
+                "doctor_connected_count": doc_cnt,
+                "history": [m.model_dump(mode="json") for m in room.history],
+                "model_ready": container.clinical_recognizer.is_ready,
+                "stt_ready": container.speech_processor.is_stt_ready,
+                "signkit_ready": container.signkit_adapter.is_ready,
+            }
+        )
+        await container.consultation_hub.broadcast_presence(cid)
+
+        while True:
+            raw = await websocket.receive_text()
+            if len(raw) > 65536:
+                await websocket.send_json({"type": "error", "message": "Message payload exceeds 64 KB limit."})
+                continue
+            try:
+                msg = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                await websocket.send_json({"type": "error", "message": f"Invalid JSON payload: {exc}"})
+                continue
+
+            mtype = str(msg.get("type", ""))
+            if mtype == "ping":
+                await websocket.send_json({"type": "pong", "consultation_id": cid})
+            else:
+                await websocket.send_json({"type": "error", "message": f"Unsupported inbound consultation WS event '{mtype}'."})
+    except WebSocketDisconnect:
+        logger.info("Consultation WS disconnected room=%s role=%s", cid, role)
+    finally:
+        container.consultation_hub.disconnect(cid, conn.connection_id)
+        try:
+            await container.consultation_hub.broadcast_presence(cid)
+        except Exception:  # noqa: BLE001
+            pass

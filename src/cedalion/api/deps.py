@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from cedalion.agents.workflow import ConsultationWorkflowService
+from cedalion.api.consultation_hub import ConsultationHub
 from cedalion.api.ws_manager import WebSocketConnectionManager
 from cedalion.core.config import Settings
 from cedalion.core.security import FirebaseAuthVerifier
@@ -37,6 +38,7 @@ class AppContainer:
     rag_retriever: ClinicalRAGRetriever
     consultation_workflow: ConsultationWorkflowService
     clinical_recognizer: ClinicalRecognitionPipeline
+    consultation_hub: ConsultationHub
 
     def ensure_openhands_clinical_recognizer(self) -> ClinicalRecognitionPipeline:
         """Lazily initialize isolated OpenHands SL-GCN pipeline when assets exist."""
@@ -107,6 +109,7 @@ class AppContainer:
             rag_retriever=ClinicalRAGRetriever(),
             consultation_workflow=ConsultationWorkflowService(safety),
             clinical_recognizer=clinical_rec,
+            consultation_hub=ConsultationHub(),
         )
 
     def readiness_report(self) -> ReadinessResponse:

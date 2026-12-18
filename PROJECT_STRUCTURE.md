@@ -1,7 +1,7 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4C.3 Added on Top of Phases 1–7, 4A, 4B, 4C.1, 4C.2-R)
-After Phase 4C.3 on branch `aiml`, the workspace includes OpenHands SL-GCN + clinical safety NLP integration (`ml/clinical_recognition.py`, `PersistentOpenHandsWorker` in `openhands_adapter.py`, `SignRecognitionEngine` wiring, `POST /api/v1/ai/recognize/landmarks` & `/video` in `api/v1/recognition.py`, `/ws/sign-recognition` OpenHands dispatch, patient sign UI in `signkit/player.html`), `scripts/eval_phase4c3_integration.py`, `data/audits/phase4c3_eval.json`, `PHASE4C3_INTEGRATION.md`, `PHASE4C3_EVALUATION.md`, and `tests/test_phase4c3_integration.py`:
+## Current State (Phase 4C.4 Two-Sided Hackathon Demo Added)
+After Phase 4C.4 on branch `aiml`, the workspace includes isolated consultation room routing (`api/consultation_hub.py`, `schemas/consultation_live.py`, `WS /ws/consultation/{id}`), dedicated Patient and Doctor web UIs (`signkit/patient.html`, `signkit/doctor.html`, launcher `/api/v1/ai/demo`), editable STT (`POST /speech/transcribe`), Judge Demo Mode prepared samples & reset, `scripts/benchmark_phase4c4_e2e.py`, `data/audits/phase4c4_e2e_latency.json`, `PHASE4C4_DEMO_AUDIT.md`, `PHASE4C4_IMPLEMENTATION.md`, `PHASE4C4_E2E_TEST_REPORT.md`, `JUDGE_DEMO_RUNBOOK.md`, and `tests/test_phase4c4_two_sided_demo.py`:
 
 ```
 ycce_aiml/
@@ -11,11 +11,15 @@ ycce_aiml/
 ├── DATA_QUALITY_REPORT.md
 ├── DATA_SPLIT_REPORT.md
 ├── ISL_DATASET_MANIFEST.json
+├── JUDGE_DEMO_RUNBOOK.md
 ├── PHASE4A_OPENHANDS_EVALUATION.md
 ├── PHASE4B_REAL_DATA_EVALUATION.md
 ├── PHASE4C2_DATA_ACQUISITION.md
 ├── PHASE4C3_EVALUATION.md
 ├── PHASE4C3_INTEGRATION.md
+├── PHASE4C4_DEMO_AUDIT.md
+├── PHASE4C4_E2E_TEST_REPORT.md
+├── PHASE4C4_IMPLEMENTATION.md
 ├── PHASE4C_TRAINING_READINESS.md
 ├── PHASE7_SPEECH_TO_ISL.md
 ├── clinical_vocabulary_coverage.json
@@ -23,10 +27,12 @@ ycce_aiml/
 ├── data/
 │   └── audits/
 │       ├── phase4b_real_eval.json
-│       └── phase4c3_eval.json
+│       ├── phase4c3_eval.json
+│       └── phase4c4_e2e_latency.json
 ├── scripts/
 │   ├── ...
 │   ├── audit_clinical_coverage.py
+│   ├── benchmark_phase4c4_e2e.py
 │   ├── benchmark_speech_to_isl.py
 │   ├── build_dataset_manifest.py
 │   ├── download_include_clinical_subset.py
@@ -36,29 +42,23 @@ ycce_aiml/
 │   └── eval_phase4c3_integration.py
 ├── src/
 │   └── cedalion/
-│       ├── api/v1/recognition.py    # POST /recognize/landmarks & /recognize/video
-│       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
-│       ├── data/
-│       │   ├── clinical_coverage.py
-│       │   ├── isl_csltr.py
-│       │   └── splitting.py
-│       ├── ml/
-│       │   ├── clinical_recognition.py
-│       │   ├── metrics.py
-│       │   └── openhands_adapter.py # OpenHands 75/27 adapter & persistent worker
+│       ├── api/
+│       │   ├── consultation_hub.py  # Isolated Patient <-> Doctor room WS hub
+│       │   └── v1/
+│       │       ├── demo.py          # /demo, /patient, /doctor, consultation REST & samples
+│       │       ├── recognition.py   # POST /recognize/landmarks & /recognize/video
+│       │       └── speech.py        # POST /speech/transcribe & /transcribe-to-isl
 │       ├── signkit/
-│       │   └── player.html          # Doctor STT->Avatar + Patient Sign->Clinical UI
-│       ├── speech/
-│       │   ├── __init__.py
-│       │   ├── audio_utils.py
-│       │   ├── pipeline.py
-│       │   └── speech_processor.py
-│       └── ... (core, api, schemas, data, vision, ml, language, signkit, safety, rag, agents)
+│       │   ├── doctor.html          # Dedicated Doctor clinical dashboard
+│       │   ├── patient.html         # Dedicated Patient sign + avatar UI
+│       │   └── player.html          # Legacy combined Sign-Kit player
+│       └── ... (core, schemas, data, vision, ml, language, speech, safety, rag, agents)
 └── tests/
     ├── test_openhands_adapter.py
     ├── test_phase4b_eval.py
     ├── test_phase4c2_acquisition.py
     ├── test_phase4c3_integration.py
+    ├── test_phase4c4_two_sided_demo.py
     ├── test_phase4c_readiness.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)

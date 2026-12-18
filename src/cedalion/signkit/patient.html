@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cedalion Patient — Two-Way ISL Telehealth Bridge</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090d16;
+      --panel: #111827;
+      --card: #172033;
+      --border: #2b3852;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --err-bg: #450a0a;
+      --err-border: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border); padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { font-weight: 800; color: var(--accent); font-size: 1.05rem; }
+    .status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); }
+    .badge.ok { border-color: var(--ok); color: #86efac; }
+    .badge.warn { border-color: var(--warn-border); color: var(--warn-text); background: var(--warn-bg); }
+    .badge.err { border-color: var(--err-border); color: #fecaca; background: var(--err-bg); }
+    .grid { display: grid; grid-template-columns: 420px 1fr; gap: 14px; padding: 14px; min-height: calc(100vh - 64px); }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    h2 { margin: 0; font-size: 0.98rem; color: var(--accent); }
+    video { width: 100%; max-height: 220px; background: #000; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; }
+    .btn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
+    button.secondary { background: #334155; }
+    button.warnbtn { background: #b45309; }
+    button.danger { background: #991b1b; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input, select { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; font-size: 0.88rem; }
+    .result-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.86rem; }
+    .warn-box { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
+    .err-box { background: var(--err-bg); border: 1px solid var(--err-border); color: #fecaca; padding: 9px 11px; border-radius: 8px; font-size: 0.84rem; }
+    #canvas-wrap { flex: 1; min-height: 360px; background: #1e293b; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .caption-box { background: #000; border: 2px solid #fff; border-radius: 10px; padding: 14px 16px; }
+    .caption-text { font-size: 1.45rem; font-weight: 700; color: #fff; margin: 0 0 8px 0; }
+    .gloss-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+    .gloss-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.84rem; font-weight: 700; background: #1e293b; border: 1px solid #475569; }
+    .gloss-pill.active { background: #fde047; color: #000; border-color: #fde047; }
+    .gloss-pill.missing { border-style: dashed; border-color: #f59e0b; color: var(--warn-text); }
+    .meta { font-size: 0.79rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Cedalion Patient Interface (ISL Signer)</div>
+    <div class="status-row">
+      <label>Session: <input id="session-id" value="cedalion-demo-01" size="16" /></label>
+      <button id="btn-connect" class="secondary">Connect</button>
+      <span class="badge" id="ws-status">Connecting...</span>
+      <span class="badge" id="peer-status">Doctor: offline</span>
+      <a class="badge" href="/api/v1/ai/demo/doctor?session=cedalion-demo-01" target="_blank" style="color:#38bdf8;text-decoration:none;">Open Doctor View</a>
+    </div>
+  </header>
+
+  <div id="backend-banner" class="err-box" style="display:none; margin:10px 14px 0 14px;"></div>
+
+  <div class="grid">
+    <!-- Left Column: Patient Sign Capture & Recognition -->
+    <section class="panel">
+      <h2>1. Patient Sign Input (Camera or Video Upload)</h2>
+      <video id="webcam-preview" autoplay muted playsinline></video>
+      <div class="btn-row">
+        <button id="btn-cam-start">Start Webcam Sign</button>
+        <button id="btn-cam-stop" class="warnbtn" disabled>Stop &amp; Recognize</button>
+        <button id="btn-repeat-sign" class="secondary">Repeat Sign</button>
+        <label class="secondary" style="display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:#334155;font-size:0.86rem;font-weight:600;padding:8px;">
+          Upload Video Clip
+          <input id="video-upload" type="file" accept="video/*,.mov,.mp4,.webm" style="display:none;" />
+        </label>
+      </div>
+      <div class="meta" id="recog-loading">Ready for isolated ISL sign input (OpenHands SL-GCN baseline).</div>
+      <div id="cam-error" class="err-box" style="display:none;"></div>
+
+      <div class="result-box" id="recog-card">
+        <div><strong>Recognized Sign:</strong> <span id="res-sign">—</span> <span class="badge" id="res-status-badge">idle</span></div>
+        <div style="margin-top:4px;"><strong>Confidence:</strong> <span id="res-conf">—</span> <span class="meta">(Model confidence, not medical certainty)</span></div>
+        <div style="margin-top:4px;"><strong>Clinical English Output:</strong> <span id="res-english">—</span></div>
+        <div class="meta" id="res-topk" style="margin-top:5px;">Top predictions: —</div>
+        <div class="warn-box" id="res-clarify" style="display:none; margin-top:8px;"></div>
+      </div>
+
+      <hr style="border-color:var(--border); width:100%;" />
+      <h2>Judge Demo Mode (Prepared Samples)</h2>
+      <div class="meta">Sample buttons below emit explicitly labelled <strong>PREPARED SAMPLES</strong> (never represented as live recognition).</div>
+      <div class="btn-row">
+        <button class="secondary" onclick="triggerSample('supported_sick')">Sample: SICK (Supported)</button>
+        <button class="secondary" onclick="triggerSample('ambiguous_cold')">Sample: COLD (Mismatch)</button>
+        <button class="secondary" onclick="triggerSample('unsupported_laptop')">Sample: LAPTOP (OOV)</button>
+        <button class="danger" onclick="resetConsultation()">Reset Consultation</button>
+      </div>
+    </section>
+
+    <!-- Right Column: Incoming Doctor Response (Avatar + Captions) -->
+    <section class="panel">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <h2>2. Doctor Signed Response (Sign-Kit 3D Avatar + High-Contrast Captions)</h2>
+        <div class="status-row">
+          <select id="avatar-select">
+            <option value="ybot">ybot.glb</option>
+            <option value="xbot">xbot.glb</option>
+          </select>
+          <button id="btn-pause" class="secondary" disabled>Pause</button>
+          <button id="btn-resume" class="secondary" disabled>Resume</button>
+          <button id="btn-replay" class="secondary" disabled>Replay</button>
+        </div>
+      </div>
+      <div class="meta" id="avatar-status">Loading Sign-Kit Three.js avatar...</div>
+      <div id="canvas-wrap"></div>
+      <div class="caption-box" role="region" aria-live="polite" aria-label="Doctor high-contrast captions">
+        <div class="meta" id="doctor-orig-label">Waiting for doctor response...</div>
+        <p class="caption-text" id="caption-text">Doctor response captions will appear here.</p>
+        <div class="gloss-strip" id="gloss-strip"></div>
+      </div>
+      <div id="avatar-warn" class="warn-box" style="display:none;"></div>
+      <div class="meta" id="playback-meta">Idle | Latency: —</div>
+    </section>
+  </div>
+
+  <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
+  <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
+  <script>
+    const qs = new URLSearchParams(window.location.search);
+    const sessionInput = document.getElementById("session-id");
+    sessionInput.value = qs.get("session") || "cedalion-demo-01";
+
+    const wsStatusEl = document.getElementById("ws-status");
+    const peerStatusEl = document.getElementById("peer-status");
+    const backendBannerEl = document.getElementById("backend-banner");
+    const webcamEl = document.getElementById("webcam-preview");
+    const camErrEl = document.getElementById("cam-error");
+    const loadingEl = document.getElementById("recog-loading");
+    const btnCamStart = document.getElementById("btn-cam-start");
+    const btnCamStop = document.getElementById("btn-cam-stop");
+    const btnRepeat = document.getElementById("btn-repeat-sign");
+    const uploadEl = document.getElementById("video-upload");
+
+    const resSignEl = document.getElementById("res-sign");
+    const resBadgeEl = document.getElementById("res-status-badge");
+    const resConfEl = document.getElementById("res-conf");
+    const resEnglishEl = document.getElementById("res-english");
+    const resTopkEl = document.getElementById("res-topk");
+    const resClarifyEl = document.getElementById("res-clarify");
+
+    const wrap = document.getElementById("canvas-wrap");
+    const avatarStatusEl = document.getElementById("avatar-status");
+    const captionEl = document.getElementById("caption-text");
+    const doctorOrigEl = document.getElementById("doctor-orig-label");
+    const glossStripEl = document.getElementById("gloss-strip");
+    const avatarWarnEl = document.getElementById("avatar-warn");
+    const playbackMetaEl = document.getElementById("playback-meta");
+    const btnPause = document.getElementById("btn-pause");
+    const btnResume = document.getElementById("btn-resume");
+    const btnReplay = document.getElementById("btn-replay");
+
+    const seenMessageIds = new Set();
+    let ws = null;
+    let reconnectTimer = null;
+    let camStream = null;
+    let mediaRecorder = null;
+    let camChunks = [];
+
+    function getSessionId() {
+      return (sessionInput.value || "cedalion-demo-01").trim();
+    }
+
+    function showBackendError(msg) {
+      backendBannerEl.style.display = msg ? "block" : "none";
+      backendBannerEl.textContent = msg || "";
+    }
+
+    // Three.js Avatar Setup
+    const state = {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(30, Math.max(wrap.clientWidth, 560) / Math.max(wrap.clientHeight, 360), 0.1, 1000),
+      renderer: new THREE.WebGLRenderer({ antialias: true }),
+      avatar: null,
+      queue: [],
+      paused: false,
+      waitingPause: false,
+      pauseTimer: null,
+      running: false,
+      lastPlan: null,
+    };
+    state.scene.background = new THREE.Color(0x1e293b);
+    const spot = new THREE.SpotLight(0xffffff, 2.2);
+    spot.position.set(0, 5, 5);
+    state.scene.add(spot);
+    state.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    state.camera.position.set(0, 1.4, 1.6);
+    state.renderer.setSize(Math.max(wrap.clientWidth, 560), Math.max(wrap.clientHeight, 360));
+    wrap.appendChild(state.renderer.domElement);
+
+    function loadAvatar(avatarId) {
+      avatarStatusEl.textContent = `Loading ${avatarId}.glb...`;
+      if (state.avatar) { state.scene.remove(state.avatar); state.avatar = null; }
+      const t0 = performance.now();
+      new THREE.GLTFLoader().load(
+        `/api/v1/ai/signkit/assets/${avatarId}.glb`,
+        (gltf) => {
+          gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
+          state.avatar = gltf.scene;
+          state.scene.add(state.avatar);
+          const initMs = Math.round(performance.now() - t0);
+          avatarStatusEl.textContent = `Sign-Kit '${avatarId}.glb' ready (${initMs} ms init; 0 facial morphs; neck non-manual cues active).`;
+          state.renderer.render(state.scene, state.camera);
+        },
+        undefined,
+        (err) => { avatarStatusEl.textContent = `Avatar load error (captions still active): ${err}`; }
+      );
+    }
+
+    function highlightGloss(idx) {
+      document.querySelectorAll("#gloss-strip .gloss-pill").forEach((el, i) => el.classList.toggle("active", i === idx));
+    }
+
+    function tick() {
+      if (!state.running || state.paused) return;
+      if (state.queue.length === 0) {
+        state.running = false;
+        btnPause.disabled = true;
+        btnResume.disabled = true;
+        highlightGloss(-1);
+        playbackMetaEl.textContent = "Playback complete";
+        return;
+      }
+      requestAnimationFrame(tick);
+      if (state.waitingPause) { state.renderer.render(state.scene, state.camera); return; }
+      const item = state.queue[0];
+      if (item && item.type === "marker") {
+        highlightGloss(item.index);
+        playbackMetaEl.textContent = `Signing: ${item.gloss} (${item.available ? "Sign-Kit animated" : "Caption fallback"})`;
+        state.queue.shift();
+        return;
+      }
+      if (item && item.length > 0 && state.avatar) {
+        const speed = 0.12;
+        for (let i = 0; i < item.length;) {
+          const [boneName, action, axis, limit, sign] = item[i];
+          const obj = state.avatar.getObjectByName(boneName);
+          if (!obj || !obj[action]) { item.splice(i, 1); continue; }
+          if (sign === "+" && obj[action][axis] < limit) {
+            obj[action][axis] = Math.min(obj[action][axis] + speed, limit); i++;
+          } else if (sign === "-" && obj[action][axis] > limit) {
+            obj[action][axis] = Math.max(obj[action][axis] - speed, limit); i++;
+          } else { item.splice(i, 1); }
+        }
+      } else {
+        state.waitingPause = true;
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, 600);
+      }
+      state.renderer.render(state.scene, state.camera);
+    }
+
+    function playDoctorSignedPayload(payload, isSample, sampleLabel) {
+      const plan = payload.playback_plan;
+      if (!plan) return;
+      if (state.pauseTimer) clearTimeout(state.pauseTimer);
+      state.queue = [];
+      state.paused = false;
+      state.waitingPause = false;
+      state.lastPlan = plan;
+
+      const samplePrefix = isSample ? `[${sampleLabel || "PREPARED SAMPLE"}] ` : "";
+      doctorOrigEl.textContent = `${samplePrefix}Doctor speech/text (${payload.source_mode}): "${payload.transcript}"`;
+      captionEl.textContent = plan.caption_text;
+      glossStripEl.innerHTML = "";
+      plan.steps.forEach((step, idx) => {
+        const pill = document.createElement("span");
+        pill.className = "gloss-pill" + (step.available ? "" : " missing");
+        pill.textContent = step.available ? step.gloss : `${step.gloss} (caption only)`;
+        glossStripEl.appendChild(pill);
+        state.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: step.available });
+        if (step.available && step.keyframes) {
+          step.keyframes.forEach((ph) => { state.queue.push(ph.map((cmd) => [...cmd])); state.queue.push([]); });
+        } else { state.queue.push([]); }
+        if (step.non_manual_keyframes) {
+          step.non_manual_keyframes.forEach((ph) => state.queue.push(ph.map((cmd) => [...cmd])));
+        }
+      });
+
+      const warnList = payload.warnings || [];
+      if (warnList.length > 0) {
+        avatarWarnEl.style.display = "block";
+        avatarWarnEl.textContent = warnList.join(" | ");
+      } else {
+        avatarWarnEl.style.display = "none";
+      }
+      state.running = true;
+      btnPause.disabled = false;
+      btnReplay.disabled = false;
+      btnResume.disabled = true;
+      playbackMetaEl.textContent = `Playing (${Math.round((plan.coverage_ratio || 0) * 100)}% animated; delivery ${payload.delivery_latency_ms || 0} ms)`;
+      tick();
+    }
+
+    function renderPatientRecognitionCard(data, isSample, sampleLabel) {
+      resSignEl.textContent = (isSample ? `[SAMPLE] ` : "") + (data.recognized_sign || "UNRECOGNIZED");
+      resBadgeEl.textContent = data.clinical_mapping_status || "unsupported";
+      resBadgeEl.className = "badge " + (data.clinical_mapping_status === "verified_equivalent" && !data.needs_confirmation ? "ok" : "warn");
+      resConfEl.textContent = `${Math.round((data.confidence || 0) * 100)}% (${data.confidence_level || "low"})`;
+      resEnglishEl.textContent = data.clinical_english || "(confirmation needed before clinical statement)";
+      const top = (data.top_predictions || []).map((p) => `${p.canonical_gloss}: ${Math.round(p.confidence * 100)}%`).join(" | ");
+      resTopkEl.textContent = top ? `Top predictions: ${top}` : "Top predictions: —";
+      const msgs = [];
+      if (isSample) msgs.push(sampleLabel || "PREPARED DEMO SAMPLE (NOT LIVE RECOGNITION).");
+      if (data.clarification_prompt) msgs.push(data.clarification_prompt);
+      if (data.warnings && data.warnings.length) msgs.push(...data.warnings);
+      if (msgs.length) {
+        resClarifyEl.style.display = "block";
+        resClarifyEl.textContent = msgs.join(" | ");
+      } else {
+        resClarifyEl.style.display = "none";
+      }
+    }
+
+    function handleRoomEvent(evt) {
+      if (evt.type === "room_sync") {
+        peerStatusEl.textContent = `Doctor: ${evt.doctor_connected_count > 0 ? "online" : "offline"}`;
+        peerStatusEl.className = "badge " + (evt.doctor_connected_count > 0 ? "ok" : "");
+        (evt.history || []).forEach((m) => handleRoomEvent({ type: "consultation_message", message: m }));
+      } else if (evt.type === "presence_update") {
+        peerStatusEl.textContent = `Doctor: ${evt.doctor_connected_count > 0 ? "online" : "offline"}`;
+        peerStatusEl.className = "badge " + (evt.doctor_connected_count > 0 ? "ok" : "");
+      } else if (evt.type === "consultation_reset") {
+        seenMessageIds.clear();
+        resSignEl.textContent = "—";
+        resBadgeEl.textContent = "idle";
+        resBadgeEl.className = "badge";
+        resConfEl.textContent = "—";
+        resTopkEl.textContent = "Top predictions: —";
+        resEnglishEl.textContent = "Session reset.";
+        captionEl.textContent = "Session cleared. Ready for next message.";
+        glossStripEl.innerHTML = "";
+        avatarWarnEl.style.display = "none";
+        resClarifyEl.style.display = "none";
+      } else if (evt.type === "consultation_message" && evt.message) {
+        const msg = evt.message;
+        if (seenMessageIds.has(msg.message_id)) return;
+        seenMessageIds.add(msg.message_id);
+        if (msg.event_kind === "doctor_signed_response") {
+          playDoctorSignedPayload(msg.payload, msg.is_prepared_sample, msg.sample_label);
+        } else if (msg.event_kind === "patient_recognition") {
+          renderPatientRecognitionCard(msg.payload, msg.is_prepared_sample, msg.sample_label);
+        }
+      }
+    }
+
+    function connectWS() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (ws) { try { ws.close(); } catch (_) {} }
+      const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      const cid = encodeURIComponent(getSessionId());
+      wsStatusEl.textContent = "Connecting...";
+      wsStatusEl.className = "badge warn";
+      ws = new WebSocket(`${proto}://${window.location.host}/api/v1/ai/ws/consultation/${cid}?role=patient`);
+      ws.onopen = () => {
+        wsStatusEl.textContent = "Connected";
+        wsStatusEl.className = "badge ok";
+        showBackendError("");
+      };
+      ws.onmessage = (e) => {
+        try { handleRoomEvent(JSON.parse(e.data)); } catch (err) { console.error("WS parse error", err); }
+      };
+      ws.onerror = () => { showBackendError("Backend connection error. Retrying automatically..."); };
+      ws.onclose = () => {
+        wsStatusEl.textContent = "Disconnected — retrying...";
+        wsStatusEl.className = "badge err";
+        reconnectTimer = setTimeout(connectWS, 2500);
+      };
+    }
+
+    async function sendVideoForRecognition(blob, filename) {
+      camErrEl.style.display = "none";
+      loadingEl.textContent = "Running OpenCV decode + MediaPipe Holistic + OpenHands SL-GCN...";
+      try {
+        const fd = new FormData();
+        fd.append("video", blob, filename || "patient_sign.webm");
+        const resp = await fetch("/api/v1/ai/recognize/video", { method: "POST", body: fd });
+        const rec = await resp.json();
+        if (!resp.ok) throw new Error(rec.message || rec.detail || `HTTP ${resp.status}`);
+
+        // Broadcast validated recognition result into consultation room
+        const msgId = `pat-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+        const cid = encodeURIComponent(getSessionId());
+        const bcast = await fetch(`/api/v1/ai/demo/consultation/${cid}/patient-recognition`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...rec, message_id: msgId, is_prepared_sample: false }),
+        });
+        if (!bcast.ok) throw new Error("Recognized sign locally, but failed to deliver to consultation room.");
+        renderPatientRecognitionCard(rec, false, null);
+        loadingEl.textContent = `Completed (${rec.latency_ms} ms inference, ${rec.frames_processed} frames). Delivered to doctor.`;
+      } catch (err) {
+        loadingEl.textContent = "Recognition failed cleanly.";
+        camErrEl.style.display = "block";
+        camErrEl.textContent = `Sign recognition error: ${err.message || err}`;
+      }
+    }
+
+    btnCamStart.addEventListener("click", async () => {
+      camErrEl.style.display = "none";
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Browser webcam API unavailable over insecure origin; use localhost/HTTPS or video upload.");
+        }
+        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        webcamEl.srcObject = camStream;
+        camChunks = [];
+        mediaRecorder = new MediaRecorder(camStream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) camChunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          const blob = new Blob(camChunks, { type: mediaRecorder.mimeType || "video/webm" });
+          if (camStream) camStream.getTracks().forEach((t) => t.stop());
+          webcamEl.srcObject = null;
+          await sendVideoForRecognition(blob, "webcam_sign.webm");
+        };
+        mediaRecorder.start(250);
+        btnCamStart.disabled = true;
+        btnCamStop.disabled = false;
+        loadingEl.textContent = "Recording patient sign... Click 'Stop & Recognize' when finished.";
+      } catch (err) {
+        camErrEl.style.display = "block";
+        camErrEl.textContent = `Camera permission/device error: ${err.message || err}. Use 'Upload Video Clip' fallback.`;
+      }
+    });
+
+    btnCamStop.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      btnCamStart.disabled = false;
+      btnCamStop.disabled = true;
+    });
+
+    btnRepeat.addEventListener("click", () => {
+      resSignEl.textContent = "—";
+      resEnglishEl.textContent = "Ready to repeat sign.";
+      resClarifyEl.style.display = "none";
+      loadingEl.textContent = "Ready to record or upload another sign.";
+    });
+
+    uploadEl.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (f) await sendVideoForRecognition(f, f.name);
+      uploadEl.value = "";
+    });
+
+    async function triggerSample(scenarioId) {
+      try {
+        const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/sample`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scenario_id: scenarioId }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      } catch (err) {
+        showBackendError(`Failed to trigger demo sample: ${err.message || err}`);
+      }
+    }
+
+    async function resetConsultation() {
+      try {
+        const resp = await fetch(`/api/v1/ai/demo/consultation/${encodeURIComponent(getSessionId())}/reset`, { method: "POST" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      } catch (err) {
+        showBackendError(`Reset failed: ${err.message || err}`);
+      }
+    }
+
+    document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); connectWS(); });
+    document.getElementById("avatar-select").addEventListener("change", (e) => loadAvatar(e.target.value));
+    btnPause.addEventListener("click", () => { state.paused = true; btnPause.disabled = true; btnResume.disabled = false; playbackMetaEl.textContent = "Paused"; });
+    btnResume.addEventListener("click", () => { if (!state.running) return; state.paused = false; btnPause.disabled = false; btnResume.disabled = true; tick(); });
+    btnReplay.addEventListener("click", () => { if (state.lastPlan) playDoctorSignedPayload({ playback_plan: state.lastPlan, transcript: state.lastPlan.caption_text, source_mode: "replay" }, false, null); });
+
+    loadAvatar("ybot");
+    connectWS();
+  </script>
+</body>
+</html>
