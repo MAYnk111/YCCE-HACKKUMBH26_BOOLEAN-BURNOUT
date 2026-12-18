@@ -1,18 +1,22 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 7 Completed)
-After Phase 7 completion on branch `aiml`, the workspace includes the Phase 1–6 foundation plus Faster-Whisper STT (`audio_utils.py`, `speech_processor.py`, `speech/pipeline.py`), upgraded clinical `TextToISLConverter`, `POST /api/v1/ai/speech/transcribe-to-isl`, full `/ws/speech` audio streaming, doctor mic controls in `player.html`, `PHASE7_SPEECH_TO_ISL.md`, `benchmark_speech_to_isl.py`, and 60 pytest checks:
+## Current State (Phase 4A Added on Top of Phases 1–7)
+After Phase 4A on branch `aiml`, the workspace includes the Phase 1–7 foundation plus the AI4Bharat OpenHands compatibility adapter (`ml/openhands_adapter.py`), `Settings.recognizer_backend` configuration, `scripts/eval_openhands_include.py`, `PHASE4A_OPENHANDS_EVALUATION.md`, and `tests/test_openhands_adapter.py` (64 pytest checks total):
 
 ```
 ycce_aiml/
+├── PHASE4A_OPENHANDS_EVALUATION.md
 ├── PHASE7_SPEECH_TO_ISL.md
 ├── ... (Phase 0-6 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── scripts/
 │   ├── ...
-│   └── benchmark_speech_to_isl.py
+│   ├── benchmark_speech_to_isl.py
+│   └── eval_openhands_include.py
 ├── src/
 │   └── cedalion/
 │       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
+│       ├── ml/
+│       │   └── openhands_adapter.py # OpenHands 75/27-keypoint adapter & SL-GCN runner
 │       ├── speech/
 │       │   ├── __init__.py
 │       │   ├── audio_utils.py
@@ -20,6 +24,7 @@ ycce_aiml/
 │       │   └── speech_processor.py
 │       └── ... (core, api, schemas, data, vision, ml, language, signkit, safety, rag, agents)
 └── tests/
+    ├── test_openhands_adapter.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)
 ```

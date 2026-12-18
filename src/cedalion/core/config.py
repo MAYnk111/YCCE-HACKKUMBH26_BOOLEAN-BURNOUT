@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     confidence_confirm: float = Field(default=0.55, ge=0.0, le=1.0)
 
     # Downstream ML / LLM / Speech settings (activated in later phases)
+    recognizer_backend: Literal["cedalion_ctc_transformer", "openhands_slgcn"] = "cedalion_ctc_transformer"
+    openhands_python_path: Path | None = None
+    openhands_checkpoint_dir: Path | None = None
     llm_provider: str = "gemini"
     llm_model: str = "gemini-2.5-flash"
     whisper_model: str = "base.en"
