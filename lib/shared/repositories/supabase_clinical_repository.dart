@@ -337,6 +337,27 @@ class SupabaseClinicalRepository {
     String? appointmentId,
     String? doctorName,
   }) async {
+    // End stale ringing/accepted/active sessions for this care pair or appointment
+    // so both devices always converge onto the single newest call channel.
+    try {
+      var closeQuery = _client
+          .from('call_sessions')
+          .update({
+            'status': 'ended',
+            'ended_at': DateTime.now().toUtc().toIso8601String(),
+            'ended_by': initiatorId,
+          })
+          .inFilter('status', ['ringing', 'accepted', 'active']);
+      if (appointmentId != null) {
+        closeQuery = closeQuery.eq('appointment_id', appointmentId);
+      } else {
+        closeQuery = closeQuery
+            .eq('doctor_id', doctorId)
+            .eq('patient_id', patientId);
+      }
+      await closeQuery;
+    } catch (_) {}
+
     final channelName = 'cedalion_call_${_uuid.v4().replaceAll('-', '')}';
     final row = await _client
         .from('call_sessions')

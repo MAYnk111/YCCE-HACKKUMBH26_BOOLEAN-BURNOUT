@@ -198,6 +198,7 @@ class _ConsultationWaitingRoomScreenState
   Future<void> _joinCall(CallSessionModel session) async {
     if (_navigated) return;
     _navigated = true;
+    ref.read(incomingCallProvider.notifier).dismiss();
     setState(() => _activeCall = session);
     await ref.read(clinicalRepoProvider).updateCallSessionStatus(
           callSessionId: session.id,

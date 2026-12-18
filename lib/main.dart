@@ -54,6 +54,81 @@ class CedalionApp extends ConsumerWidget {
         warmTheme: a11y.warmTheme,
       ),
       routerConfig: router,
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        return _CedalionResponsiveDesktopShell(child: child);
+      },
+    );
+  }
+}
+
+class _CedalionResponsiveDesktopShell extends StatelessWidget {
+  const _CedalionResponsiveDesktopShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWideViewport = constraints.maxWidth > 520;
+        if (!isWideViewport) {
+          return child;
+        }
+
+        final frameWidth = constraints.maxWidth.clamp(0.0, 460.0);
+        final useVerticalPadding = constraints.maxHeight > 780;
+        final frameHeight = useVerticalPadding
+            ? (constraints.maxHeight - 28).clamp(640.0, 920.0)
+            : constraints.maxHeight;
+        final mq = MediaQuery.of(context);
+
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.35),
+              radius: 1.15,
+              colors: [
+                Color(0xFF13261F),
+                Color(0xFF0A130F),
+                Color(0xFF060B09),
+              ],
+            ),
+          ),
+          child: Center(
+            child: Container(
+              width: frameWidth,
+              height: frameHeight,
+              decoration: BoxDecoration(
+                color: CedalionColors.darkBackground,
+                borderRadius: BorderRadius.circular(useVerticalPadding ? 28 : 0),
+                border: useVerticalPadding
+                    ? Border.all(
+                        color: const Color(0xFF284338),
+                        width: 1.2,
+                      )
+                    : null,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    blurRadius: 48,
+                    offset: const Offset(0, 20),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: MediaQuery(
+                data: mq.copyWith(
+                  size: Size(frameWidth, frameHeight),
+                  padding: EdgeInsets.zero,
+                  viewPadding: EdgeInsets.zero,
+                ),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

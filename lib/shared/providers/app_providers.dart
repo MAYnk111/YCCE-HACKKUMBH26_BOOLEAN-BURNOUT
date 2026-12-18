@@ -454,7 +454,11 @@ class IncomingCallNotifier extends StateNotifier<CallSessionModel?> {
               state = hydrated;
             } else if (state != null &&
                 row['id'] == state!.id &&
-                (status == 'ended' || status == 'declined' || status == 'missed')) {
+                (status == 'accepted' ||
+                    status == 'active' ||
+                    status == 'ended' ||
+                    status == 'declined' ||
+                    status == 'missed')) {
               state = null;
             }
           },

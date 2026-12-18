@@ -50,6 +50,12 @@ class _LiveConsultationScreenState
     final auth = ref.read(authControllerProvider);
     if (session == null || auth.user == null) return;
 
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(incomingCallProvider.notifier).dismiss();
+      }
+    });
+
     final rtc = WebRtcCallController(
       supabase: ref.read(supabaseClientProvider),
       session: session,
@@ -72,9 +78,13 @@ class _LiveConsultationScreenState
     setState(() {});
     if (_rtcController?.state.phase == WebRtcConnectionPhase.ended && !_ending) {
       _ending = true;
+      final isDoctor = ref.read(authControllerProvider).role == UserRole.doctor;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && context.canPop()) {
+        if (!mounted) return;
+        if (context.canPop()) {
           context.pop();
+        } else {
+          context.go(isDoctor ? '/doctor/dashboard' : '/consult');
         }
       });
     }
@@ -367,231 +377,249 @@ class _LiveConsultationScreenState
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
       body: SafeArea(
-        child: Column(
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded,
-                        color: CedalionColors.cream),
-                    onPressed: () async {
-                      await rtc?.endCall();
-                    },
-                  ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          'Consultation',
-                          style: CedalionTypography.serifTitle(
-                            fontSize: 21,
-                            color: CedalionColors.cream,
-                          ),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxH = constraints.maxHeight;
+            final remoteHeight = _isFullscreenRemote
+                ? (maxH * 0.38).clamp(200.0, 290.0)
+                : (maxH * 0.25).clamp(165.0, 215.0);
+            final splitHeight = (maxH * 0.19).clamp(124.0, 152.0);
+
+            return Column(
+              children: [
+                // Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded,
+                            color: CedalionColors.cream),
+                        onPressed: () async {
+                          await rtc?.endCall();
+                        },
+                      ),
+                      Expanded(
+                        child: Column(
                           children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: rtcState.phase ==
-                                        WebRtcConnectionPhase.connected
-                                    ? const Color(0xFF4AD27C)
-                                    : CedalionColors.goldAccent,
-                                shape: BoxShape.circle,
+                            Text(
+                              'Consultation',
+                              style: CedalionTypography.serifTitle(
+                                fontSize: 21,
+                                color: CedalionColors.cream,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                '${rtcState.statusLabel} • ${_formatElapsed()}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: CedalionColors.textOnDarkMuted,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: rtcState.phase ==
+                                            WebRtcConnectionPhase.connected
+                                        ? const Color(0xFF4AD27C)
+                                        : CedalionColors.goldAccent,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    '${rtcState.statusLabel} • ${_formatElapsed()}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: CedalionColors.textOnDarkMuted,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Switch camera',
-                    icon: const Icon(
-                      Icons.cameraswitch_outlined,
-                      color: CedalionColors.cream,
-                    ),
-                    onPressed: () => rtc?.switchCamera(),
-                  ),
-                  IconButton(
-                    tooltip: 'Fullscreen',
-                    icon: Icon(
-                      _isFullscreenRemote
-                          ? Icons.fullscreen_exit_rounded
-                          : Icons.fullscreen_rounded,
-                      color: CedalionColors.cream,
-                    ),
-                    onPressed: () => setState(
-                      () => _isFullscreenRemote = !_isFullscreenRemote,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            if (rtcState.errorMessage != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                child: CedalionCreamCard(
-                  color: CedalionColors.sosCardBg,
-                  padding: const EdgeInsets.all(10),
-                  child: Text(
-                    rtcState.errorMessage!,
-                    style: CedalionTypography.bodySans(
-                      fontSize: 12,
-                      color: CedalionColors.emergencyRed,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-            // Remote Video Viewport (Real WebRTC RTCVideoView)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  height: _isFullscreenRemote ? 270 : 185,
-                  width: double.infinity,
-                  color: CedalionColors.darkSurface,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (rtc != null && rtcState.remoteVideoReady)
-                        RTCVideoView(
-                          rtc.remoteRenderer,
-                          objectFit: RTCVideoViewObjectFit
-                              .RTCVideoViewObjectFitCover,
-                        )
-                      else
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CircularProgressIndicator(
-                                color: CedalionColors.goldAccent,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Waiting for $remoteName\'s live stream...',
-                                style: const TextStyle(
-                                  color: CedalionColors.textOnDarkMuted,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ],
-                          ),
+                      ),
+                      IconButton(
+                        tooltip: 'Switch camera',
+                        icon: const Icon(
+                          Icons.cameraswitch_outlined,
+                          color: CedalionColors.cream,
                         ),
-                      Positioned(
-                        left: 10,
-                        top: 10,
-                        child: CedalionStatusPill(
-                          label: remoteName,
-                          backgroundColor: Colors.black.withValues(alpha: 0.6),
-                          foregroundColor: CedalionColors.cream,
+                        onPressed: () => rtc?.switchCamera(),
+                      ),
+                      IconButton(
+                        tooltip: 'Fullscreen',
+                        icon: Icon(
+                          _isFullscreenRemote
+                              ? Icons.fullscreen_exit_rounded
+                              : Icons.fullscreen_rounded,
+                          color: CedalionColors.cream,
+                        ),
+                        onPressed: () => setState(
+                          () => _isFullscreenRemote = !_isFullscreenRemote,
                         ),
                       ),
-                      if (a11y.liveCaptionsEnabled && latestLine != null)
-                        Positioned(
-                          left: 10,
-                          right: 10,
-                          bottom: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.72),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              latestLine.text,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: CedalionColors.cream,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
-              ),
-            ),
 
-            const SizedBox(height: 10),
-
-            // Split Row: Local Camera Preview + AI Avatar / Sign-to-Text Panel
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: SizedBox(
-                height: 140,
-                child: Row(
-                  children: [
-                    // Real Local Camera Preview
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Container(
-                          color: CedalionColors.darkSurface,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (rtc != null &&
-                                  rtcState.localVideoReady &&
-                                  rtcState.cameraEnabled)
-                                RTCVideoView(
-                                  rtc.localRenderer,
-                                  mirror: rtcState.isFrontCamera,
-                                  objectFit: RTCVideoViewObjectFit
-                                      .RTCVideoViewObjectFitCover,
-                                )
-                              else
-                                const Center(
-                                  child: Icon(
-                                    Icons.videocam_off_rounded,
-                                    color: CedalionColors.textOnDarkMuted,
-                                    size: 30,
-                                  ),
-                                ),
-                              Positioned(
-                                left: 8,
-                                top: 8,
-                                child: CedalionStatusPill(
-                                  label: isDoctor ? 'You (Doctor)' : 'You',
-                                  backgroundColor:
-                                      Colors.black.withValues(alpha: 0.55),
-                                  foregroundColor: CedalionColors.cream,
-                                ),
-                              ),
-                            ],
-                          ),
+                if (rtcState.errorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    child: CedalionCreamCard(
+                      color: CedalionColors.sosCardBg,
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        rtcState.errorMessage!,
+                        style: CedalionTypography.bodySans(
+                          fontSize: 12,
+                          color: CedalionColors.emergencyRed,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
+                  ),
+
+                // Remote Video Viewport (Real WebRTC RTCVideoView with aspect-safe framing)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      height: remoteHeight,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A1310),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: CedalionColors.darkBorder),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (rtc != null && rtcState.remoteVideoReady)
+                            RTCVideoView(
+                              rtc.remoteRenderer,
+                              objectFit: RTCVideoViewObjectFit
+                                  .RTCVideoViewObjectFitContain,
+                            )
+                          else
+                            Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CircularProgressIndicator(
+                                    color: CedalionColors.goldAccent,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'Waiting for $remoteName\'s live stream...',
+                                    style: const TextStyle(
+                                      color: CedalionColors.textOnDarkMuted,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Positioned(
+                            left: 10,
+                            top: 10,
+                            child: CedalionStatusPill(
+                              label: remoteName,
+                              backgroundColor: Colors.black.withValues(alpha: 0.6),
+                              foregroundColor: CedalionColors.cream,
+                            ),
+                          ),
+                          if (a11y.liveCaptionsEnabled && latestLine != null)
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  latestLine.text,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: CedalionColors.cream,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // Split Row: Local Camera Preview + AI Avatar / Sign-to-Text Panel
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: SizedBox(
+                    height: splitHeight,
+                    child: Row(
+                      children: [
+                        // Real Local Camera Preview
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0A1310),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: CedalionColors.darkBorder,
+                                ),
+                              ),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (rtc != null &&
+                                      rtcState.localVideoReady &&
+                                      rtcState.cameraEnabled)
+                                    RTCVideoView(
+                                      rtc.localRenderer,
+                                      mirror: rtcState.isFrontCamera,
+                                      objectFit: RTCVideoViewObjectFit
+                                          .RTCVideoViewObjectFitContain,
+                                    )
+                                  else
+                                    const Center(
+                                      child: Icon(
+                                        Icons.videocam_off_rounded,
+                                        color: CedalionColors.textOnDarkMuted,
+                                        size: 30,
+                                      ),
+                                    ),
+                                  Positioned(
+                                    left: 8,
+                                    top: 8,
+                                    child: CedalionStatusPill(
+                                      label: isDoctor ? 'You (Doctor)' : 'You',
+                                      backgroundColor:
+                                          Colors.black.withValues(alpha: 0.55),
+                                      foregroundColor: CedalionColors.cream,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                     const SizedBox(width: 10),
                     // Right Pane: Signing Avatar / Sign-to-Text FastAPI status
                     Expanded(
@@ -813,53 +841,55 @@ class _LiveConsultationScreenState
               ),
             ),
 
-            // Call Controls
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _CallBtn(
-                    icon: rtcState.micEnabled
-                        ? Icons.mic_rounded
-                        : Icons.mic_off_rounded,
-                    isOff: !rtcState.micEnabled,
-                    onTap: () => rtc?.toggleMic(),
-                  ),
-                  _CallBtn(
-                    icon: rtcState.cameraEnabled
-                        ? Icons.videocam_rounded
-                        : Icons.videocam_off_rounded,
-                    isOff: !rtcState.cameraEnabled,
-                    onTap: () => rtc?.toggleCamera(),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(28),
-                    onTap: () async {
-                      await rtc?.endCall();
-                    },
-                    child: Container(
-                      width: 72,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: CedalionColors.emergencyRed,
-                        borderRadius: BorderRadius.circular(24),
+                    // Call Controls
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 10, 22, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _CallBtn(
+                        icon: rtcState.micEnabled
+                            ? Icons.mic_rounded
+                            : Icons.mic_off_rounded,
+                        isOff: !rtcState.micEnabled,
+                        onTap: () => rtc?.toggleMic(),
                       ),
-                      child: const Icon(
-                        Icons.call_end_rounded,
-                        color: Colors.white,
+                      _CallBtn(
+                        icon: rtcState.cameraEnabled
+                            ? Icons.videocam_rounded
+                            : Icons.videocam_off_rounded,
+                        isOff: !rtcState.cameraEnabled,
+                        onTap: () => rtc?.toggleCamera(),
                       ),
-                    ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(28),
+                        onTap: () async {
+                          await rtc?.endCall();
+                        },
+                        child: Container(
+                          width: 72,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: CedalionColors.emergencyRed,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: const Icon(
+                            Icons.call_end_rounded,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      _CallBtn(
+                        icon: Icons.cameraswitch_rounded,
+                        isOff: false,
+                        onTap: () => rtc?.switchCamera(),
+                      ),
+                    ],
                   ),
-                  _CallBtn(
-                    icon: Icons.cameraswitch_rounded,
-                    isOff: false,
-                    onTap: () => rtc?.switchCamera(),
-                  ),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
