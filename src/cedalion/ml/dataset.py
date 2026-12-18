@@ -33,12 +33,12 @@ class NPZLandmarkDataset(Dataset):
         vocab: SignVocabulary,
         *,
         include_velocity: bool = True,
-        max_frames: int = 300,
+        max_frames: int | None = 300,
     ) -> None:
         self.samples = samples
         self.vocab = vocab
         self.include_velocity = include_velocity
-        self.max_frames = max_frames
+        self.max_frames = max_frames if (max_frames is None or max_frames > 0) else None
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -47,7 +47,7 @@ class NPZLandmarkDataset(Dataset):
         sample = self.samples[idx]
         raw = RawLandmarkSequence.load_npz(sample.npz_path)
         feats, _ = build_temporal_features(raw, include_velocity=self.include_velocity)
-        if len(feats) > self.max_frames:
+        if self.max_frames is not None and len(feats) > self.max_frames:
             feats = feats[: self.max_frames]
         target_ids = self.vocab.encode(sample.gloss_sequence)
         return {

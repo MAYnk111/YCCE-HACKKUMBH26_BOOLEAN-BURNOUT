@@ -70,6 +70,8 @@ def main() -> int:
     parser.add_argument("--task", choices=["isolated", "ctc"], default="ctc")
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--val-batch-size", type=int, default=1)
+    parser.add_argument("--max-frames", type=int, default=0, help="Max sequence frames (<=0 disables truncation).")
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--patience", type=int, default=7)
     parser.add_argument("--d-model", type=int, default=256)
@@ -120,10 +122,11 @@ def main() -> int:
         )
         return 2
 
-    train_ds = NPZLandmarkDataset(train_s, vocab)
-    val_ds = NPZLandmarkDataset(val_s, vocab)
+    max_frames = None if args.max_frames <= 0 else args.max_frames
+    train_ds = NPZLandmarkDataset(train_s, vocab, max_frames=max_frames)
+    val_ds = NPZLandmarkDataset(val_s, vocab, max_frames=max_frames)
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collate_sequence_batch)
-    val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False, collate_fn=collate_sequence_batch)
+    val_loader = DataLoader(val_ds, batch_size=args.val_batch_size, shuffle=False, collate_fn=collate_sequence_batch)
 
     model_cfg = ModelConfig(
         arch=args.arch,

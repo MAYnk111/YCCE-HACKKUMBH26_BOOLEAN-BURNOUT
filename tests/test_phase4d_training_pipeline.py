@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 
 from cedalion.ml.dataset import LandmarkSample, NPZLandmarkDataset, collate_sequence_batch
 from cedalion.ml.decoder import decode_ctc_with_timestamps
-from cedalion.ml.metrics import compute_gloss_error_rate
+from cedalion.ml.metrics import compute_ctc_per_gloss_metrics, compute_gloss_error_rate
 from cedalion.ml.models import ModelConfig
 from cedalion.ml.phase4d_prep import audit_and_split_isl_csltr, validate_ctc_feature_manifest
 from cedalion.ml.trainer import TrainConfig, load_model_checkpoint, train_model
@@ -206,4 +206,25 @@ def test_phase4d_overfit_sanity_resume_and_vram_guard(tmp_path: Path) -> None:
     logits_np = outs["ctc_logits"].detach().numpy()
     tokens, _ = decode_ctc_with_timestamps(logits_np[0], batch["timestamps_ms"][0], loaded_vocab, temporal_subsample=2)
     ger = compute_gloss_error_rate([["FEVER"]], [[t.gloss for t in tokens]])
-    assert "ger" in ger and "exact_match" in ger
+    assert "ger" in ger and "exact_match" in ger and "sequence_error_rate" in ger
+
+
+def test_long_sequence_untruncated_and_per_gloss_metrics(tmp_path: Path) -> None:
+    long_npz = tmp_path / "long_1500.npz"
+    _write_synthetic_npz(long_npz, num_frames=360, seed_offset=1.0)
+    vocab = SignVocabulary(["I", "NO", "LIKE"])
+    ds_no_trunc = NPZLandmarkDataset(
+        [LandmarkSample("long", long_npz, ["I", "NO", "LIKE"])],
+        vocab,
+        max_frames=None,
+    )
+    item = ds_no_trunc[0]
+    assert len(item["features"]) == 360
+
+    per_gloss = compute_ctc_per_gloss_metrics(
+        [["I", "NO", "LIKE"], ["I", "LIKE"]],
+        [["I", "NO"], ["I", "FEVER", "LIKE"]],
+    )
+    assert per_gloss["per_gloss"]["I"]["matched"] == 2
+    assert per_gloss["per_gloss"]["I"]["precision"] == 1.0
+    assert per_gloss["per_gloss"]["LIKE"]["deletions"] == 1
