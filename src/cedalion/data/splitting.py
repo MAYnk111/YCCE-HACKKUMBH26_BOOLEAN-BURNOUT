@@ -124,3 +124,19 @@ def build_signer_independent_splits(
             new_split = "train"
         assigned.append(rec.model_copy(update={"split": new_split}))
     return assigned
+
+
+def detect_content_duplicates(file_paths: list[Path]) -> dict[str, list[str]]:
+    """Detect exact byte-identical duplicate files across candidate dataset paths via SHA-256."""
+    import hashlib
+
+    by_hash: dict[str, list[str]] = defaultdict(list)
+    for path in file_paths:
+        if not path.is_file():
+            continue
+        h = hashlib.sha256()
+        with path.open("rb") as fh:
+            while chunk := fh.read(1024 * 1024):
+                h.update(chunk)
+        by_hash[h.hexdigest()].append(str(path))
+    return {digest: paths for digest, paths in by_hash.items() if len(paths) > 1}

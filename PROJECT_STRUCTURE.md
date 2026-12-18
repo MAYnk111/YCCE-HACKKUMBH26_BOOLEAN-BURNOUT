@@ -1,19 +1,24 @@
 # Cedalion (MED-04) — Project Structure
 
-## Current State (Phase 4B Added on Top of Phases 1–7)
-After Phase 4B on branch `aiml`, the workspace includes Phases 1–7, Phase 4A, plus resumable Zenodo HTTP-Range test acquisition (`scripts/download_include_test_subset.py`), `compute_subset_classification_report` in `ml/metrics.py`, persistent batch SL-GCN inference in `ml/openhands_adapter.py`, `scripts/eval_phase4b_real_data.py`, `data/audits/phase4b_real_eval.json`, `PHASE4B_REAL_DATA_EVALUATION.md`, and `tests/test_phase4b_eval.py` (68 pytest checks total):
+## Current State (Phase 4C.1 Added on Top of Phases 1–7, 4A, 4B)
+After Phase 4C.1 on branch `aiml`, the workspace includes Phases 1–7, 4A, 4B, plus clinical vocabulary & semantic-equivalence coverage (`data/clinical_coverage.py`, `scripts/audit_clinical_coverage.py`, `clinical_vocabulary_coverage.json`), byte-hash duplicate detection in `data/splitting.py`, `CLINICAL_VOCABULARY_COVERAGE.md`, `CLINICAL_DATASET_PLAN.md`, `PHASE4C_TRAINING_READINESS.md`, and `tests/test_phase4c_readiness.py`:
 
 ```
 ycce_aiml/
+├── CLINICAL_DATASET_PLAN.md
+├── CLINICAL_VOCABULARY_COVERAGE.md
 ├── PHASE4A_OPENHANDS_EVALUATION.md
 ├── PHASE4B_REAL_DATA_EVALUATION.md
+├── PHASE4C_TRAINING_READINESS.md
 ├── PHASE7_SPEECH_TO_ISL.md
+├── clinical_vocabulary_coverage.json
 ├── ... (Phase 0-6 docs, manifests, pyproject.toml, .env.example, .gitignore)
 ├── data/
 │   └── audits/
 │       └── phase4b_real_eval.json
 ├── scripts/
 │   ├── ...
+│   ├── audit_clinical_coverage.py
 │   ├── benchmark_speech_to_isl.py
 │   ├── download_include_test_subset.py
 │   ├── eval_openhands_include.py
@@ -21,6 +26,9 @@ ycce_aiml/
 ├── src/
 │   └── cedalion/
 │       ├── api/v1/speech.py         # POST /speech/transcribe-to-isl
+│       ├── data/
+│       │   ├── clinical_coverage.py
+│       │   └── splitting.py
 │       ├── ml/
 │       │   ├── metrics.py
 │       │   └── openhands_adapter.py # OpenHands 75/27-keypoint adapter & SL-GCN runner
@@ -33,6 +41,7 @@ ycce_aiml/
 └── tests/
     ├── test_openhands_adapter.py
     ├── test_phase4b_eval.py
+    ├── test_phase4c_readiness.py
     ├── test_speech_to_isl.py
     ├── ... (Phase 1-6 test suites)
 ```
