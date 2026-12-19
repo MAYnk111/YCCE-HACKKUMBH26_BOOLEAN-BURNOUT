@@ -84,11 +84,41 @@ class PreparedSampleTriggerRequest(BaseModel):
     message_id: str = Field(default_factory=lambda: f"sample-{uuid4().hex[:12]}", min_length=4, max_length=64)
 
 
+class PatientPainRegionItem(BaseModel):
+    body_region: str = Field(min_length=2, max_length=64)
+    body_region_label: str = Field(default="", max_length=96)
+    side: Literal["left", "right", "center"] = "center"
+    view: Literal["front", "back"] = "front"
+    intensity: int | None = Field(default=None, ge=0, le=10)
+    symptom: str = Field(default="", max_length=32)
+    duration: str = Field(default="", max_length=64)
+    note: str = Field(default="", max_length=250)
+
+
+class PatientPainReportRequest(BaseModel):
+    message_id: str = Field(default_factory=lambda: f"pain-{uuid4().hex[:12]}", min_length=4, max_length=64)
+    body_region: str = Field(min_length=2, max_length=64)
+    body_region_label: str = Field(default="", max_length=96)
+    side: Literal["left", "right", "center"] = "center"
+    view: Literal["front", "back"] = "front"
+    symptom: Literal["pain", "discomfort", "numbness", "swelling", "burning_sensation", "other"] = "pain"
+    intensity: int | None = Field(default=None, ge=0, le=10)
+    duration: str = Field(default="", max_length=64)
+    note: str = Field(default="", max_length=500)
+    regions: list[PatientPainRegionItem] = Field(default_factory=list, max_length=24)
+    confirmed: bool = True
+
+
 class ConsultationMessageRecord(BaseModel):
     message_id: str
     consultation_id: str
     sender_role: Literal["patient", "doctor", "system"]
-    event_kind: Literal["patient_recognition", "doctor_signed_response", "system_reset"]
+    event_kind: Literal[
+        "patient_recognition",
+        "doctor_signed_response",
+        "patient_pain_report",
+        "system_reset",
+    ]
     timestamp_utc: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     is_prepared_sample: bool = False
     sample_label: str | None = None

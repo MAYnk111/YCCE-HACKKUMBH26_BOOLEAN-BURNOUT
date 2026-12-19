@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
 import '../../core/widgets/cedalion_logo.dart';
 import '../../shared/models/pain_entry.dart';
 import '../../shared/providers/app_providers.dart';
 import '../../shared/repositories/demo_repositories.dart';
+import '../authentication/auth_provider.dart';
 
 class PainMapScreen extends ConsumerStatefulWidget {
   const PainMapScreen({super.key});
@@ -352,7 +354,7 @@ class _PainMapScreenState extends ConsumerState<PainMapScreen>
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       ref.read(painLogsProvider.notifier).addPainEntry(
                             region: _selectedRegion,
                             intensity: _intensity.round(),
@@ -360,6 +362,56 @@ class _PainMapScreenState extends ConsumerState<PainMapScreen>
                             duration: _duration,
                             detectedByCamera: _detectedByCamera,
                           );
+                      final gw = ref.read(fastApiGatewayProvider);
+                      final activeCid = gw.activeConsultationId;
+                      if (activeCid != null &&
+                          activeCid.isNotEmpty &&
+                          gw.isConfigured) {
+                        final msgId = 'pain-${const Uuid().v4().substring(0, 12)}';
+                        final viewStr = _selectedRegion.side == BodySide.back ? 'back' : 'front';
+                        final regionsPayload = [
+                          {
+                            'body_region': _selectedRegion.id,
+                            'body_region_label': _selectedRegion.label,
+                            'side': _selectedRegion.laterality,
+                            'view': viewStr,
+                            'symptom': 'pain',
+                            'intensity': _intensity.round(),
+                            'duration': _duration,
+                            'note': _painType,
+                          },
+                        ];
+                        final wsOk = await gw.sendPainReport(
+                          messageId: msgId,
+                          bodyRegion: _selectedRegion.id,
+                          bodyRegionLabel: _selectedRegion.label,
+                          side: _selectedRegion.laterality,
+                          view: viewStr,
+                          symptom: 'pain',
+                          intensity: _intensity.round(),
+                          duration: _duration,
+                          note: _painType,
+                          regions: regionsPayload,
+                        );
+                        if (!wsOk) {
+                          final token = ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+                          await gw.submitPainReportHttp(
+                            callSessionId: activeCid,
+                            messageId: msgId,
+                            bodyRegion: _selectedRegion.id,
+                            bodyRegionLabel: _selectedRegion.label,
+                            side: _selectedRegion.laterality,
+                            view: viewStr,
+                            symptom: 'pain',
+                            intensity: _intensity.round(),
+                            duration: _duration,
+                            note: _painType,
+                            regions: regionsPayload,
+                            authJwt: token,
+                          );
+                        }
+                      }
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(

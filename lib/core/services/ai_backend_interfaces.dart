@@ -18,6 +18,13 @@ class SignRecognitionResult {
     this.glossSequence = const [],
     this.clarificationPrompt,
     this.isPartial = false,
+    this.isStable = false,
+    this.isIsolatedBaseline = true,
+    this.modelMode = 'isolated',
+    this.inferenceLatencyMs,
+    this.clinicalMappingStatus,
+    this.messageId,
+    this.topPredictions = const [],
   });
 
   final String text;
@@ -28,6 +35,13 @@ class SignRecognitionResult {
   final List<String> glossSequence;
   final String? clarificationPrompt;
   final bool isPartial;
+  final bool isStable;
+  final bool isIsolatedBaseline;
+  final String modelMode;
+  final double? inferenceLatencyMs;
+  final String? clinicalMappingStatus;
+  final String? messageId;
+  final List<Map<String, dynamic>> topPredictions;
 
   factory SignRecognitionResult.fromJson(
     Map<String, dynamic> json, {
@@ -37,20 +51,179 @@ class SignRecognitionResult {
         (json['english_text'] as String?) ??
         (json['text'] as String?) ??
         '';
-    final glosses = List<String>.from(
-      (json['gloss_sequence'] as List?) ??
-          (json['isl_glosses'] as List?) ??
-          const [],
-    );
+    final partialGloss = (json['partial_gloss'] as String?) ??
+        (json['recognized_sign'] as String?) ??
+        '';
+    final rawList = (json['gloss_sequence'] as List?) ??
+        (json['isl_glosses'] as List?) ??
+        (partialGloss.isNotEmpty ? [partialGloss] : const []);
+    final glosses = rawList.map((e) => e.toString()).toList();
+    final predsRaw = (json['top_predictions'] as List?) ?? const [];
+    final topPreds = predsRaw
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList();
+    final resolvedText = english.isNotEmpty
+        ? english
+        : (glosses.isNotEmpty ? glosses.join(' ') : partialGloss);
     return SignRecognitionResult(
-      text: english.isNotEmpty ? english : glosses.join(' '),
+      text: resolvedText,
       confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
       dialect: (json['dialect'] as String?) ?? 'ISL',
       receivedAt: DateTime.now(),
-      needsConfirmation: (json['needs_confirmation'] as bool?) ?? false,
+      needsConfirmation: (json['needs_confirmation'] as bool?) ?? true,
       glossSequence: glosses,
       clarificationPrompt: json['clarification_prompt'] as String?,
       isPartial: isPartial,
+      isStable: (json['is_stable'] as bool?) ?? !isPartial,
+      isIsolatedBaseline: (json['is_isolated_baseline'] as bool?) ?? true,
+      modelMode: (json['model_mode'] as String?) ?? 'isolated',
+      inferenceLatencyMs: (json['inference_latency_ms'] as num?)?.toDouble() ??
+          (json['latency_ms'] as num?)?.toDouble(),
+      clinicalMappingStatus: json['clinical_mapping_status'] as String?,
+      messageId: json['message_id'] as String?,
+      topPredictions: topPreds,
+    );
+  }
+}
+
+/// Real-time runtime telemetry snapshot from Patient landmark + OpenHands pipeline.
+class RecognitionMetricsSnapshot {
+  const RecognitionMetricsSnapshot({
+    this.stage = 'idle',
+    this.handsDetected,
+    this.leftHandLandmarks,
+    this.rightHandLandmarks,
+    this.poseLandmarks,
+    this.poseDetected,
+    this.poseUpperBodyOk,
+    this.landmarkCompletenessPct,
+    this.handTrackingState,
+    this.detectionSource,
+    this.failureReason,
+    this.qualityOk,
+    this.processedFps,
+    this.captureFps,
+    this.frameAgeMs,
+    this.brightness,
+    this.blurScore,
+    this.extractionLatencyMs,
+    this.inferenceLatencyMs,
+    this.bufferDepth,
+    this.windowSize,
+    this.windowFillPct,
+    this.stabilityProgress,
+    this.stablePredictionsCount,
+    this.framesReceived,
+    this.droppedFrames,
+    this.frameWidth,
+    this.frameHeight,
+    this.orientationDeg,
+    this.lastRawGloss,
+    this.lastStableGloss,
+    this.confidence,
+    this.modelName,
+    this.modelMode,
+    this.ctcStatus = 'untrained_disabled',
+    this.topPredictions = const [],
+    this.skeletonOverlay,
+    this.lastInferenceUtc,
+    this.lastError,
+  });
+
+  final String stage;
+  final int? handsDetected;
+  final int? leftHandLandmarks;
+  final int? rightHandLandmarks;
+  final int? poseLandmarks;
+  final bool? poseDetected;
+  final bool? poseUpperBodyOk;
+  final double? landmarkCompletenessPct;
+  final String? handTrackingState;
+  final String? detectionSource;
+  final String? failureReason;
+  final bool? qualityOk;
+  final double? processedFps;
+  final double? captureFps;
+  final double? frameAgeMs;
+  final double? brightness;
+  final double? blurScore;
+  final double? extractionLatencyMs;
+  final double? inferenceLatencyMs;
+  final int? bufferDepth;
+  final int? windowSize;
+  final double? windowFillPct;
+  final String? stabilityProgress;
+  final int? stablePredictionsCount;
+  final int? framesReceived;
+  final int? droppedFrames;
+  final int? frameWidth;
+  final int? frameHeight;
+  final int? orientationDeg;
+  final String? lastRawGloss;
+  final String? lastStableGloss;
+  final double? confidence;
+  final String? modelName;
+  final String? modelMode;
+  final String ctcStatus;
+  final List<Map<String, dynamic>> topPredictions;
+  final Map<String, dynamic>? skeletonOverlay;
+  final String? lastInferenceUtc;
+  final String? lastError;
+
+  factory RecognitionMetricsSnapshot.fromJson(Map<String, dynamic> json) {
+    final backend = (json['backend'] as Map?)?.cast<String, dynamic>();
+    final rawTop = (json['top_predictions'] as List?) ?? const [];
+    final topList = rawTop
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList();
+    final rawOverlay = json['skeleton_overlay'];
+    final overlayMap = rawOverlay is Map ? rawOverlay.cast<String, dynamic>() : null;
+    return RecognitionMetricsSnapshot(
+      stage: (json['stage'] as String?) ??
+          ((json['dropped_backpressure'] == true) ? 'collecting_window' : 'collecting_window'),
+      handsDetected: (json['hands_detected'] as num?)?.toInt(),
+      leftHandLandmarks: (json['left_hand_landmarks'] as num?)?.toInt(),
+      rightHandLandmarks: (json['right_hand_landmarks'] as num?)?.toInt(),
+      poseLandmarks: (json['pose_landmarks'] as num?)?.toInt(),
+      poseDetected: json['pose_detected'] as bool?,
+      poseUpperBodyOk: json['pose_upper_body_ok'] as bool?,
+      landmarkCompletenessPct: (json['landmark_completeness_pct'] as num?)?.toDouble(),
+      handTrackingState: json['hand_tracking_state'] as String?,
+      detectionSource: json['detection_source'] as String?,
+      failureReason: json['failure_reason'] as String?,
+      qualityOk: json['quality_ok'] as bool?,
+      processedFps: (json['processed_fps'] as num?)?.toDouble(),
+      captureFps: (json['capture_fps'] as num?)?.toDouble(),
+      frameAgeMs: (json['frame_age_ms'] as num?)?.toDouble(),
+      brightness: (json['brightness'] as num?)?.toDouble(),
+      blurScore: (json['blur_score'] as num?)?.toDouble(),
+      extractionLatencyMs: (json['extraction_latency_ms'] as num?)?.toDouble(),
+      inferenceLatencyMs: (json['inference_latency_ms'] as num?)?.toDouble(),
+      bufferDepth: (json['buffer_depth'] as num?)?.toInt(),
+      windowSize: (json['window_size'] as num?)?.toInt(),
+      windowFillPct: (json['window_fill_pct'] as num?)?.toDouble(),
+      stabilityProgress: json['stability_progress'] as String?,
+      stablePredictionsCount: (json['stable_predictions_count'] as num?)?.toInt(),
+      framesReceived: (json['frames_received'] as num?)?.toInt(),
+      droppedFrames: (json['dropped_frames'] as num?)?.toInt() ??
+          (json['frames_dropped_backpressure'] as num?)?.toInt(),
+      frameWidth: (json['frame_width'] as num?)?.toInt(),
+      frameHeight: (json['frame_height'] as num?)?.toInt(),
+      orientationDeg: (json['orientation_deg'] as num?)?.toInt(),
+      lastRawGloss: json['last_raw_gloss'] as String?,
+      lastStableGloss: json['last_stable_gloss'] as String?,
+      confidence: (json['confidence'] as num?)?.toDouble(),
+      modelName: (json['model_name'] as String?) ??
+          (backend?['backend_name'] as String?),
+      modelMode: (json['model_mode'] as String?) ??
+          (backend?['model_mode'] as String?),
+      ctcStatus: (json['ctc_status'] as String?) ?? 'untrained_disabled',
+      topPredictions: topList,
+      skeletonOverlay: overlayMap,
+      lastInferenceUtc: json['last_inference_utc'] as String?,
+      lastError: json['last_error'] as String?,
     );
   }
 }
@@ -63,6 +236,7 @@ class DoctorSignedEvent {
     required this.playbackPlanJson,
     this.glossTokens = const [],
     this.hasFingerspelling = false,
+    this.warnings = const [],
   });
 
   final String messageId;
@@ -70,6 +244,7 @@ class DoctorSignedEvent {
   final Map<String, dynamic>? playbackPlanJson;
   final List<String> glossTokens;
   final bool hasFingerspelling;
+  final List<String> warnings;
 }
 
 /// DTO for Sign Kit 3D avatar / WebView gloss playback.
@@ -82,6 +257,8 @@ class SigningAvatarCommand {
     this.playbackPlanJson,
     this.hasFingerspelling = false,
     this.missingTokens = const [],
+    this.messageId,
+    this.warnings = const [],
   });
 
   final String sourceText;
@@ -91,6 +268,67 @@ class SigningAvatarCommand {
   final Map<String, dynamic>? playbackPlanJson;
   final bool hasFingerspelling;
   final List<String> missingTokens;
+  final String? messageId;
+  final List<String> warnings;
+}
+
+/// DTO for Patient touch-to-report pain events delivered over consultation WS.
+class PatientPainReportEvent {
+  const PatientPainReportEvent({
+    required this.messageId,
+    required this.bodyRegion,
+    required this.bodyRegionLabel,
+    required this.side,
+    required this.symptom,
+    required this.view,
+    required this.transcriptText,
+    required this.receivedAt,
+    this.intensity,
+    this.duration = '',
+    this.note = '',
+    this.regions = const [],
+  });
+
+  final String messageId;
+  final String bodyRegion;
+  final String bodyRegionLabel;
+  final String side;
+  final String symptom;
+  final int? intensity;
+  final String duration;
+  final String view;
+  final String note;
+  final String transcriptText;
+  final DateTime receivedAt;
+  final List<Map<String, dynamic>> regions;
+
+  factory PatientPainReportEvent.fromJson(
+    Map<String, dynamic> json, {
+    String? fallbackMessageId,
+  }) {
+    final rawRegions = (json['regions'] as List?) ?? const [];
+    final regionMaps = rawRegions
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .toList();
+    return PatientPainReportEvent(
+      messageId: (json['message_id'] as String?) ?? fallbackMessageId ?? '',
+      bodyRegion: (json['body_region'] as String?) ?? 'abdomen',
+      bodyRegionLabel: (json['body_region_label'] as String?) ??
+          ((json['body_region'] as String?) ?? 'Body Area')
+              .replaceAll('_', ' '),
+      side: (json['side'] as String?) ?? 'center',
+      symptom: (json['symptom'] as String?) ?? 'pain',
+      intensity: (json['intensity'] as num?)?.toInt(),
+      duration: (json['duration'] as String?) ?? '',
+      view: (json['view'] as String?) ?? 'front',
+      note: (json['note'] as String?) ?? '',
+      transcriptText: (json['transcript_text'] as String?) ?? '',
+      receivedAt: DateTime.tryParse((json['timestamp_utc'] as String?) ?? '') ??
+          DateTime.now(),
+      regions: regionMaps,
+    );
+  }
 }
 
 /// Typed WebSocket contract for real-time Sign-to-Text recognition (FastAPI).
@@ -161,6 +399,18 @@ class FastApiAiGateway
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _mediaStateController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _webrtcSignalController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<bool> _wsStatusController =
+      StreamController<bool>.broadcast();
+  final StreamController<RecognitionMetricsSnapshot> _metricsController =
+      StreamController<RecognitionMetricsSnapshot>.broadcast();
+  final StreamController<PatientPainReportEvent> _painReportController =
+      StreamController<PatientPainReportEvent>.broadcast();
+
+  final Set<String> _seenMessageIds = <String>{};
+  final List<String> _seenMessageOrder = <String>[];
+  String? _activeConsultationId;
 
   CedalionWsChannel? _wsChannel;
   StreamSubscription<String>? _wsSub;
@@ -192,10 +442,22 @@ class FastApiAiGateway
   Stream<Map<String, dynamic>> get mediaStateStream =>
       _mediaStateController.stream;
 
+  Stream<Map<String, dynamic>> get webrtcSignalStream =>
+      _webrtcSignalController.stream;
+
+  Stream<bool> get wsStatusStream => _wsStatusController.stream;
+
+  Stream<RecognitionMetricsSnapshot> get metricsStream =>
+      _metricsController.stream;
+
+  Stream<PatientPainReportEvent> get painReportStream =>
+      _painReportController.stream;
+
   String buildAvatarEmbedUrl({
     required String consultationId,
     required double speedMultiplier,
     String avatarId = 'ybot',
+    bool clean = false,
   }) {
     if (_httpBaseUrl.isEmpty) return '';
     return Uri.parse('$_httpBaseUrl/api/v1/ai/signkit/avatar-embed')
@@ -204,6 +466,7 @@ class FastApiAiGateway
             'consultation_id': consultationId,
             'speed': speedMultiplier.toStringAsFixed(2),
             'avatar': avatarId,
+            if (clean) 'clean': '1',
           },
         )
         .toString();
@@ -242,6 +505,11 @@ class FastApiAiGateway
     String role = 'patient',
   }) async {
     await disconnect();
+    if (_activeConsultationId != callSessionId) {
+      _activeConsultationId = callSessionId;
+      _seenMessageIds.clear();
+      _seenMessageOrder.clear();
+    }
     if (_wsBaseUrl.isEmpty && _httpBaseUrl.isEmpty) {
       throw StateError('FASTAPI_WS_URL / FASTAPI_BASE_URL is not configured.');
     }
@@ -252,11 +520,86 @@ class FastApiAiGateway
     );
     _wsChannel = await connectCedalionWs(url);
     _connected = true;
+    _wsStatusController.add(true);
     _wsSub = _wsChannel!.messages.listen(
       _handleWsMessage,
-      onError: (_) => _connected = false,
-      onDone: () => _connected = false,
+      onError: (_) {
+        _connected = false;
+        _wsStatusController.add(false);
+      },
+      onDone: () {
+        _connected = false;
+        _wsStatusController.add(false);
+      },
     );
+  }
+
+  void handleRawWsMessage(String raw) => _handleWsMessage(raw);
+
+  bool _markMessageUnseen(String messageId) {
+    if (messageId.isEmpty) return true;
+    if (_seenMessageIds.contains(messageId)) return false;
+    _seenMessageIds.add(messageId);
+    _seenMessageOrder.add(messageId);
+    if (_seenMessageOrder.length > 500) {
+      final evicted = _seenMessageOrder.removeAt(0);
+      _seenMessageIds.remove(evicted);
+    }
+    return true;
+  }
+
+  void _emitConsultationRecord(Map<String, dynamic> msg) {
+    final msgId = (msg['message_id'] as String?) ?? '';
+    if (!_markMessageUnseen(msgId)) return;
+
+    final eventKind = (msg['event_kind'] as String?) ?? '';
+    final sourceRole = (msg['sender_role'] as String?) ??
+        (msg['source_role'] as String?) ??
+        '';
+    final payload = (msg['payload'] as Map?)?.cast<String, dynamic>() ?? msg;
+
+    if (eventKind == 'patient_pain_report') {
+      _painReportController.add(
+        PatientPainReportEvent.fromJson(payload, fallbackMessageId: msgId),
+      );
+      return;
+    }
+
+    if (eventKind == 'patient_recognition' || sourceRole == 'patient') {
+      final enriched = <String, dynamic>{
+        ...payload,
+        if (msgId.isNotEmpty) 'message_id': msgId,
+      };
+      _controller.add(SignRecognitionResult.fromJson(enriched));
+    } else if (eventKind == 'doctor_signed_response' ||
+        sourceRole == 'doctor') {
+      final dp = (msg['doctor_payload'] as Map?)?.cast<String, dynamic>() ??
+          payload;
+      final plan = (dp['playback_plan'] as Map?)?.cast<String, dynamic>();
+      final steps = (plan?['steps'] as List?) ?? const [];
+      final hasSpell = steps.any(
+        (s) =>
+            s is Map &&
+            s['step_kind'] == 'alphabet' &&
+            s['available'] == true,
+      );
+      final english = (dp['transcript'] as String?) ??
+          (dp['english_text'] as String?) ??
+          (msg['english_text'] as String?) ??
+          '';
+      _doctorSignedController.add(
+        DoctorSignedEvent(
+          messageId: msgId,
+          englishText: english,
+          playbackPlanJson: plan,
+          glossTokens: List<String>.from(
+            (dp['isl_glosses'] as List?) ?? const [],
+          ),
+          hasFingerspelling: hasSpell,
+          warnings: List<String>.from((dp['warnings'] as List?) ?? const []),
+        ),
+      );
+    }
   }
 
   void _handleWsMessage(String raw) {
@@ -265,34 +608,52 @@ class FastApiAiGateway
       final type = map['type'] as String? ?? '';
       if (type == 'consultation_message') {
         final msg = (map['message'] as Map?)?.cast<String, dynamic>() ?? {};
-        final sourceRole = msg['source_role'] as String?;
-        if (sourceRole == 'patient') {
-          _controller.add(SignRecognitionResult.fromJson(msg));
-        } else if (sourceRole == 'doctor') {
-          final dp = (msg['doctor_payload'] as Map?)?.cast<String, dynamic>();
-          final plan = (dp?['playback_plan'] as Map?)?.cast<String, dynamic>();
-          final steps = (plan?['steps'] as List?) ?? const [];
-          final hasSpell = steps.any(
-            (s) => s is Map && s['step_kind'] == 'alphabet' && s['available'] == true,
-          );
-          _doctorSignedController.add(
-            DoctorSignedEvent(
-              messageId: (msg['message_id'] as String?) ?? '',
-              englishText: (msg['english_text'] as String?) ?? '',
-              playbackPlanJson: plan,
-              glossTokens: List<String>.from(
-                (dp?['isl_glosses'] as List?) ?? const [],
-              ),
-              hasFingerspelling: hasSpell,
-            ),
-          );
-        }
+        _emitConsultationRecord(msg);
       } else if (type == 'partial_recognition') {
         _controller.add(SignRecognitionResult.fromJson(map, isPartial: true));
-      } else if (type == 'presence_update' || type == 'room_sync') {
+      } else if (type == 'uncertainty_confirmation') {
+        final gloss = map['recognized_sign'] as String?;
+        _controller.add(
+          SignRecognitionResult(
+            text: (map['clarification_prompt'] as String?) ??
+                (gloss != null
+                    ? 'Uncertain isolated sign: $gloss (confirm?)'
+                    : 'Uncertain sign prediction; please repeat clearly.'),
+            confidence: (map['confidence'] as num?)?.toDouble() ?? 0.0,
+            dialect: 'ISL',
+            receivedAt: DateTime.now(),
+            needsConfirmation: true,
+            glossSequence: gloss != null ? [gloss] : const [],
+            clarificationPrompt: map['clarification_prompt'] as String?,
+            isPartial: true,
+            isStable: false,
+          ),
+        );
+      } else if (type == 'recognition_status' || type == 'patient_frame_ack') {
+        _metricsController.add(RecognitionMetricsSnapshot.fromJson(map));
+      } else if (type == 'room_sync') {
+        _presenceController.add(map);
+        final history = (map['history'] as List?) ?? const [];
+        for (final item in history) {
+          if (item is Map) {
+            _emitConsultationRecord(item.cast<String, dynamic>());
+          }
+        }
+      } else if (type == 'consultation_reset') {
+        _seenMessageIds.clear();
+        _seenMessageOrder.clear();
+        _presenceController.add(map);
+      } else if (type == 'presence_update') {
         _presenceController.add(map);
       } else if (type == 'media_state') {
         _mediaStateController.add(map);
+        _webrtcSignalController.add(map);
+      } else if (type == 'webrtc_ready' ||
+          type == 'webrtc_offer' ||
+          type == 'webrtc_answer' ||
+          type == 'webrtc_ice' ||
+          type == 'webrtc_hangup') {
+        _webrtcSignalController.add(map);
       }
     } catch (_) {}
   }
@@ -302,6 +663,176 @@ class FastApiAiGateway
     if (ch == null || !ch.isOpen) return false;
     ch.send(jsonEncode(event));
     return true;
+  }
+
+  Future<bool> sendVideoFrameB64({
+    required String imageB64,
+    required int timestampMs,
+    required int frameIndex,
+    double? captureFps,
+    bool? mirroredPreview,
+    bool debug = false,
+  }) {
+    return sendConsultationEvent({
+      'type': 'video_frame',
+      'image_b64': imageB64,
+      'timestamp_ms': timestampMs,
+      'frame_index': frameIndex,
+      'capture_fps': ?captureFps,
+      'mirrored_preview': ?mirroredPreview,
+      if (debug) 'debug': true,
+    });
+  }
+
+  Future<bool> sendDeveloperDebugMode(bool enabled) {
+    return sendConsultationEvent({
+      'type': 'developer_debug_mode',
+      'enabled': enabled,
+    });
+  }
+
+  String? get activeConsultationId => _activeConsultationId;
+
+  Future<bool> sendPainReport({
+    required String messageId,
+    required String bodyRegion,
+    required String bodyRegionLabel,
+    required String side,
+    required String view,
+    required String symptom,
+    int? intensity,
+    String duration = '',
+    String note = '',
+    List<Map<String, dynamic>> regions = const [],
+  }) {
+    return sendConsultationEvent({
+      'type': 'patient_pain_report',
+      'message_id': messageId,
+      'body_region': bodyRegion,
+      'body_region_label': bodyRegionLabel,
+      'side': side,
+      'view': view,
+      'symptom': symptom,
+      'intensity': ?intensity,
+      if (duration.isNotEmpty) 'duration': duration,
+      'note': note,
+      'regions': regions,
+      'confirmed': true,
+    });
+  }
+
+  Future<bool> submitPainReportHttp({
+    required String callSessionId,
+    required String messageId,
+    required String bodyRegion,
+    required String bodyRegionLabel,
+    required String side,
+    required String view,
+    required String symptom,
+    int? intensity,
+    String duration = '',
+    String note = '',
+    List<Map<String, dynamic>> regions = const [],
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty) return false;
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/ai/demo/consultation/$callSessionId/pain-report',
+        data: {
+          'message_id': messageId,
+          'body_region': bodyRegion,
+          'body_region_label': bodyRegionLabel,
+          'side': side,
+          'view': view,
+          'symptom': symptom,
+          'intensity': ?intensity,
+          'duration': duration,
+          'note': note,
+          'regions': regions,
+          'confirmed': true,
+        },
+        options: Options(headers: _authHeaders(authJwt)),
+      );
+      return res.data?['accepted'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> processConsultationWithAgent({
+    required String consultationId,
+    required String patientId,
+    required String doctorId,
+    required List<Map<String, dynamic>> transcriptSegments,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty || consultationId.isEmpty) return null;
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/agents/process-consultation',
+      data: {
+        'consultation_id': consultationId,
+        'patient_id': patientId,
+        'doctor_id': doctorId,
+        'transcript_segments': transcriptSegments,
+      },
+      options: Options(headers: _authHeaders(authJwt)),
+    );
+    return res.data;
+  }
+
+  Future<Map<String, dynamic>?> fetchDemoRecognitionMode({
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/ai/demo/recognition-mode',
+        options: Options(headers: _authHeaders(authJwt)),
+      );
+      return res.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchConsultationState({
+    required String callSessionId,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty || callSessionId.isEmpty) return null;
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/ai/demo/consultation/$callSessionId/state',
+        options: Options(headers: _authHeaders(authJwt)),
+      );
+      return res.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> sendDoctorTextWs({
+    required String text,
+    String? messageId,
+    String sourceMode = 'typed',
+    String fallbackMode = 'english_fingerspelling',
+  }) {
+    return sendConsultationEvent({
+      'type': 'doctor_text_send',
+      'text': text,
+      'message_id': ?messageId,
+      'source_mode': sourceMode,
+      'fallback_mode': fallbackMode,
+      'avatar_id': 'ybot',
+    });
+  }
+
+  Future<bool> finalizePatientStream({String? messageId}) {
+    return sendConsultationEvent({
+      'type': 'patient_stream_stop',
+      if (messageId != null && messageId.isNotEmpty) 'message_id': messageId,
+    });
   }
 
   @override
@@ -317,6 +848,7 @@ class FastApiAiGateway
   @override
   Future<void> disconnect() async {
     _connected = false;
+    _wsStatusController.add(false);
     await _wsSub?.cancel();
     _wsSub = null;
     try {

@@ -93,9 +93,17 @@ class ConsultationHub:
         room = self._rooms.get(consultation_id)
         return list(room.history) if room else []
 
-    async def _broadcast_room_json(self, room: ConsultationRoom, payload: dict[str, object]) -> None:
+    async def _broadcast_room_json(
+        self,
+        room: ConsultationRoom,
+        payload: dict[str, object],
+        *,
+        roles: tuple[str, ...] | None = None,
+    ) -> None:
         stale: list[str] = []
         for cid, conn in list(room.connections.items()):
+            if roles is not None and conn.role not in roles:
+                continue
             try:
                 await conn.websocket.send_json(payload)
             except Exception as exc:  # noqa: BLE001
@@ -120,7 +128,13 @@ class ConsultationHub:
             },
         )
 
-    async def publish_ephemeral_event(self, consultation_id: str, event_payload: dict[str, object]) -> int:
+    async def publish_ephemeral_event(
+        self,
+        consultation_id: str,
+        event_payload: dict[str, object],
+        *,
+        roles: tuple[str, ...] | None = None,
+    ) -> int:
         """Broadcast ordered partial/playback/status event within an isolated room without persisting history."""
         room = self.get_or_create_room(consultation_id)
         room.event_seq += 1
@@ -130,7 +144,7 @@ class ConsultationHub:
             "room_event_seq": room.event_seq,
             **event_payload,
         }
-        await self._broadcast_room_json(room, out)
+        await self._broadcast_room_json(room, out, roles=roles)
         return room.event_seq
 
     async def relay_ephemeral_signal(

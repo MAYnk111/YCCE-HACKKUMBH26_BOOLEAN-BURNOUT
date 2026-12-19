@@ -330,6 +330,25 @@ class SupabaseClinicalRepository {
   // Call Sessions & Consultation Transcripts
   // --------------------------------------------------------------------------
 
+  Future<CallSessionModel?> fetchActiveCallForAppointment(
+    String appointmentId,
+  ) async {
+    final cutoff =
+        DateTime.now().toUtc().subtract(const Duration(minutes: 30)).toIso8601String();
+    final rows = await _client
+        .from('call_sessions')
+        .select(
+          '*, doctor:profiles!call_sessions_doctor_id_fkey(full_name), patient:profiles!call_sessions_patient_id_fkey(full_name)',
+        )
+        .eq('appointment_id', appointmentId)
+        .inFilter('status', ['ringing', 'accepted', 'active'])
+        .gt('created_at', cutoff)
+        .order('created_at', ascending: false)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return CallSessionModel.fromMap(rows.first);
+  }
+
   Future<CallSessionModel> createCallInvitation({
     required String doctorId,
     required String patientId,
@@ -337,8 +356,18 @@ class SupabaseClinicalRepository {
     String? appointmentId,
     String? doctorName,
   }) async {
-    // End stale ringing/accepted/active sessions for this care pair or appointment
-    // so both devices always converge onto the single newest call channel.
+    // Reuse an already-live session for this appointment so Doctor and Patient
+    // always converge onto the exact same consultation_id and WebRTC channel.
+    if (appointmentId != null) {
+      try {
+        final existing = await fetchActiveCallForAppointment(appointmentId);
+        if (existing != null) {
+          return existing;
+        }
+      } catch (_) {}
+    }
+
+    // Close older stale/abandoned sessions for this appointment or care pair.
     try {
       var closeQuery = _client
           .from('call_sessions')

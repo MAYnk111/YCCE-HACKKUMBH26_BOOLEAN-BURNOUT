@@ -47,6 +47,8 @@ class Settings(BaseSettings):
 
     # Authentication integration (Firebase Admin SDK + Supabase JWT)
     auth_mode: Literal["disabled", "optional", "required"] = "disabled"
+    # Temporary demo fallback flag (CEDALION_DEMO_RECOGNITION). Disabled by default.
+    demo_recognition: bool = False
     firebase_project_id: str | None = None
     firebase_credentials_path: str | None = None
     supabase_url: str | None = None
@@ -63,6 +65,7 @@ class Settings(BaseSettings):
     checkpoints_dir: Path = Path("./checkpoints")
     signkit_dir: Path = Path("./external/Sign-Kit")
     mediapipe_model_path: Path | None = None
+    mediapipe_hand_model_path: Path | None = None
     whisper_download_dir: Path | None = None
 
     # Confidence thresholds for clinical translation safety

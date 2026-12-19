@@ -16,6 +16,7 @@ class PainRegion {
     required this.centerNormalized,
     required this.radiusNormalized,
     required this.anatomicalHint,
+    this.laterality = 'center',
   });
 
   final String id;
@@ -24,6 +25,7 @@ class PainRegion {
   final Offset centerNormalized;
   final double radiusNormalized;
   final String anatomicalHint;
+  final String laterality;
 }
 
 class PainLogEntry {

@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_env.dart';
 import '../../shared/models/backend_models.dart';
+import 'ai_backend_interfaces.dart';
 
 enum WebRtcConnectionPhase {
   initializingPermissions,
@@ -23,10 +24,21 @@ class WebRtcCallState {
     this.cameraEnabled = true,
     this.isFrontCamera = true,
     this.remoteVideoReady = false,
+    this.remoteAudioReady = false,
     this.localVideoReady = false,
     this.remoteMicEnabled = true,
     this.remoteCameraEnabled = true,
-    this.statusLabel = 'Requesting camera & mic permissions...',
+    this.wsConnected = false,
+    this.supabaseSubscribed = false,
+    this.peerPresent = false,
+    this.offerExchanged = false,
+    this.answerExchanged = false,
+    this.iceGatheringState = 'new',
+    this.iceConnectionState = 'new',
+    this.peerConnectionState = 'new',
+    this.localIceCount = 0,
+    this.remoteIceCount = 0,
+    this.statusLabel = 'Connecting to room...',
     this.errorMessage,
   });
 
@@ -35,11 +47,24 @@ class WebRtcCallState {
   final bool cameraEnabled;
   final bool isFrontCamera;
   final bool remoteVideoReady;
+  final bool remoteAudioReady;
   final bool localVideoReady;
   final bool remoteMicEnabled;
   final bool remoteCameraEnabled;
+  final bool wsConnected;
+  final bool supabaseSubscribed;
+  final bool peerPresent;
+  final bool offerExchanged;
+  final bool answerExchanged;
+  final String iceGatheringState;
+  final String iceConnectionState;
+  final String peerConnectionState;
+  final int localIceCount;
+  final int remoteIceCount;
   final String statusLabel;
   final String? errorMessage;
+
+  bool get hasAnyRemoteMedia => remoteVideoReady || remoteAudioReady;
 
   WebRtcCallState copyWith({
     WebRtcConnectionPhase? phase,
@@ -47,9 +72,20 @@ class WebRtcCallState {
     bool? cameraEnabled,
     bool? isFrontCamera,
     bool? remoteVideoReady,
+    bool? remoteAudioReady,
     bool? localVideoReady,
     bool? remoteMicEnabled,
     bool? remoteCameraEnabled,
+    bool? wsConnected,
+    bool? supabaseSubscribed,
+    bool? peerPresent,
+    bool? offerExchanged,
+    bool? answerExchanged,
+    String? iceGatheringState,
+    String? iceConnectionState,
+    String? peerConnectionState,
+    int? localIceCount,
+    int? remoteIceCount,
     String? statusLabel,
     Object? errorMessage = _sentinel,
   }) {
@@ -59,9 +95,20 @@ class WebRtcCallState {
       cameraEnabled: cameraEnabled ?? this.cameraEnabled,
       isFrontCamera: isFrontCamera ?? this.isFrontCamera,
       remoteVideoReady: remoteVideoReady ?? this.remoteVideoReady,
+      remoteAudioReady: remoteAudioReady ?? this.remoteAudioReady,
       localVideoReady: localVideoReady ?? this.localVideoReady,
       remoteMicEnabled: remoteMicEnabled ?? this.remoteMicEnabled,
       remoteCameraEnabled: remoteCameraEnabled ?? this.remoteCameraEnabled,
+      wsConnected: wsConnected ?? this.wsConnected,
+      supabaseSubscribed: supabaseSubscribed ?? this.supabaseSubscribed,
+      peerPresent: peerPresent ?? this.peerPresent,
+      offerExchanged: offerExchanged ?? this.offerExchanged,
+      answerExchanged: answerExchanged ?? this.answerExchanged,
+      iceGatheringState: iceGatheringState ?? this.iceGatheringState,
+      iceConnectionState: iceConnectionState ?? this.iceConnectionState,
+      peerConnectionState: peerConnectionState ?? this.peerConnectionState,
+      localIceCount: localIceCount ?? this.localIceCount,
+      remoteIceCount: remoteIceCount ?? this.remoteIceCount,
       statusLabel: statusLabel ?? this.statusLabel,
       errorMessage:
           identical(errorMessage, _sentinel) ? this.errorMessage : errorMessage as String?,
@@ -72,19 +119,21 @@ class WebRtcCallState {
 const Object _sentinel = Object();
 
 /// Real bidirectional WebRTC video/audio engine using `flutter_webrtc` and
-/// authenticated Supabase Realtime channels for SDP & buffered ICE signaling.
+/// dual authenticated signaling over Supabase Realtime + FastAPI WebSocket.
 class WebRtcCallController extends ChangeNotifier {
   WebRtcCallController({
     required SupabaseClient supabase,
     required this.session,
     required this.currentUserId,
     this.extraIceServers = const [],
+    this.aiGateway,
   }) : _supabase = supabase;
 
   final SupabaseClient _supabase;
   final CallSessionModel session;
   final String currentUserId;
   final List<Map<String, dynamic>> extraIceServers;
+  final FastApiAiGateway? aiGateway;
 
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
@@ -94,6 +143,9 @@ class WebRtcCallController extends ChangeNotifier {
   MediaStream? _remoteFallbackStream;
   RealtimeChannel? _signalingChannel;
   RealtimeChannel? _sessionDbChannel;
+  StreamSubscription<Map<String, dynamic>>? _fastApiSignalSub;
+  StreamSubscription<Map<String, dynamic>>? _fastApiPresenceSub;
+  StreamSubscription<bool>? _fastApiWsSub;
 
   final List<RTCIceCandidate> _pendingIceCandidates = [];
   final List<Map<String, dynamic>> _localIceCandidates = [];
@@ -124,6 +176,20 @@ class WebRtcCallController extends ChangeNotifier {
   WebRtcCallState get state => _state;
 
   bool get isInitiator => session.doctorId == currentUserId;
+
+  Future<Uint8List?> captureLocalVideoFrame() async {
+    if (_disposed || !_state.cameraEnabled || !_state.localVideoReady) {
+      return null;
+    }
+    final tracks = _localStream?.getVideoTracks();
+    if (tracks == null || tracks.isEmpty) return null;
+    try {
+      final buf = await tracks.first.captureFrame();
+      return buf.asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
 
   void _updateState(WebRtcCallState next) {
     if (_disposed) return;
@@ -197,8 +263,8 @@ class WebRtcCallController extends ChangeNotifier {
             },
             'video': {
               'facingMode': 'user',
-              'width': {'ideal': 960},
-              'height': {'ideal': 720},
+              'width': {'ideal': 640},
+              'height': {'ideal': 480},
               'frameRate': {'ideal': 24},
             },
           });
@@ -239,17 +305,18 @@ class WebRtcCallController extends ChangeNotifier {
         ),
       );
 
-      // 3. Subscribe to Supabase Realtime signaling channel BEFORE creating/exchanging offers
+      // 3. Subscribe to BOTH Supabase Realtime + FastAPI WS signaling channels
       _subscribeCallSessionRow();
+      _bindFastApiSignaling();
       final subscribed = await _subscribeSignaling();
       if (_disposed) return;
-      if (!subscribed) {
+      if (!subscribed && !(_state.wsConnected)) {
         _updateState(
           _state.copyWith(
             phase: WebRtcConnectionPhase.error,
-            statusLabel: 'Signaling channel failed',
+            statusLabel: 'Connection failed',
             errorMessage:
-                'Could not subscribe to Supabase Realtime channel ${session.channelName}. Check internet connectivity and tap Retry.',
+                'Could not subscribe to Supabase Realtime channel ${session.channelName} or FastAPI WS. Check internet connectivity and tap Retry.',
           ),
         );
         return;
@@ -257,10 +324,9 @@ class WebRtcCallController extends ChangeNotifier {
 
       _updateState(
         _state.copyWith(
+          supabaseSubscribed: subscribed,
           phase: WebRtcConnectionPhase.awaitingPeer,
-          statusLabel: isInitiator
-              ? 'Waiting for participant to join...'
-              : 'Connecting to consultation room...',
+          statusLabel: 'Waiting for participant...',
           errorMessage: null,
         ),
       );
@@ -303,6 +369,9 @@ class WebRtcCallController extends ChangeNotifier {
     _connectTimeoutTimer?.cancel();
     _handshakeRetryTimer?.cancel();
     _iceRestartTimer?.cancel();
+    await _fastApiSignalSub?.cancel();
+    await _fastApiPresenceSub?.cancel();
+    await _fastApiWsSub?.cancel();
 
     final oldPc = _peerConnection;
     _peerConnection = null;
@@ -415,6 +484,7 @@ class WebRtcCallController extends ChangeNotifier {
       debugPrint(
         '[CedalionWebRTC] iceGatheringState=$s localTypes=$_localCandidateTypes count=$_localIceCount',
       );
+      _updateState(_state.copyWith(iceGatheringState: s.name));
     };
 
     pc.onIceConnectionState = (RTCIceConnectionState s) {
@@ -423,31 +493,54 @@ class WebRtcCallController extends ChangeNotifier {
       debugPrint(
         '[CedalionWebRTC] iceConnectionState=$s localTypes=$_localCandidateTypes remoteTypes=$_remoteCandidateTypes',
       );
-      if (s == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+      if (s == RTCIceConnectionState.RTCIceConnectionStateChecking) {
+        _updateState(
+          _state.copyWith(
+            iceConnectionState: s.name,
+            phase: WebRtcConnectionPhase.negotiating,
+            statusLabel: 'Establishing media...',
+          ),
+        );
+      } else if (s == RTCIceConnectionState.RTCIceConnectionStateConnected ||
           s == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
         _connectTimeoutTimer?.cancel();
         _handshakeRetryTimer?.cancel();
         _updateState(
           _state.copyWith(
-            phase: WebRtcConnectionPhase.connected,
-            statusLabel: 'Live Encrypted Media Connected',
+            iceConnectionState: s.name,
+            phase: _state.hasAnyRemoteMedia
+                ? WebRtcConnectionPhase.connected
+                : WebRtcConnectionPhase.negotiating,
+            statusLabel: _deriveMediaStatusLabel(),
             errorMessage: null,
           ),
         );
         _markSessionActive();
+      } else if (s == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
+        _updateState(
+          _state.copyWith(
+            iceConnectionState: s.name,
+            phase: WebRtcConnectionPhase.reconnecting,
+            statusLabel: 'Reconnecting...',
+          ),
+        );
+        _scheduleIceRestart();
       } else if (s == RTCIceConnectionState.RTCIceConnectionStateFailed) {
         final noTurnNote = !AppEnv.instance.hasTurnConfigured
             ? ' No TURN server is configured in .env; cross-network (Cellular/Wi-Fi) calls require TURN or same Wi-Fi.'
             : '';
         _updateState(
           _state.copyWith(
+            iceConnectionState: s.name,
             phase: WebRtcConnectionPhase.reconnecting,
-            statusLabel: 'ICE media path failed — retrying...',
+            statusLabel: 'Connection failed — retrying...',
             errorMessage:
                 'Direct ICE path failed (local=$_localCandidateTypes, remote=$_remoteCandidateTypes).$noTurnNote',
           ),
         );
         _scheduleIceRestart(immediate: true);
+      } else {
+        _updateState(_state.copyWith(iceConnectionState: s.name));
       }
     };
 
@@ -473,16 +566,31 @@ class WebRtcCallController extends ChangeNotifier {
         try {
           remoteRenderer.muted = false;
         } catch (_) {}
+      } else if (event.track.kind == 'audio') {
+        try {
+          await Helper.setSpeakerphoneOn(true);
+        } catch (_) {}
       }
       if (_disposed) return;
       _connectTimeoutTimer?.cancel();
+      final src = remoteRenderer.srcObject;
       final hasVideo = event.track.kind == 'video' ||
-          (remoteRenderer.srcObject?.getVideoTracks().isNotEmpty ?? false);
+          (src?.getVideoTracks().isNotEmpty ?? false);
+      final hasAudio = event.track.kind == 'audio' ||
+          (src?.getAudioTracks().isNotEmpty ?? false);
+      final nextVideo = hasVideo || _state.remoteVideoReady;
+      final nextAudio = hasAudio || _state.remoteAudioReady;
       _updateState(
         _state.copyWith(
-          remoteVideoReady: hasVideo || _state.remoteVideoReady,
-          phase: WebRtcConnectionPhase.connected,
-          statusLabel: 'Live Encrypted Media Connected',
+          remoteVideoReady: nextVideo,
+          remoteAudioReady: nextAudio,
+          phase: (nextVideo || nextAudio)
+              ? WebRtcConnectionPhase.connected
+              : WebRtcConnectionPhase.negotiating,
+          statusLabel: _deriveMediaStatusLabel(
+            videoReady: nextVideo,
+            audioReady: nextAudio,
+          ),
           errorMessage: null,
         ),
       );
@@ -504,6 +612,7 @@ class WebRtcCallController extends ChangeNotifier {
       debugPrint(
         '[CedalionWebRTC] send ice #$_localIceCount typ=$typ sdpMid=${candidate.sdpMid}',
       );
+      _updateState(_state.copyWith(localIceCount: _localIceCount));
       _sendSignal('ice', payload);
     };
 
@@ -518,8 +627,11 @@ class WebRtcCallController extends ChangeNotifier {
           _iceRestartTimer?.cancel();
           _updateState(
             _state.copyWith(
-              phase: WebRtcConnectionPhase.connected,
-              statusLabel: 'Connected',
+              peerConnectionState: connState.name,
+              phase: _state.hasAnyRemoteMedia
+                  ? WebRtcConnectionPhase.connected
+                  : WebRtcConnectionPhase.negotiating,
+              statusLabel: _deriveMediaStatusLabel(),
               errorMessage: null,
             ),
           );
@@ -527,28 +639,31 @@ class WebRtcCallController extends ChangeNotifier {
         case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
           _updateState(
             _state.copyWith(
+              peerConnectionState: connState.name,
               phase: WebRtcConnectionPhase.reconnecting,
-              statusLabel: 'Connection interrupted — attempting recovery...',
+              statusLabel: 'Reconnecting...',
             ),
           );
           _scheduleIceRestart();
         case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
           _updateState(
             _state.copyWith(
+              peerConnectionState: connState.name,
               phase: WebRtcConnectionPhase.reconnecting,
-              statusLabel: 'Reconnecting media path...',
+              statusLabel: 'Reconnecting...',
             ),
           );
           _scheduleIceRestart(immediate: true);
         case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
           _updateState(
             _state.copyWith(
+              peerConnectionState: connState.name,
               phase: WebRtcConnectionPhase.ended,
               statusLabel: 'Call ended',
             ),
           );
         default:
-          break;
+          _updateState(_state.copyWith(peerConnectionState: connState.name));
       }
     };
   }
@@ -692,7 +807,97 @@ class WebRtcCallController extends ChangeNotifier {
         .subscribe();
   }
 
+  String _deriveMediaStatusLabel({bool? videoReady, bool? audioReady}) {
+    final v = videoReady ?? _state.remoteVideoReady;
+    final a = audioReady ?? _state.remoteAudioReady;
+    if (v && a) return 'Video & Audio Connected';
+    if (v) return 'Video Connected • Establishing audio...';
+    if (a) return 'Audio Connected • Establishing video...';
+    return 'Establishing media...';
+  }
+
+  void _bindFastApiSignaling() {
+    final gw = aiGateway;
+    if (gw == null) return;
+    _updateState(_state.copyWith(wsConnected: gw.isConnected));
+    _fastApiWsSub?.cancel();
+    _fastApiWsSub = gw.wsStatusStream.listen((connected) {
+      if (_disposed) return;
+      _updateState(_state.copyWith(wsConnected: connected));
+    });
+    _fastApiPresenceSub?.cancel();
+    _fastApiPresenceSub = gw.presenceStream.listen((evt) {
+      if (_disposed) return;
+      final patCnt = (evt['patient_connected_count'] as num?)?.toInt() ?? 0;
+      final docCnt = (evt['doctor_connected_count'] as num?)?.toInt() ?? 0;
+      final peerUp = isInitiator ? patCnt > 0 : docCnt > 0;
+      if (peerUp) {
+        _updateState(_state.copyWith(peerPresent: true));
+        if (isInitiator && !_offerSent && _peerConnection != null) {
+          _enqueueSignal(() => _createAndSendOffer());
+        }
+      }
+    });
+    _fastApiSignalSub?.cancel();
+    _fastApiSignalSub = gw.webrtcSignalStream.listen((evt) {
+      final rawType = evt['type'] as String? ?? '';
+      final senderRole = evt['sender_role'] as String?;
+      final myRole = isInitiator ? 'doctor' : 'patient';
+      if (senderRole == myRole) return;
+      String mappedType = rawType;
+      Map<String, dynamic> data = evt;
+      if (rawType == 'webrtc_ready') {
+        final peerRole = (evt['peer_role'] as String?) ?? senderRole ?? '';
+        mappedType = peerRole == 'doctor' ? 'doctor_ready' : 'peer_ready';
+      } else if (rawType == 'webrtc_offer') {
+        mappedType = 'offer';
+        data = {
+          'sdp': evt['sdp'],
+          'type': evt['sdp_type'] ?? 'offer',
+        };
+      } else if (rawType == 'webrtc_answer') {
+        mappedType = 'answer';
+        data = {
+          'sdp': evt['sdp'],
+          'type': evt['sdp_type'] ?? 'answer',
+        };
+      } else if (rawType == 'webrtc_ice') {
+        mappedType = 'ice';
+        data = ((evt['candidate'] as Map?)?.cast<String, dynamic>()) ?? {};
+      } else if (rawType == 'webrtc_hangup') {
+        mappedType = 'hangup';
+      }
+      _enqueueSignal(() => _handleNormalizedSignal(mappedType, data));
+    });
+  }
+
   Future<void> _sendSignal(String signalType, Map<String, dynamic> data) async {
+    if (_disposed) return;
+
+    // Mirror over FastAPI WebSocket room when connected
+    final gw = aiGateway;
+    if (gw != null && gw.isConnected) {
+      final wsMsg = switch (signalType) {
+        'doctor_ready' => <String, dynamic>{'type': 'webrtc_ready', 'peer_role': 'doctor'},
+        'peer_ready' => <String, dynamic>{'type': 'webrtc_ready', 'peer_role': 'patient'},
+        'offer' => <String, dynamic>{
+            'type': 'webrtc_offer',
+            'sdp': data['sdp'],
+            'sdp_type': data['type'] ?? 'offer',
+          },
+        'answer' => <String, dynamic>{
+            'type': 'webrtc_answer',
+            'sdp': data['sdp'],
+            'sdp_type': data['type'] ?? 'answer',
+          },
+        'ice' => <String, dynamic>{'type': 'webrtc_ice', 'candidate': data},
+        'hangup' => <String, dynamic>{'type': 'webrtc_hangup', ...data},
+        'media_state' => <String, dynamic>{'type': 'media_state', ...data},
+        _ => <String, dynamic>{'type': signalType, ...data},
+      };
+      unawaited(gw.sendConsultationEvent(wsMsg));
+    }
+
     final ch = _signalingChannel;
     if (ch == null || _disposed || !_signalingSubscribed) return;
     // Note: realtime_client overwrites payload['type'] with 'broadcast' and
@@ -716,12 +921,20 @@ class WebRtcCallController extends ChangeNotifier {
     if (payload['sender_id'] == currentUserId) return;
     if (payload['call_session_id'] != session.id) return;
 
-    final signalType = payload['signal_type'] as String?;
+    final signalType = payload['signal_type'] as String? ?? '';
     final data = (payload['data'] as Map?)?.cast<String, dynamic>() ?? {};
     debugPrint('[CedalionWebRTC] recv signal=$signalType');
+    await _handleNormalizedSignal(signalType, data);
+  }
 
+  Future<void> _handleNormalizedSignal(
+    String signalType,
+    Map<String, dynamic> data,
+  ) async {
+    if (_disposed) return;
     switch (signalType) {
       case 'doctor_ready':
+        _updateState(_state.copyWith(peerPresent: true));
         if (!isInitiator && !_offerReceived) {
           await _sendSignal('peer_ready', {
             'user_id': currentUserId,
@@ -729,6 +942,7 @@ class WebRtcCallController extends ChangeNotifier {
           });
         }
       case 'peer_ready':
+        _updateState(_state.copyWith(peerPresent: true));
         if (isInitiator) {
           if (_offerSent && !_hasRemoteDescription) {
             await _resendOfferAndIce();
@@ -784,8 +998,9 @@ class WebRtcCallController extends ChangeNotifier {
     _offerSent = true;
     _updateState(
       _state.copyWith(
+        offerExchanged: true,
         phase: WebRtcConnectionPhase.negotiating,
-        statusLabel: 'Negotiating encrypted WebRTC media...',
+        statusLabel: 'Signaling connected',
         errorMessage: null,
       ),
     );
@@ -841,8 +1056,10 @@ class WebRtcCallController extends ChangeNotifier {
     );
     _updateState(
       _state.copyWith(
+        offerExchanged: true,
+        answerExchanged: true,
         phase: WebRtcConnectionPhase.negotiating,
-        statusLabel: 'Accepting media stream...',
+        statusLabel: 'Signaling connected — establishing media...',
         errorMessage: null,
       ),
     );
@@ -857,6 +1074,12 @@ class WebRtcCallController extends ChangeNotifier {
     await pc.setRemoteDescription(desc);
     if (_disposed) return;
     _hasRemoteDescription = true;
+    _updateState(
+      _state.copyWith(
+        answerExchanged: true,
+        statusLabel: 'Establishing media...',
+      ),
+    );
     await _flushBufferedIceCandidates();
     if (_disposed) return;
 
@@ -897,6 +1120,12 @@ class WebRtcCallController extends ChangeNotifier {
     await pc.setRemoteDescription(desc);
     if (_disposed) return;
     _hasRemoteDescription = true;
+    _updateState(
+      _state.copyWith(
+        answerExchanged: true,
+        statusLabel: 'Establishing media...',
+      ),
+    );
     await _flushBufferedIceCandidates();
   }
 
@@ -907,6 +1136,7 @@ class WebRtcCallController extends ChangeNotifier {
     final typ = _extractCandidateType(candidateStr);
     _remoteCandidateTypes.add(typ);
     _remoteIceCount++;
+    _updateState(_state.copyWith(remoteIceCount: _remoteIceCount));
     final candidate = RTCIceCandidate(
       candidateStr,
       data['sdpMid'] as String?,
@@ -1029,6 +1259,9 @@ class WebRtcCallController extends ChangeNotifier {
     _connectTimeoutTimer?.cancel();
     _handshakeRetryTimer?.cancel();
     _iceRestartTimer?.cancel();
+    await _fastApiSignalSub?.cancel();
+    await _fastApiPresenceSub?.cancel();
+    await _fastApiWsSub?.cancel();
     final pc = _peerConnection;
     _peerConnection = null;
     if (pc != null) {

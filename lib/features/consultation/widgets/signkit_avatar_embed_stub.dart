@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/ai_backend_interfaces.dart';
 import '../../../core/theme/cedalion_colors.dart';
+import 'signkit_avatar_panel.dart';
 
 Widget buildSignKitAvatarPlatformView({
   required String embedUrl,
   required SigningAvatarCommand? latestCommand,
   required String dialectLabel,
+  ValueChanged<AvatarPlaybackProgress>? onProgressChanged,
 }) {
   return Center(
     child: Text(

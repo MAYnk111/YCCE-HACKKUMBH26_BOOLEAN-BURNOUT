@@ -8,6 +8,7 @@ class AppEnv {
     required this.supabaseUrl,
     required this.supabasePublishableKey,
     this.hackathonDemoMode = false,
+    this.demoRecognition = false,
     this.turnServerUrl = '',
     this.turnUsername = '',
     this.turnCredential = '',
@@ -18,6 +19,7 @@ class AppEnv {
   final String supabaseUrl;
   final String supabasePublishableKey;
   final bool hackathonDemoMode;
+  final bool demoRecognition;
   final String turnServerUrl;
   final String turnUsername;
   final String turnCredential;
@@ -36,6 +38,8 @@ class AppEnv {
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   static const String _defineDemoMode =
       String.fromEnvironment('HACKATHON_DEMO_MODE');
+  static const String _defineDemoRecognition =
+      String.fromEnvironment('CEDALION_DEMO_RECOGNITION');
   static const String _defineTurnUrl =
       String.fromEnvironment('TURN_SERVER_URL');
   static const String _defineTurnUser =
@@ -52,6 +56,7 @@ class AppEnv {
         supabaseUrl: _defineSupabaseUrl,
         supabasePublishableKey: _defineSupabaseKey,
         hackathonDemoMode: _defineDemoMode.toLowerCase() == 'true',
+        demoRecognition: _defineDemoRecognition.toLowerCase() == 'true',
         turnServerUrl: _defineTurnUrl,
         turnUsername: _defineTurnUser,
         turnCredential: _defineTurnCred,
@@ -63,6 +68,7 @@ class AppEnv {
     String url = _defineSupabaseUrl;
     String key = _defineSupabaseKey;
     String demoRaw = _defineDemoMode;
+    String demoRecogRaw = _defineDemoRecognition;
     String turnUrl = _defineTurnUrl;
     String turnUser = _defineTurnUser;
     String turnCred = _defineTurnCred;
@@ -75,6 +81,9 @@ class AppEnv {
       key = key.isEmpty ? (envMap['SUPABASE_PUBLISHABLE_KEY'] ?? '') : key;
       demoRaw =
           demoRaw.isEmpty ? (envMap['HACKATHON_DEMO_MODE'] ?? '') : demoRaw;
+      demoRecogRaw = demoRecogRaw.isEmpty
+          ? (envMap['CEDALION_DEMO_RECOGNITION'] ?? '')
+          : demoRecogRaw;
       turnUrl = turnUrl.isEmpty ? (envMap['TURN_SERVER_URL'] ?? '') : turnUrl;
       turnUser = turnUser.isEmpty ? (envMap['TURN_USERNAME'] ?? '') : turnUser;
       turnCred = turnCred.isEmpty ? (envMap['TURN_CREDENTIAL'] ?? '') : turnCred;
@@ -87,6 +96,7 @@ class AppEnv {
       supabaseUrl: url.trim(),
       supabasePublishableKey: key.trim(),
       hackathonDemoMode: demoRaw.trim().toLowerCase() == 'true',
+      demoRecognition: demoRecogRaw.trim().toLowerCase() == 'true',
       turnServerUrl: turnUrl.trim(),
       turnUsername: turnUser.trim(),
       turnCredential: turnCred.trim(),
@@ -101,6 +111,7 @@ class AppEnv {
     required String supabaseUrl,
     required String supabasePublishableKey,
     bool hackathonDemoMode = false,
+    bool demoRecognition = false,
     String turnServerUrl = '',
     String turnUsername = '',
     String turnCredential = '',
@@ -109,6 +120,7 @@ class AppEnv {
       supabaseUrl: supabaseUrl.trim(),
       supabasePublishableKey: supabasePublishableKey.trim(),
       hackathonDemoMode: hackathonDemoMode,
+      demoRecognition: demoRecognition,
       turnServerUrl: turnServerUrl.trim(),
       turnUsername: turnUsername.trim(),
       turnCredential: turnCredential.trim(),

@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -29,13 +30,18 @@ from cedalion.schemas.consultation_live import (
     ConsultationMessageRecord,
     DoctorResponseBroadcastRequest,
     DoctorSignedBroadcastPayload,
+    PatientPainReportRequest,
     PatientRecognitionBroadcastRequest,
     validate_consultation_id,
 )
 from cedalion.schemas.realtime_events import (
+    AvatarPlaybackStateEvent,
     DoctorTranscriptEvent,
     FinalizedGlossEvent,
     PartialRecognitionEvent,
+    PatientPainReportedEvent,
+    RecognitionStatusEvent,
+    TranslatedISLEvent,
     UncertaintyConfirmationEvent,
 )
 from cedalion.schemas.sign_recognition import LandmarkFrame
@@ -45,7 +51,7 @@ from cedalion.speech.audio_utils import decode_audio_bytes
 from cedalion.speech.speech_processor import SpeechProcessor
 from cedalion.speech.streaming_doctor import DoctorStreamingSession
 from cedalion.vision.diagnostics import inspect_feature_pipeline, inspect_landmark_frame
-from cedalion.vision.extractor import MediaPipeHolisticExtractor
+from cedalion.vision.extractor import MediaPipeHolisticExtractor, assess_frame_quality
 from cedalion.vision.features import frames_to_raw_sequence
 from cedalion.vision.landmark_processor import LandmarkProcessor
 
@@ -64,6 +70,27 @@ class _RoomBridgeState:
     capture_started_perf: float | None = None
     last_patient_partial_key: tuple[str | None, float] | None = None
     patient_top_predictions: list[dict[str, Any]] = field(default_factory=list)
+    last_telemetry_hands: int | None = None
+    last_telemetry_frame: int = 0
+    last_error: str | None = None
+    locked_rotation_deg: int | None = None
+    last_frame_width: int = 0
+    last_frame_height: int = 0
+    preview_mirrored: bool | None = None
+    developer_debug_enabled: bool = False
+    last_frame_received_perf: float | None = None
+    last_frame_age_ms: float | None = None
+    last_status_snapshot: dict[str, Any] | None = None
+
+
+def _rotate_bgr(bgr: np.ndarray, deg: int) -> np.ndarray:
+    if deg == 90:
+        return cv2.rotate(bgr, cv2.ROTATE_90_CLOCKWISE)
+    if deg == 180:
+        return cv2.rotate(bgr, cv2.ROTATE_180)
+    if deg == 270:
+        return cv2.rotate(bgr, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return bgr
 
 
 class RealtimeBridgeManager:
@@ -144,7 +171,14 @@ class RealtimeBridgeManager:
             return None
         with self._mp_lock:
             if self._mp_extractor is None:
-                self._mp_extractor = MediaPipeHolisticExtractor(model_path, video_mode=False)
+                self._mp_extractor = MediaPipeHolisticExtractor(
+                    model_path,
+                    hand_model_path=self._settings.mediapipe_hand_model_path,
+                    video_mode=False,
+                    min_pose_confidence=0.35,
+                    min_hand_confidence=0.30,
+                    min_face_confidence=0.35,
+                )
             return self._mp_extractor
 
     def _get_room_state(self, consultation_id: str) -> _RoomBridgeState:
@@ -195,6 +229,9 @@ class RealtimeBridgeManager:
         state.capture_started_perf = None
         state.last_patient_partial_key = None
         state.patient_top_predictions.clear()
+        state.last_status_snapshot = None
+        state.last_frame_received_perf = None
+        state.last_frame_age_ms = None
         state.doctor_session.interrupt_stream()
 
     def cleanup_role(self, consultation_id: str, role: Literal["patient", "doctor"]) -> None:
@@ -210,6 +247,41 @@ class RealtimeBridgeManager:
             state.capture_started_perf = None
         elif role == "doctor":
             state.doctor_session.interrupt_stream()
+
+    def set_developer_debug(self, consultation_id: str, enabled: bool) -> dict[str, Any] | None:
+        state = self._get_room_state(consultation_id)
+        state.developer_debug_enabled = bool(enabled)
+        return dict(state.last_status_snapshot) if state.last_status_snapshot is not None else None
+
+    def get_live_diagnostics(self, consultation_id: str) -> dict[str, Any]:
+        cid = validate_consultation_id(consultation_id)
+        state = self._rooms.get(cid)
+        if state is None:
+            return {
+                "consultation_id": cid,
+                "active": False,
+                "frames_captured_total": 0,
+                "frames_received": 0,
+                "valid_hand_frames": 0,
+                "frames_dropped_busy": 0,
+                "developer_debug_enabled": False,
+                "latest_status": None,
+            }
+        snap = state.patient_pipeline.debug_snapshot()
+        return {
+            "consultation_id": cid,
+            "active": True,
+            "frames_captured_total": state.frames_captured_total,
+            "frames_received": state.patient_pipeline.metrics.frames_received,
+            "valid_hand_frames": state.valid_hand_frames,
+            "frames_dropped_busy": state.frames_dropped_busy,
+            "locked_rotation_deg": state.locked_rotation_deg,
+            "last_frame_width": state.last_frame_width,
+            "last_frame_height": state.last_frame_height,
+            "developer_debug_enabled": state.developer_debug_enabled,
+            "pipeline": snap,
+            "latest_status": state.last_status_snapshot,
+        }
 
     def build_doctor_signed_payload(self, req: DoctorResponseBroadcastRequest) -> DoctorSignedBroadcastPayload:
         t0 = time.perf_counter()
@@ -236,6 +308,9 @@ class RealtimeBridgeManager:
         for w in plan.warnings + list(expr_match.get("warnings", [])):
             if w not in warnings:
                 warnings.append(w)
+        missing_full_isl = any((not step.available) or step.step_kind != "word" for step in plan.steps)
+        if missing_full_isl and "Full ISL animation unavailable for this phrase." not in warnings:
+            warnings.append("Full ISL animation unavailable for this phrase.")
         if req.is_prepared_sample:
             warnings.insert(0, "PREPARED DEMO SAMPLE — not live microphone speech.")
         delivery_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -265,9 +340,11 @@ class RealtimeBridgeManager:
         simulated_slow_ms: float = 0.0,
         debug: bool = False,
         capture_fps: float | None = None,
+        mirrored_preview: bool | None = None,
     ) -> dict[str, object]:
         state = self._get_room_state(consultation_id)
         state.frames_captured_total += 1
+        state.preview_mirrored = mirrored_preview
         if state.patient_busy:
             state.frames_dropped_busy += 1
             return {
@@ -287,13 +364,56 @@ class RealtimeBridgeManager:
         if bgr is None:
             raise ValueError("Failed to decode video_frame image bytes.")
 
+        h, w = bgr.shape[:2]
+        if max(h, w) > 640:
+            scale = 640.0 / float(max(h, w))
+            bgr = cv2.resize(
+                bgr,
+                (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+                interpolation=cv2.INTER_AREA,
+            )
+
         extractor = self._get_mediapipe_extractor()
         if extractor is None:
             raise RuntimeError("MediaPipe HolisticLandmarker is not available on this server.")
 
         t_mp0 = time.perf_counter()
+        if state.last_frame_received_perf is not None:
+            state.last_frame_age_ms = round((t_mp0 - state.last_frame_received_perf) * 1000.0, 1)
+        state.last_frame_received_perf = t_mp0
+        applied_deg = state.locked_rotation_deg or 0
+        work_bgr = _rotate_bgr(bgr, applied_deg)
+        quality_report = assess_frame_quality(work_bgr)
+        extraction_details: dict[str, Any] = {}
         with self._mp_lock:
-            frame = extractor.process_bgr_frame(bgr, frame_index=frame_index, timestamp_ms=timestamp_ms)
+            frame = extractor.process_bgr_frame(work_bgr, frame_index=frame_index, timestamp_ms=timestamp_ms)
+            extraction_details = dict(getattr(extractor, "last_extraction_details", {}) or {})
+            summary_primary = self._landmark_processor.validate_and_summarize(frame)
+            if not summary_primary.has_left_hand and not summary_primary.has_right_hand:
+                should_probe = state.locked_rotation_deg is None or (state.frames_captured_total % 6 == 1)
+                if should_probe:
+                    for probe_deg in (0, 90, 270, 180):
+                        if probe_deg == applied_deg:
+                            continue
+                        cand_bgr = _rotate_bgr(bgr, probe_deg)
+                        cand_frame = extractor.process_bgr_frame(
+                            cand_bgr,
+                            frame_index=frame_index,
+                            timestamp_ms=timestamp_ms,
+                        )
+                        cand_details = dict(getattr(extractor, "last_extraction_details", {}) or {})
+                        cand_sum = self._landmark_processor.validate_and_summarize(cand_frame)
+                        if cand_sum.has_left_hand or cand_sum.has_right_hand or (
+                            not summary_primary.has_pose and cand_sum.has_pose
+                        ):
+                            frame = cand_frame
+                            applied_deg = probe_deg
+                            state.locked_rotation_deg = probe_deg
+                            extraction_details = cand_details
+                            quality_report = assess_frame_quality(cand_bgr)
+                            break
+        state.last_frame_width = int(frame.image_width or work_bgr.shape[1])
+        state.last_frame_height = int(frame.image_height or work_bgr.shape[0])
         extraction_ms = round((time.perf_counter() - t_mp0) * 1000.0, 2)
 
         return await self.process_patient_landmark_frame(
@@ -304,6 +424,12 @@ class RealtimeBridgeManager:
             extraction_ms=extraction_ms,
             captured_frame_number=state.frames_captured_total,
             capture_fps=capture_fps,
+            orientation_deg=applied_deg,
+            preview_mirrored=mirrored_preview,
+            detection_source=str(extraction_details.get("detection_source", "none")),
+            pose_upper_body_ok=bool(extraction_details.get("pose_upper_body_ok", False)),
+            brightness=round(float(quality_report.mean_brightness), 1),
+            blur_score=round(float(quality_report.blur_laplacian_var), 1),
         )
 
     async def process_patient_landmark_frame(
@@ -316,6 +442,12 @@ class RealtimeBridgeManager:
         extraction_ms: float | None = None,
         captured_frame_number: int | None = None,
         capture_fps: float | None = None,
+        orientation_deg: int = 0,
+        preview_mirrored: bool | None = None,
+        detection_source: str = "landmark_stream",
+        pose_upper_body_ok: bool | None = None,
+        brightness: float | None = None,
+        blur_score: float | None = None,
     ) -> dict[str, object]:
         state = self._get_room_state(consultation_id)
         if captured_frame_number is None:
@@ -342,6 +474,8 @@ class RealtimeBridgeManager:
             summary = self._landmark_processor.validate_and_summarize(frame)
             if summary.has_left_hand or summary.has_right_hand:
                 state.valid_hand_frames += 1
+            hands_detected = int(summary.has_left_hand) + int(summary.has_right_hand)
+            state.last_error = None
             partials, uncertainties = state.patient_pipeline.push_frames(
                 [frame],
                 simulated_slow_ms=simulated_slow_ms,
@@ -356,29 +490,182 @@ class RealtimeBridgeManager:
             for u_evt in uncertainties:
                 await self._hub.publish_ephemeral_event(consultation_id, u_evt.model_dump(mode="json"))
 
+            elapsed_s = max(1e-3, time.perf_counter() - state.capture_started_perf)
+            proc_fps = round(state.patient_pipeline.metrics.frames_received / elapsed_s, 2)
+            snap = state.patient_pipeline.debug_snapshot()
+            total_dropped = (
+                state.frames_dropped_busy
+                + state.patient_pipeline.metrics.frames_dropped_backpressure
+                + state.patient_pipeline.metrics.frames_dropped_camera_gap
+            )
+            backend_info = self.active_backend_info()
+            raw_conf = 0.0
+            if partials:
+                raw_conf = float(partials[-1].confidence)
+            elif snap.get("top_predictions"):
+                raw_conf = float(snap["top_predictions"][0].get("confidence", 0.0))
+
+            if hands_detected == 0:
+                stage = "no_hands_detected"
+            elif int(snap["buffer_depth"]) < int(snap["window_size"]):
+                stage = "collecting_window"
+            elif bool(snap["last_window_stable"]) or (partials and raw_conf >= 0.55 and partials[-1].partial_gloss):
+                stage = "isolated_candidate"
+            else:
+                stage = "uncertain_low_confidence"
+
+            lh_count = len(frame.left_hand)
+            rh_count = len(frame.right_hand)
+            pose_count = len(frame.pose)
+            if pose_upper_body_ok is None:
+                upper_vis = sum(
+                    1
+                    for idx in (11, 12, 13, 14, 15, 16)
+                    if idx < pose_count and (frame.pose[idx].visibility is None or frame.pose[idx].visibility >= 0.35)
+                )
+                pose_upper_body_ok = pose_count == 33 and upper_vis >= 4
+            completeness_pct = round(min(100.0, ((lh_count + rh_count + min(33, pose_count)) / 75.0) * 100.0), 1)
+            if lh_count == 21 and rh_count == 21:
+                hand_tracking_state = "both_hands"
+            elif lh_count == 21:
+                hand_tracking_state = "left_hand_only"
+            elif rh_count == 21:
+                hand_tracking_state = "right_hand_only"
+            elif pose_count > 0:
+                hand_tracking_state = "pose_only_no_hands"
+            else:
+                hand_tracking_state = "no_landmarks"
+
+            failure_reason: str | None = None
+            if hands_detected == 0:
+                if brightness is not None and brightness < 25.0:
+                    failure_reason = "low_light"
+                elif blur_score is not None and blur_score < 12.0:
+                    failure_reason = "blurry_frame"
+                elif pose_count > 0:
+                    failure_reason = "hands_out_of_frame_pose_only"
+                else:
+                    failure_reason = "no_hands_in_frame"
+            elif stage == "collecting_window":
+                failure_reason = "collecting_window"
+            elif stage == "uncertain_low_confidence":
+                failure_reason = "insufficient_confidence"
+
+            include_overlay = bool(state.developer_debug_enabled or debug)
+            overlay_payload: dict[str, Any] | None = None
+            if include_overlay:
+                overlay_payload = {
+                    "frame_width": int(frame.image_width or state.last_frame_width),
+                    "frame_height": int(frame.image_height or state.last_frame_height),
+                    "orientation_deg": orientation_deg,
+                    "pose": [[round(p.x, 4), round(p.y, 4)] for p in frame.pose],
+                    "left_hand": [[round(p.x, 4), round(p.y, 4)] for p in frame.left_hand],
+                    "right_hand": [[round(p.x, 4), round(p.y, 4)] for p in frame.right_hand],
+                }
+
+            top_preds = list(snap.get("top_predictions") or [])
+
+            status_evt = RecognitionStatusEvent(
+                consultation_id=consultation_id,
+                stage=stage,
+                hands_detected=hands_detected,
+                left_hand_landmarks=lh_count,
+                right_hand_landmarks=rh_count,
+                pose_landmarks=pose_count,
+                pose_detected=summary.has_pose,
+                pose_upper_body_ok=bool(pose_upper_body_ok),
+                landmark_completeness_pct=completeness_pct,
+                hand_tracking_state=hand_tracking_state,
+                detection_source=detection_source,
+                failure_reason=failure_reason,
+                quality_ok=summary.quality_ok,
+                processed_fps=proc_fps,
+                capture_fps=capture_fps,
+                frame_age_ms=state.last_frame_age_ms,
+                brightness=brightness,
+                blur_score=blur_score,
+                extraction_latency_ms=extraction_ms,
+                inference_latency_ms=float(snap["last_inference_latency_ms"])
+                if float(snap["last_inference_latency_ms"]) > 0.0 or snap.get("last_inference_utc")
+                else None,
+                buffer_depth=int(snap["buffer_depth"]),
+                window_size=int(snap["window_size"]),
+                window_fill_pct=float(snap["window_fill_pct"]),
+                stability_progress=str(snap["stability_progress"]),
+                stable_predictions_count=int(snap.get("stable_predictions_count", 0)),
+                frames_received=state.patient_pipeline.metrics.frames_received,
+                dropped_frames=total_dropped,
+                frame_width=int(frame.image_width or state.last_frame_width),
+                frame_height=int(frame.image_height or state.last_frame_height),
+                orientation_deg=orientation_deg,
+                preview_mirrored=preview_mirrored if preview_mirrored is not None else state.preview_mirrored,
+                inference_mirrored=False,
+                last_raw_gloss=snap.get("last_raw_gloss") if isinstance(snap.get("last_raw_gloss"), str) else None,
+                last_stable_gloss=snap.get("last_stable_gloss") if isinstance(snap.get("last_stable_gloss"), str) else None,
+                confidence=round(raw_conf, 4),
+                needs_confirmation=bool(snap.get("needs_confirmation", True)),
+                model_name=str(backend_info["backend_name"]),
+                model_mode=str(backend_info["model_mode"]),
+                ctc_status="untrained_disabled",
+                top_predictions=top_preds,
+                skeleton_overlay=overlay_payload,
+                last_inference_utc=snap.get("last_inference_utc") if isinstance(snap.get("last_inference_utc"), str) else None,
+                last_error=state.last_error,
+            )
+            state.last_status_snapshot = status_evt.model_dump(mode="json")
+
+            should_broadcast_status = bool(
+                include_overlay
+                or partials
+                or uncertainties
+                or state.patient_pipeline.metrics.frames_received == 1
+                or state.last_telemetry_hands != hands_detected
+                or (state.patient_pipeline.metrics.frames_received - state.last_telemetry_frame) >= 2
+            )
+            if should_broadcast_status:
+                state.last_telemetry_hands = hands_detected
+                state.last_telemetry_frame = state.patient_pipeline.metrics.frames_received
+                await self._hub.publish_ephemeral_event(
+                    consultation_id,
+                    status_evt.model_dump(mode="json"),
+                    roles=("doctor",),
+                )
+
             ack: dict[str, object] = {
                 "type": "patient_frame_ack",
                 "consultation_id": consultation_id,
                 "accepted": True,
                 "quality_ok": summary.quality_ok,
+                "hands_detected": hands_detected,
+                "pose_detected": summary.has_pose,
+                "stage": stage,
+                "processed_fps": proc_fps,
+                "extraction_latency_ms": extraction_ms,
+                "inference_latency_ms": snap["last_inference_latency_ms"],
+                "buffer_depth": snap["buffer_depth"],
+                "window_size": snap["window_size"],
+                "window_fill_pct": snap["window_fill_pct"],
+                "stability_progress": snap["stability_progress"],
+                "stable_predictions_count": snap.get("stable_predictions_count", 0),
+                "last_raw_gloss": snap.get("last_raw_gloss"),
+                "last_stable_gloss": snap.get("last_stable_gloss"),
+                "confidence": round(raw_conf, 4),
+                "last_inference_utc": snap.get("last_inference_utc"),
                 "dropped_backpressure": False,
                 "windows_evaluated": state.patient_pipeline.metrics.windows_evaluated,
                 "duplicate_glosses_suppressed": state.patient_pipeline.metrics.duplicate_glosses_suppressed,
                 "frames_received": state.patient_pipeline.metrics.frames_received,
                 "frames_dropped_backpressure": state.frames_dropped_busy
                 + state.patient_pipeline.metrics.frames_dropped_backpressure,
-                "backend": self.active_backend_info(),
+                "dropped_frames": total_dropped,
+                "frame_width": int(frame.image_width or state.last_frame_width),
+                "frame_height": int(frame.image_height or state.last_frame_height),
+                "orientation_deg": orientation_deg,
+                "backend": backend_info,
             }
             if debug:
-                elapsed_s = max(1e-3, time.perf_counter() - state.capture_started_perf)
-                proc_fps = state.patient_pipeline.metrics.frames_received / elapsed_s
-                snap = state.patient_pipeline.debug_snapshot()
                 snap["frames_captured_total"] = state.frames_captured_total
-                snap["total_dropped_frames"] = (
-                    state.frames_dropped_busy
-                    + state.patient_pipeline.metrics.frames_dropped_backpressure
-                    + state.patient_pipeline.metrics.frames_dropped_camera_gap
-                )
+                snap["total_dropped_frames"] = total_dropped
                 debug_payload: dict[str, object] = {
                     "frame": inspect_landmark_frame(
                         frame,
@@ -549,6 +836,7 @@ class RealtimeBridgeManager:
         source_mode: Literal["mic_edited", "typed", "prepared_sample"] = "typed",
         stt_confidence: float | None = None,
         avatar_id: Literal["ybot", "xbot"] = "ybot",
+        fallback_mode: Literal["caption_only", "english_fingerspelling"] = "caption_only",
         message_id: str | None = None,
     ) -> ConsultationMessageRecord:
         cid = validate_consultation_id(consultation_id)
@@ -557,9 +845,39 @@ class RealtimeBridgeManager:
             text=text,
             source_mode=source_mode,
             stt_confidence=stt_confidence,
+            fallback_mode=fallback_mode,
             avatar_id=avatar_id,
         )
         signed = self.build_doctor_signed_payload(req)
+        trans_evt = TranslatedISLEvent(
+            consultation_id=cid,
+            transcript=signed.transcript,
+            isl_glosses=signed.isl_glosses,
+            non_manual_cues=signed.non_manual_cues,
+            clinical_slots=signed.clinical_slots,
+            playback_plan=signed.playback_plan,
+            translation_latency_ms=signed.delivery_latency_ms,
+            warnings=signed.warnings,
+        )
+        await self._hub.publish_ephemeral_event(cid, trans_evt.model_dump(mode="json"))
+
+        any_anim = any(s.available for s in signed.playback_plan.steps)
+        anim_evt = AvatarPlaybackStateEvent(
+            consultation_id=cid,
+            logical_event="avatar.animation.requested" if any_anim else "avatar.animation.unsupported",
+            status="queued" if any_anim else "completed",
+            subtitle_text=signed.transcript,
+            available=any_anim,
+            scheduling_latency_ms=signed.delivery_latency_ms,
+        ) if hasattr(AvatarPlaybackStateEvent, "logical_event") else AvatarPlaybackStateEvent(
+            consultation_id=cid,
+            status="queued" if any_anim else "completed",
+            subtitle_text=signed.transcript,
+            available=any_anim,
+            scheduling_latency_ms=signed.delivery_latency_ms,
+        )
+        await self._hub.publish_ephemeral_event(cid, anim_evt.model_dump(mode="json"))
+
         rec = ConsultationMessageRecord(
             message_id=req.message_id,
             consultation_id=cid,
@@ -568,5 +886,65 @@ class RealtimeBridgeManager:
             is_prepared_sample=False,
             payload=signed.model_dump(mode="json"),
         )
+        _, stored = await self._hub.publish_message(rec)
+        return stored
+
+    async def publish_patient_pain_report(
+        self,
+        consultation_id: str,
+        req: PatientPainReportRequest,
+    ) -> ConsultationMessageRecord:
+        cid = validate_consultation_id(consultation_id)
+        if not req.confirmed:
+            raise ValueError("Explicit patient confirmation is required before sending a pain report.")
+        region_label = req.body_region_label.strip() or req.body_region.replace("_", " ").title()
+        symptom_label = req.symptom.replace("_", " ")
+        all_labels = [
+            (r.body_region_label.strip() or r.body_region.replace("_", " ").title())
+            for r in req.regions
+        ] or [region_label]
+        joined_regions = ", ".join(all_labels).lower()
+        intensity_part = f", intensity {req.intensity}/10" if req.intensity is not None else ""
+        duration_part = f", duration {req.duration.strip()}" if req.duration.strip() else ""
+        note_part = f" Note: {req.note.strip()}" if req.note.strip() else ""
+        transcript_text = (
+            f"Patient reports {symptom_label} in the {joined_regions}{intensity_part}{duration_part}.{note_part} "
+            "(Patient-reported, not a diagnosis.)"
+        )
+        evt = PatientPainReportedEvent(
+            consultation_id=cid,
+            body_region=req.body_region,
+            body_region_label=region_label,
+            side=req.side,
+            symptom=req.symptom,
+            intensity=req.intensity,
+            duration=req.duration.strip(),
+            view=req.view,
+            note=req.note.strip(),
+            regions=[r.model_dump(mode="json") for r in req.regions]
+            or [
+                {
+                    "body_region": req.body_region,
+                    "body_region_label": region_label,
+                    "side": req.side,
+                    "view": req.view,
+                    "intensity": req.intensity,
+                    "symptom": req.symptom,
+                    "duration": req.duration.strip(),
+                    "note": req.note.strip(),
+                }
+            ],
+            transcript_text=transcript_text,
+            patient_reported_only=True,
+        )
+        rec = ConsultationMessageRecord(
+            message_id=req.message_id,
+            consultation_id=cid,
+            sender_role="patient",
+            event_kind="patient_pain_report",
+            is_prepared_sample=False,
+            payload=evt.model_dump(mode="json"),
+        )
+        await self._hub.publish_ephemeral_event(cid, evt.model_dump(mode="json"))
         _, stored = await self._hub.publish_message(rec)
         return stored

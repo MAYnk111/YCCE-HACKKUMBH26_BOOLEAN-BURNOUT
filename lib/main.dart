@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -56,16 +57,80 @@ class CedalionApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
-        return _CedalionResponsiveDesktopShell(child: child);
+        return _RouteAwareDesktopShell(router: router, child: child);
       },
     );
   }
 }
 
+class _RouteAwareDesktopShell extends StatefulWidget {
+  const _RouteAwareDesktopShell({required this.router, required this.child});
+
+  final dynamic router;
+  final Widget child;
+
+  @override
+  State<_RouteAwareDesktopShell> createState() =>
+      _RouteAwareDesktopShellState();
+}
+
+class _RouteAwareDesktopShellState extends State<_RouteAwareDesktopShell> {
+  String _path = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _path = _readPath();
+    widget.router.routerDelegate.addListener(_onRouteChange);
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_onRouteChange);
+    super.dispose();
+  }
+
+  String _readPath() {
+    try {
+      return widget.router.routerDelegate.currentConfiguration.uri.path
+          as String;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _onRouteChange() {
+    final next = _readPath();
+    if (next == _path) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && next != _path) {
+          setState(() => _path = next);
+        }
+      });
+    } else if (mounted) {
+      setState(() => _path = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CedalionResponsiveDesktopShell(
+      isWideConsultation: _path == '/live-consultation',
+      child: widget.child,
+    );
+  }
+}
+
 class _CedalionResponsiveDesktopShell extends StatelessWidget {
-  const _CedalionResponsiveDesktopShell({required this.child});
+  const _CedalionResponsiveDesktopShell({
+    required this.child,
+    this.isWideConsultation = false,
+  });
 
   final Widget child;
+  final bool isWideConsultation;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +141,10 @@ class _CedalionResponsiveDesktopShell extends StatelessWidget {
           return child;
         }
 
-        final frameWidth = constraints.maxWidth.clamp(0.0, 460.0);
+        final targetMaxWidth = (isWideConsultation && constraints.maxWidth >= 820)
+            ? 1060.0
+            : 460.0;
+        final frameWidth = constraints.maxWidth.clamp(0.0, targetMaxWidth);
         final useVerticalPadding = constraints.maxHeight > 780;
         final frameHeight = useVerticalPadding
             ? (constraints.maxHeight - 28).clamp(640.0, 920.0)

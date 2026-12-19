@@ -30,6 +30,7 @@ from cedalion.schemas.consultation_live import (
     ConsultationRoomStateResponse,
     DoctorResponseBroadcastRequest,
     DoctorSignedBroadcastPayload,
+    PatientPainReportRequest,
     PatientRecognitionBroadcastRequest,
     PreparedSampleTriggerRequest,
     validate_consultation_id,
@@ -229,6 +230,23 @@ async def post_doctor_response(
 
 
 @router.post(
+    "/consultation/{consultation_id}/pain-report",
+    summary="Confirm and deliver a patient touch-to-report body pain report to the doctor",
+)
+async def post_patient_pain_report(
+    consultation_id: str,
+    payload: PatientPainReportRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        stored = await container.realtime_bridge.publish_patient_pain_report(consultation_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"accepted": True, "message": stored.model_dump(mode="json")}
+
+
+@router.post(
     "/consultation/{consultation_id}/sample",
     summary="Trigger a clearly labelled Judge Demo prepared scenario (never marked as live inference)",
 )
@@ -321,6 +339,61 @@ async def reset_consultation(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     container.realtime_bridge.reset_room(cid)
     return await container.consultation_hub.reset_room(cid)
+
+
+DEMO_RECOGNITION_SAMPLES: tuple[str, ...] = (
+    "HELLO",
+    "I AM HAPPY",
+    "I AM NOT FEELING WELL",
+    "I HAVE A FEVER",
+    "THANK YOU",
+    "YES",
+    "NO",
+)
+
+
+@router.get(
+    "/recognition-mode",
+    summary="Read temporary Demo Recognition Mode configuration (CEDALION_DEMO_RECOGNITION)",
+)
+async def get_demo_recognition_mode(
+    container: AppContainer = Depends(get_container),
+) -> dict[str, object]:
+    """Return whether temporary simulated demo recognition fallback is enabled.
+
+    Purely read-only: never modifies consultation state, transcripts, medical records,
+    Smart Memo, or Pain Map. Never emits fabricated confidence scores.
+    """
+    enabled = bool(container.settings.demo_recognition)
+    return {
+        "enabled": enabled,
+        "env_flag": "CEDALION_DEMO_RECOGNITION",
+        "simulated": enabled,
+        "badge_label": "SIMULATED DEMO",
+        "samples": list(DEMO_RECOGNITION_SAMPLES),
+        "persists_to_records": False,
+        "notice": (
+            "Temporary simulated demo phrases shown only when live ISL recognition "
+            "returns 0% confidence or an uncertain result. Never saved to patient records, "
+            "consultation history, Smart Memo, or Pain Map."
+        ),
+    }
+
+
+@router.get(
+    "/consultation/{consultation_id}/live-diagnostics",
+    summary="Inspect latest live landmark extraction, FPS, and frame diagnostics for a consultation room",
+)
+async def consultation_live_diagnostics(
+    consultation_id: str,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, object]:
+    try:
+        cid = validate_consultation_id(consultation_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return container.realtime_bridge.get_live_diagnostics(cid)
 
 
 class MentoringTestClipRequest(BaseModel):

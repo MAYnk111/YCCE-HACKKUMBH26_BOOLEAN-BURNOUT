@@ -6,6 +6,7 @@ import logging
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Literal, Protocol
 
 import numpy as np
@@ -179,6 +180,7 @@ class PatientStreamingPipeline:
         self._backlog_pending_frames = 0
         self._last_window_stable: bool = False
         self._last_inference_ms: float = 0.0
+        self._last_inference_utc: str | None = None
         self._debug_timeline: deque[dict[str, object]] = deque(maxlen=40)
         self.metrics = StreamMetrics()
 
@@ -212,6 +214,8 @@ class PatientStreamingPipeline:
             "clarification_prompt": self._last_uncertainty.clarification_prompt if self._last_uncertainty else None,
             "calibration_status": "uncalibrated_softmax_isolated" if self._backend.model_mode == "isolated" else self._backend.model_mode,
             "last_inference_latency_ms": self._last_inference_ms,
+            "last_inference_utc": self._last_inference_utc,
+            "stable_predictions_count": len(self._committed_tokens),
             "peak_inference_latency_ms": self.metrics.peak_inference_latency_ms,
             "frames_received": self.metrics.frames_received,
             "frames_dropped_backpressure": self.metrics.frames_dropped_backpressure,
@@ -229,6 +233,10 @@ class PatientStreamingPipeline:
     def last_candidate_top_k(self) -> list[tuple[str, float]]:
         return list(self._last_candidate_top_k)
 
+    @property
+    def committed_tokens_count(self) -> int:
+        return len(self._committed_tokens)
+
     def reset(self) -> None:
         self._buffer.clear()
         self._frames_since_step = 0
@@ -244,6 +252,7 @@ class PatientStreamingPipeline:
         self._backlog_pending_frames = 0
         self._last_window_stable = False
         self._last_inference_ms = 0.0
+        self._last_inference_utc = None
         self._debug_timeline.clear()
 
     def push_frames(
@@ -276,6 +285,43 @@ class PatientStreamingPipeline:
             if len(self._buffer) >= self._window_size and self._frames_since_step >= self._stride:
                 self._frames_since_step = 0
                 window_frames = list(self._buffer)[-self._window_size :]
+                has_any_hand = any(len(f.left_hand) == 21 or len(f.right_hand) == 21 for f in window_frames)
+                if not has_any_hand and self._backend.name.startswith("openhands"):
+                    self.metrics.windows_evaluated += 1
+                    self._window_id += 1
+                    self._seq_counter += 1
+                    self._recent_glosses.clear()
+                    self._last_candidate_gloss = None
+                    self._last_candidate_top_k = []
+                    self._last_window_stable = False
+                    self._last_inference_ms = 0.0
+                    partials.append(
+                        PartialRecognitionEvent(
+                            sequence_id=self._seq_counter,
+                            consultation_id=self._consultation_id,
+                            window_id=self._window_id,
+                            partial_gloss=None,
+                            confidence=0.0,
+                            is_stable=False,
+                            is_isolated_baseline=self._backend.model_mode == "isolated",
+                            backend=self._backend.name,
+                            model_mode=self._backend.model_mode,
+                            inference_latency_ms=0.0,
+                        )
+                    )
+                    self._debug_timeline.append(
+                        {
+                            "window_id": self._window_id,
+                            "timestamp_ms": int(window_frames[-1].timestamp_ms),
+                            "raw_gloss": None,
+                            "confidence": 0.0,
+                            "is_stable": False,
+                            "stable_gloss": self._last_committed_gloss,
+                            "latency_ms": 0.0,
+                            "low_or_unknown": True,
+                        }
+                    )
+                    continue
                 raw_seq = frames_to_raw_sequence(window_frames)
                 t0 = time.perf_counter()
                 pred = self._backend.predict_window(raw_seq)
@@ -284,6 +330,7 @@ class PatientStreamingPipeline:
                     inf_ms = simulated_slow_ms
                 self.metrics.windows_evaluated += 1
                 self.metrics.peak_inference_latency_ms = max(self.metrics.peak_inference_latency_ms, inf_ms)
+                self._last_inference_utc = datetime.now(timezone.utc).isoformat()
 
                 self._window_id += 1
                 self._seq_counter += 1

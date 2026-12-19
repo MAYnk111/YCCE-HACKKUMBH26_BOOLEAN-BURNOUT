@@ -420,7 +420,7 @@ async def ws_speech(websocket: WebSocket) -> None:
 @router.websocket("/ws/consultation/{consultation_id}")
 async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> None:
     """Two-sided Patient <-> Doctor consultation room WebSocket with room isolation and dedup."""
-    from cedalion.schemas.consultation_live import validate_consultation_id
+    from cedalion.schemas.consultation_live import PatientPainReportRequest, validate_consultation_id
 
     container: AppContainer = websocket.app.state.container
     try:
@@ -477,8 +477,8 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
 
         while True:
             raw = await websocket.receive_text()
-            if len(raw) > 262144:
-                await websocket.send_json({"type": "error", "message": "Message payload exceeds 256 KB limit."})
+            if len(raw) > 2_097_152:
+                await websocket.send_json({"type": "error", "message": "Message payload exceeds 2 MB limit."})
                 continue
             try:
                 msg = json.loads(raw)
@@ -487,6 +487,9 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                 continue
 
             mtype = str(msg.get("type", ""))
+            if mtype != "video_frame" and len(raw) > 262144:
+                await websocket.send_json({"type": "error", "message": "Message payload exceeds 256 KB limit."})
+                continue
             if mtype == "ping":
                 await websocket.send_json({"type": "pong", "consultation_id": cid, "room_event_seq": room.event_seq})
             elif mtype == "video_frame":
@@ -507,10 +510,16 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                         simulated_slow_ms=float(msg.get("simulated_slow_ms", 0.0)),
                         debug=bool(msg.get("debug", False)),
                         capture_fps=float(raw_cap_fps) if raw_cap_fps is not None else None,
+                        mirrored_preview=bool(msg.get("mirrored_preview"))
+                        if "mirrored_preview" in msg
+                        else None,
                     )
                     await websocket.send_json(ack)
                 except Exception as exc:  # noqa: BLE001
-                    await websocket.send_json({"type": "error", "message": f"video_frame failed: {exc}"})
+                    try:
+                        await websocket.send_json({"type": "error", "message": f"video_frame failed: {exc}"})
+                    except Exception:  # noqa: BLE001
+                        break
             elif mtype == "landmark_frame":
                 if role != "patient":
                     await websocket.send_json({"type": "error", "message": "Only patient role may stream landmark_frame."})
@@ -597,9 +606,34 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                     source_mode=msg.get("source_mode", "typed"),
                     stt_confidence=msg.get("stt_confidence"),
                     avatar_id=msg.get("avatar_id", "ybot"),
+                    fallback_mode=msg.get("fallback_mode", "caption_only"),
                     message_id=msg.get("message_id"),
                 )
                 await websocket.send_json({"type": "doctor_text_ack", "message_id": stored.message_id})
+            elif mtype in {"patient_pain_report", "patient.pain.reported"}:
+                if role != "patient":
+                    await websocket.send_json({"type": "error", "message": "Only patient role may send patient_pain_report."})
+                    continue
+                try:
+                    raw_pain = {k: v for k, v in msg.items() if k != "type"}
+                    pain_req = PatientPainReportRequest.model_validate(raw_pain)
+                    stored = await container.realtime_bridge.publish_patient_pain_report(cid, pain_req)
+                    await websocket.send_json(
+                        {
+                            "type": "patient_pain_report_ack",
+                            "message_id": stored.message_id,
+                            "body_region": pain_req.body_region,
+                        }
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    await websocket.send_json({"type": "error", "message": f"Invalid patient_pain_report: {exc}"})
+            elif mtype == "developer_debug_mode":
+                if role != "doctor":
+                    await websocket.send_json({"type": "error", "message": "Only doctor role may toggle developer_debug_mode."})
+                    continue
+                enabled = bool(msg.get("enabled", False))
+                container.realtime_bridge.set_developer_debug(cid, enabled)
+                await websocket.send_json({"type": "developer_debug_ack", "enabled": enabled})
             elif mtype in {
                 "webrtc_ready",
                 "webrtc_offer",

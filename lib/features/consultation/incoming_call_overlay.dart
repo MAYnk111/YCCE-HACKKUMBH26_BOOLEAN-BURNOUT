@@ -159,12 +159,15 @@ class _ConsultationWaitingRoomScreenState
 
   Future<void> _checkExisting() async {
     if (_navigated || !mounted) return;
+    final cutoff =
+        DateTime.now().toUtc().subtract(const Duration(minutes: 30)).toIso8601String();
     final client = ref.read(supabaseClientProvider);
     final rows = await client
         .from('call_sessions')
         .select()
         .eq('appointment_id', widget.appointment.id)
         .inFilter('status', ['ringing', 'accepted', 'active'])
+        .gt('created_at', cutoff)
         .order('created_at', ascending: false)
         .limit(1);
 

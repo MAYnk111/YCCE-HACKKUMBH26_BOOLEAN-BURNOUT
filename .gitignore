@@ -35,6 +35,12 @@ firebase_options.dart
 # Large data & model artifacts (keep raw datasets outside OneDrive where possible)
 data/raw/
 data/processed/
+data/agents/
+*.db
+*.db-shm
+*.db-wal
+*.faiss
+*.pkl
 checkpoints/
 *.pt
 *.pth
