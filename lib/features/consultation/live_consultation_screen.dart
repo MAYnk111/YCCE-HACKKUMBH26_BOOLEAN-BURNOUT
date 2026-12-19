@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/animations/cedalion_animations.dart';
+import '../../core/services/ai_backend_interfaces.dart';
 import '../../core/services/webrtc_call_service.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
@@ -16,6 +17,7 @@ import '../../shared/models/medical_record.dart';
 import '../../shared/models/pain_entry.dart';
 import '../../shared/providers/app_providers.dart';
 import '../authentication/auth_provider.dart';
+import 'widgets/signkit_avatar_panel.dart';
 
 class LiveConsultationScreen extends ConsumerStatefulWidget {
   const LiveConsultationScreen({super.key, this.callSession});
@@ -30,8 +32,15 @@ class LiveConsultationScreen extends ConsumerStatefulWidget {
 class _LiveConsultationScreenState
     extends ConsumerState<LiveConsultationScreen> {
   WebRtcCallController? _rtcController;
+  FastApiAiGateway? _aiGateway;
   RealtimeChannel? _transcriptChannel;
+  StreamSubscription<SignRecognitionResult>? _recogSub;
+  StreamSubscription<DoctorSignedEvent>? _doctorSignedSub;
   List<TranscriptEntry> _transcripts = [];
+  SignRecognitionResult? _latestPatientSign;
+  SigningAvatarCommand? _latestAvatarCmd;
+  String? _pendingDoctorConfirmationText;
+  String? _lastSyncedDoctorText;
   Timer? _timer;
   int _elapsedSeconds = 0;
   bool _isFullscreenRemote = false;
@@ -56,14 +65,62 @@ class _LiveConsultationScreenState
       }
     });
 
+    final aiGateway = ref.read(fastApiGatewayProvider);
+    _aiGateway = aiGateway;
+    final token =
+        ref.read(supabaseClientProvider).auth.currentSession?.accessToken ?? '';
+    final iceServers = aiGateway.isConfigured
+        ? await aiGateway.fetchIceConfig(authJwt: token)
+        : const <Map<String, dynamic>>[];
+
     final rtc = WebRtcCallController(
       supabase: ref.read(supabaseClientProvider),
       session: session,
       currentUserId: auth.user!.id,
+      extraIceServers: iceServers,
     );
     rtc.addListener(_onRtcChanged);
     _rtcController = rtc;
     await rtc.start();
+
+    if (aiGateway.isConfigured) {
+      final isDoctor = auth.role == UserRole.doctor;
+      final a11y = ref.read(accessibilityProvider);
+      _recogSub = aiGateway.recognitionStream.listen((res) {
+        if (mounted) setState(() => _latestPatientSign = res);
+      });
+      _doctorSignedSub = aiGateway.doctorSignedStream.listen((evt) {
+        if (!mounted || isDoctor) return;
+        final steps = (evt.playbackPlanJson?['steps'] as List?) ?? const [];
+        final missing = steps
+            .where((s) => s is Map && s['available'] != true)
+            .map((s) => ((s as Map)['gloss'] ?? '').toString())
+            .where((g) => g.isNotEmpty)
+            .toList();
+        setState(() {
+          _lastSyncedDoctorText = evt.englishText;
+          _latestAvatarCmd = SigningAvatarCommand(
+            sourceText: evt.englishText,
+            glossTokens: evt.glossTokens,
+            dialect: a11y.signLanguageDialect,
+            speedMultiplier: a11y.avatarSpeed,
+            playbackPlanJson: evt.playbackPlanJson,
+            hasFingerspelling: evt.hasFingerspelling,
+            missingTokens: missing,
+          );
+        });
+      });
+      unawaited(
+        aiGateway
+            .connect(
+              callSessionId: session.id,
+              dialect: a11y.signLanguageDialect,
+              authJwt: token,
+              role: isDoctor ? 'doctor' : 'patient',
+            )
+            .catchError((_) {}),
+      );
+    }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
@@ -94,7 +151,38 @@ class _LiveConsultationScreenState
     try {
       final list =
           await ref.read(clinicalRepoProvider).fetchTranscripts(callSessionId);
-      if (mounted) setState(() => _transcripts = list);
+      if (!mounted) return;
+      setState(() => _transcripts = list);
+
+      // Sync latest confirmed Doctor message to Patient's 3D Sign-Kit Avatar
+      final auth = ref.read(authControllerProvider);
+      if (auth.role != UserRole.doctor) {
+        final latestDoc = list.where((t) => t.isDoctor).lastOrNull;
+        if (latestDoc != null && latestDoc.text != _lastSyncedDoctorText) {
+          _lastSyncedDoctorText = latestDoc.text;
+          final gw = ref.read(fastApiGatewayProvider);
+          final a11y = ref.read(accessibilityProvider);
+          final token =
+              ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+          final cmd = await gw.synthesizeSigningGloss(
+            text: latestDoc.text,
+            dialect: a11y.signLanguageDialect,
+            speedMultiplier: a11y.avatarSpeed,
+            authJwt: token,
+          );
+          if (mounted) {
+            setState(() {
+              _latestAvatarCmd = cmd ??
+                  SigningAvatarCommand(
+                    sourceText: latestDoc.text,
+                    glossTokens: const [],
+                    dialect: a11y.signLanguageDialect,
+                    speedMultiplier: a11y.avatarSpeed,
+                  );
+            });
+          }
+        }
+      }
     } catch (_) {}
   }
 
@@ -120,7 +208,10 @@ class _LiveConsultationScreenState
   void dispose() {
     _timer?.cancel();
     _msgCtrl.dispose();
+    _recogSub?.cancel();
+    _doctorSignedSub?.cancel();
     _transcriptChannel?.unsubscribe();
+    unawaited(_aiGateway?.disconnect() ?? Future.value());
     _rtcController?.removeListener(_onRtcChanged);
     _rtcController?.dispose();
     super.dispose();
@@ -138,18 +229,87 @@ class _LiveConsultationScreenState
     final text = _msgCtrl.text.trim();
     if (session == null || auth.user == null || text.isEmpty) return;
 
+    // Require explicit Doctor review & confirmation before broadcasting medical text/sign output
+    if (auth.role == UserRole.doctor) {
+      setState(() => _pendingDoctorConfirmationText = text);
+      return;
+    }
+
     _msgCtrl.clear();
     await ref.read(clinicalRepoProvider).insertTranscript(
           callSessionId: session.id,
           speakerId: auth.user!.id,
-          speakerRole: auth.role == UserRole.doctor ? 'doctor' : 'patient',
+          speakerRole: 'patient',
           text: text,
-          translationLabel: auth.role == UserRole.doctor
-              ? 'Clinician Text/Speech'
-              : 'Patient Text',
+          translationLabel: 'Patient Text',
           confidence: 1.0,
           isConfirmedByPatient: true,
         );
+  }
+
+  Future<void> _confirmAndSendDoctorResponse() async {
+    final session = widget.callSession;
+    final auth = ref.read(authControllerProvider);
+    final confirmed = (_pendingDoctorConfirmationText ?? '').trim();
+    if (session == null || auth.user == null || confirmed.isEmpty) return;
+
+    setState(() => _pendingDoctorConfirmationText = null);
+    _msgCtrl.clear();
+
+    await ref.read(clinicalRepoProvider).insertTranscript(
+          callSessionId: session.id,
+          speakerId: auth.user!.id,
+          speakerRole: 'doctor',
+          text: confirmed,
+          translationLabel: 'Clinician Confirmed -> Sign-Kit',
+          confidence: 1.0,
+          isConfirmedByPatient: true,
+        );
+
+    final gw = ref.read(fastApiGatewayProvider);
+    if (gw.isConfigured) {
+      final token =
+          ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+      await gw.confirmAndBroadcastDoctorResponse(
+        consultationId: session.id,
+        text: confirmed,
+        sourceMode: 'typed',
+        authJwt: token,
+      );
+    }
+  }
+
+  Future<void> _confirmRecognizedPatientSign({required bool approved}) async {
+    final session = widget.callSession;
+    final auth = ref.read(authControllerProvider);
+    final recog = _latestPatientSign;
+    if (session == null || auth.user == null || recog == null) return;
+
+    final gw = ref.read(fastApiGatewayProvider);
+    await gw.sendConsultationEvent({
+      'type': 'uncertainty_confirmation',
+      'approved': approved,
+      'text': recog.text,
+      'confidence': recog.confidence,
+    });
+
+    if (approved && recog.text.trim().isNotEmpty) {
+      await ref.read(clinicalRepoProvider).insertTranscript(
+            callSessionId: session.id,
+            speakerId: session.patientId,
+            speakerRole: 'patient',
+            text: recog.text.trim(),
+            translationLabel: 'ISL Sign Recognized (Doctor Confirmed)',
+            confidence: recog.confidence,
+            isConfirmedByPatient: true,
+          );
+    } else if (!approved) {
+      _msgCtrl.text = 'Could you please repeat that sign clearly?';
+      setState(() {
+        _pendingDoctorConfirmationText = _msgCtrl.text.trim();
+      });
+    }
+    if (mounted) setState(() => _latestPatientSign = null);
   }
 
   void _openSmartMemoAuthorSheet() {
@@ -372,7 +532,13 @@ class _LiveConsultationScreenState
         ? (session.patientName ?? 'Patient')
         : (session.doctorName ?? 'Doctor');
     final rtcState = rtc?.state ?? const WebRtcCallState();
-    final latestLine = _transcripts.isNotEmpty ? _transcripts.last : null;
+    final roleSubtitleText = isDoctor
+        ? (_latestPatientSign?.text.isNotEmpty == true
+            ? _latestPatientSign!.text
+            : _transcripts.where((t) => !t.isDoctor).lastOrNull?.text)
+        : (_latestAvatarCmd?.sourceText.isNotEmpty == true
+            ? _latestAvatarCmd!.sourceText
+            : _transcripts.where((t) => t.isDoctor).lastOrNull?.text);
 
     return Scaffold(
       backgroundColor: CedalionColors.darkBackground,
@@ -550,12 +716,16 @@ class _LiveConsultationScreenState
                             left: 10,
                             top: 10,
                             child: CedalionStatusPill(
-                              label: remoteName,
+                              label: rtcState.remoteMicEnabled
+                                  ? remoteName
+                                  : '$remoteName (Muted)',
                               backgroundColor: Colors.black.withValues(alpha: 0.6),
                               foregroundColor: CedalionColors.cream,
                             ),
                           ),
-                          if (a11y.liveCaptionsEnabled && latestLine != null)
+                          if (a11y.liveCaptionsEnabled &&
+                              roleSubtitleText != null &&
+                              roleSubtitleText.isNotEmpty)
                             Positioned(
                               left: 10,
                               right: 10,
@@ -570,7 +740,7 @@ class _LiveConsultationScreenState
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  latestLine.text,
+                                  roleSubtitleText,
                                   textAlign: TextAlign.center,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -644,7 +814,7 @@ class _LiveConsultationScreenState
                           ),
                         ),
                     const SizedBox(width: 10),
-                    // Right Pane: Signing Avatar / Sign-to-Text FastAPI status
+                    // Right Pane: Role-dependent Signing Avatar (Patient) / Sign-to-Text (Doctor)
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.all(10),
@@ -653,71 +823,97 @@ class _LiveConsultationScreenState
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: CedalionColors.darkBorder),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  isDoctor
-                                      ? Icons.sign_language_rounded
-                                      : Icons.accessibility_new_rounded,
-                                  size: 16,
-                                  color: CedalionColors.goldAccent,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    isDoctor
-                                        ? 'Patient Sign → Text'
-                                        : '3D Signing Avatar',
-                                    maxLines: 1,
+                        child: isDoctor
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.sign_language_rounded,
+                                        size: 16,
+                                        color: CedalionColors.goldAccent,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Patient Sign → Text',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: CedalionColors.cream,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    _latestPatientSign != null
+                                        ? '${_latestPatientSign!.text} (${(_latestPatientSign!.confidence * 100).round()}% model conf.)'
+                                        : (aiGateway.isConfigured
+                                            ? 'OpenHands SL-GCN connected (${a11y.signLanguageDialect}). Waiting for patient signs.'
+                                            : 'Sign-to-Text WS ready (${a11y.signLanguageDialect}). Live patient messages appear in transcript.'),
+                                    maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: CedalionColors.cream,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
+                                      color: CedalionColors.textOnDarkMuted,
+                                      fontSize: 11,
+                                      height: 1.3,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            Text(
-                              aiGateway.isConfigured
-                                  ? 'FastAPI AI pipeline connected'
-                                  : (isDoctor
-                                      ? 'FastAPI Sign-to-Text WebSocket ready (${a11y.signLanguageDialect}). Live patient messages appear in transcript.'
-                                      : 'Sign Kit / FastAPI avatar bridge ready (${a11y.signLanguageDialect} ${a11y.avatarSpeed}x).'),
-                              style: const TextStyle(
-                                color: CedalionColors.textOnDarkMuted,
-                                fontSize: 11,
-                                height: 1.3,
-                              ),
-                            ),
-                            const Spacer(),
-                            Row(
-                              children: [
-                                InkWell(
-                                  onTap: () {
-                                    final speeds = [0.75, 1.0, 1.25, 1.5];
-                                    final next =
-                                        (speeds.indexOf(a11y.avatarSpeed) + 1) %
-                                            speeds.length;
-                                    ref
-                                        .read(accessibilityProvider.notifier)
-                                        .setAvatarSpeed(speeds[next]);
-                                  },
-                                  child: CedalionStatusPill(
-                                    label: isDoctor
-                                        ? 'TTS Ready'
-                                        : '${a11y.avatarSpeed}x Speed',
+                                  const Spacer(),
+                                  Row(
+                                    children: [
+                                      if (_latestPatientSign != null &&
+                                          _latestPatientSign!.needsConfirmation) ...[
+                                        InkWell(
+                                          onTap: () =>
+                                              _confirmRecognizedPatientSign(
+                                            approved: true,
+                                          ),
+                                          child: const CedalionStatusPill(
+                                            label: 'Confirm',
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        InkWell(
+                                          onTap: () =>
+                                              _confirmRecognizedPatientSign(
+                                            approved: false,
+                                          ),
+                                          child: const CedalionStatusPill(
+                                            label: 'Clarify',
+                                          ),
+                                        ),
+                                      ] else
+                                        const CedalionStatusPill(
+                                          label: 'TTS Ready',
+                                        ),
+                                    ],
                                   ),
+                                ],
+                              )
+                            : SignKitAvatarPanel(
+                                embedUrl: aiGateway.buildAvatarEmbedUrl(
+                                  consultationId: session.id,
+                                  speedMultiplier: a11y.avatarSpeed,
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
+                                latestCommand: _latestAvatarCmd,
+                                speedMultiplier: a11y.avatarSpeed,
+                                dialectLabel: a11y.signLanguageDialect,
+                                onCycleSpeed: () {
+                                  final speeds = [0.75, 1.0, 1.25, 1.5];
+                                  final next =
+                                      (speeds.indexOf(a11y.avatarSpeed) + 1) %
+                                          speeds.length;
+                                  ref
+                                      .read(accessibilityProvider.notifier)
+                                      .setAvatarSpeed(speeds[next]);
+                                },
+                              ),
                       ),
                     ),
                   ],
@@ -829,6 +1025,53 @@ class _LiveConsultationScreenState
                               },
                             ),
                     ),
+                    if (isDoctor && _pendingDoctorConfirmationText != null)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CedalionColors.darkSurfaceElevated,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: CedalionColors.goldAccent),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Confirm & Sign: "$_pendingDoctorConfirmationText"',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: CedalionColors.cream,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => setState(
+                                () => _pendingDoctorConfirmationText = null,
+                              ),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                minimumSize: const Size(0, 28),
+                              ),
+                              child: const Text('Edit'),
+                            ),
+                            ElevatedButton(
+                              onPressed: _confirmAndSendDoctorResponse,
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                minimumSize: const Size(0, 28),
+                              ),
+                              child: const Text('Confirm & Sign'),
+                            ),
+                          ],
+                        ),
+                      ),
                     Row(
                       children: [
                         Expanded(

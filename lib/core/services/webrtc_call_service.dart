@@ -24,6 +24,8 @@ class WebRtcCallState {
     this.isFrontCamera = true,
     this.remoteVideoReady = false,
     this.localVideoReady = false,
+    this.remoteMicEnabled = true,
+    this.remoteCameraEnabled = true,
     this.statusLabel = 'Requesting camera & mic permissions...',
     this.errorMessage,
   });
@@ -34,6 +36,8 @@ class WebRtcCallState {
   final bool isFrontCamera;
   final bool remoteVideoReady;
   final bool localVideoReady;
+  final bool remoteMicEnabled;
+  final bool remoteCameraEnabled;
   final String statusLabel;
   final String? errorMessage;
 
@@ -44,6 +48,8 @@ class WebRtcCallState {
     bool? isFrontCamera,
     bool? remoteVideoReady,
     bool? localVideoReady,
+    bool? remoteMicEnabled,
+    bool? remoteCameraEnabled,
     String? statusLabel,
     Object? errorMessage = _sentinel,
   }) {
@@ -54,6 +60,8 @@ class WebRtcCallState {
       isFrontCamera: isFrontCamera ?? this.isFrontCamera,
       remoteVideoReady: remoteVideoReady ?? this.remoteVideoReady,
       localVideoReady: localVideoReady ?? this.localVideoReady,
+      remoteMicEnabled: remoteMicEnabled ?? this.remoteMicEnabled,
+      remoteCameraEnabled: remoteCameraEnabled ?? this.remoteCameraEnabled,
       statusLabel: statusLabel ?? this.statusLabel,
       errorMessage:
           identical(errorMessage, _sentinel) ? this.errorMessage : errorMessage as String?,
@@ -70,11 +78,13 @@ class WebRtcCallController extends ChangeNotifier {
     required SupabaseClient supabase,
     required this.session,
     required this.currentUserId,
+    this.extraIceServers = const [],
   }) : _supabase = supabase;
 
   final SupabaseClient _supabase;
   final CallSessionModel session;
   final String currentUserId;
+  final List<Map<String, dynamic>> extraIceServers;
 
   final RTCVideoRenderer localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer remoteRenderer = RTCVideoRenderer();
@@ -358,6 +368,13 @@ class WebRtcCallController extends ChangeNotifier {
         if (env.turnUsername.isNotEmpty) 'username': env.turnUsername,
         if (env.turnCredential.isNotEmpty) 'credential': env.turnCredential,
       });
+    } else {
+      for (final extra in extraIceServers) {
+        if (extra['urls'] != null &&
+            extra['urls'].toString().contains('turn:')) {
+          servers.add(extra);
+        }
+      }
     }
     return {
       'iceServers': servers,
@@ -725,6 +742,14 @@ class WebRtcCallController extends ChangeNotifier {
         await _handleAnswer(data);
       case 'ice':
         await _handleRemoteIce(data);
+      case 'media_state':
+        _updateState(
+          _state.copyWith(
+            remoteMicEnabled: (data['mic_enabled'] as bool?) ?? _state.remoteMicEnabled,
+            remoteCameraEnabled:
+                (data['camera_enabled'] as bool?) ?? _state.remoteCameraEnabled,
+          ),
+        );
       case 'hangup':
         _updateState(
           _state.copyWith(
@@ -952,6 +977,10 @@ class WebRtcCallController extends ChangeNotifier {
       track.enabled = next;
     }
     _updateState(_state.copyWith(micEnabled: next));
+    _sendSignal('media_state', {
+      'mic_enabled': next,
+      'camera_enabled': _state.cameraEnabled,
+    });
   }
 
   void toggleCamera() {
@@ -960,6 +989,10 @@ class WebRtcCallController extends ChangeNotifier {
       track.enabled = next;
     }
     _updateState(_state.copyWith(cameraEnabled: next));
+    _sendSignal('media_state', {
+      'mic_enabled': _state.micEnabled,
+      'camera_enabled': next,
+    });
   }
 
   Future<void> switchCamera() async {
