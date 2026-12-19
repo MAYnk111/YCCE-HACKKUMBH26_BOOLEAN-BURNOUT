@@ -424,7 +424,7 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
 
     container: AppContainer = websocket.app.state.container
     try:
-        _ = authenticate_websocket(websocket, container.settings)
+        user = authenticate_websocket(websocket, container.settings)
     except AuthenticationError as exc:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=exc.message)
         return
@@ -432,6 +432,12 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
     role = (websocket.query_params.get("role") or "").strip().lower()
     if role not in {"patient", "doctor"}:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Query param 'role' must be 'patient' or 'doctor'.")
+        return
+    if container.settings.auth_mode == "required" and user.role not in {role, "admin"}:
+        await websocket.close(
+            code=status.WS_1008_POLICY_VIOLATION,
+            reason=f"Authenticated role '{user.role}' cannot join as '{role}'.",
+        )
         return
 
     try:
@@ -594,7 +600,39 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                     message_id=msg.get("message_id"),
                 )
                 await websocket.send_json({"type": "doctor_text_ack", "message_id": stored.message_id})
-            elif mtype in {"partial_recognition", "doctor_transcript", "avatar_playback_state", "subtitle_update", "uncertainty_confirmation"}:
+            elif mtype in {
+                "webrtc_ready",
+                "webrtc_offer",
+                "webrtc_answer",
+                "webrtc_ice",
+                "webrtc_hangup",
+                "media_state",
+            }:
+                raw_target_role = str(msg.get("target_role") or "").strip().lower()
+                target_role = raw_target_role if raw_target_role in {"patient", "doctor"} else None
+                raw_target_conn = str(msg.get("target_connection_id") or "").strip() or None
+                clean_msg = {
+                    k: v
+                    for k, v in msg.items()
+                    if k not in {"sender_connection_id", "sender_role", "consultation_id", "room_event_seq"}
+                }
+                await container.consultation_hub.relay_ephemeral_signal(
+                    cid,
+                    sender_connection_id=conn.connection_id,
+                    sender_role=role,  # type: ignore[arg-type]
+                    event_payload=clean_msg,
+                    target_role=target_role,  # type: ignore[arg-type]
+                    target_connection_id=raw_target_conn,
+                )
+            elif mtype in {
+                "partial_recognition",
+                "doctor_transcript",
+                "avatar_playback_state",
+                "playback_started",
+                "playback_completed",
+                "subtitle_update",
+                "uncertainty_confirmation",
+            }:
                 await container.consultation_hub.publish_ephemeral_event(
                     cid,
                     {**msg, "sender_role": role},

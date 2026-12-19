@@ -35,13 +35,28 @@ class Settings(BaseSettings):
             "http://localhost:3000",
             "http://localhost:5173",
             "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://localhost:8767",
+            "http://127.0.0.1:8767",
+            "http://127.0.0.1:18769",
         ]
     )
+    cors_origin_regex: str | None = Field(
+        default=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+    )
 
-    # Authentication integration (Firebase Admin SDK)
+    # Authentication integration (Firebase Admin SDK + Supabase JWT)
     auth_mode: Literal["disabled", "optional", "required"] = "disabled"
     firebase_project_id: str | None = None
     firebase_credentials_path: str | None = None
+    supabase_url: str | None = None
+    supabase_anon_key: str | None = None
+    supabase_jwt_secret: str | None = None
+
+    # Optional WebRTC STUN/TURN configuration (read from env; never hardcode credentials)
+    turn_server_url: str | None = None
+    turn_username: str | None = None
+    turn_credential: str | None = None
 
     # Filesystem directories
     data_dir: Path = Path("./data")

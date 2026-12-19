@@ -96,26 +96,112 @@ class FirebaseAuthVerifier:
         if scheme.lower() != "bearer" or not token.strip():
             raise AuthenticationError("Authorization header must use Bearer scheme.")
 
+        raw_token = token.strip()
+        supabase_configured = bool(
+            self._settings.supabase_jwt_secret
+            or (self._settings.supabase_url and self._settings.supabase_anon_key)
+        )
+
         if not self._initialized:
             self.initialize()
-        if not self._initialized:
-            raise AuthenticationError("Firebase authentication is not initialized on server.")
 
-        try:
-            from firebase_admin import auth as firebase_auth
+        if self._initialized:
+            try:
+                from firebase_admin import auth as firebase_auth
 
-            decoded = firebase_auth.verify_id_token(token.strip())
-            role = str(decoded.get("role") or decoded.get("cedalion_role") or "patient")
-            return AuthContext(
-                uid=str(decoded["uid"]),
-                role=role,
-                auth_mode=mode,
-                authenticated=True,
-                email=decoded.get("email"),
-            )
-        except Exception as exc:
-            logger.warning("Token verification failed: %s", type(exc).__name__)
-            raise AuthenticationError("Invalid or expired Firebase ID token.") from exc
+                decoded = firebase_auth.verify_id_token(raw_token)
+                role = str(decoded.get("role") or decoded.get("cedalion_role") or "patient")
+                return AuthContext(
+                    uid=str(decoded["uid"]),
+                    role=role,
+                    auth_mode=mode,
+                    authenticated=True,
+                    email=decoded.get("email"),
+                )
+            except Exception as exc:
+                if not supabase_configured:
+                    logger.warning("Token verification failed: %s", type(exc).__name__)
+                    raise AuthenticationError("Invalid or expired Firebase ID token.") from exc
+
+        if supabase_configured:
+            return self._verify_supabase_token(raw_token, mode)
+
+        raise AuthenticationError("No authentication provider is initialized on server.")
+
+    @staticmethod
+    def _extract_supabase_role(claims: dict) -> str:
+        user_meta = claims.get("user_metadata") if isinstance(claims.get("user_metadata"), dict) else {}
+        app_meta = claims.get("app_metadata") if isinstance(claims.get("app_metadata"), dict) else {}
+        candidate = (
+            claims.get("cedalion_role")
+            or user_meta.get("role")
+            or app_meta.get("role")
+            or claims.get("role")
+        )
+        if candidate in {"doctor", "patient", "admin"}:
+            return str(candidate)
+        return "patient"
+
+    def _verify_supabase_token(self, token: str, mode: str) -> AuthContext:
+        """Verify a Supabase JWT locally (HS256 secret) or via Supabase Auth API."""
+        if self._settings.supabase_jwt_secret:
+            try:
+                import jwt
+
+                decoded = jwt.decode(
+                    token,
+                    self._settings.supabase_jwt_secret,
+                    algorithms=["HS256"],
+                    options={"verify_aud": False},
+                )
+                uid = str(decoded.get("sub") or "")
+                if not uid:
+                    raise AuthenticationError("Supabase JWT missing 'sub' claim.")
+                return AuthContext(
+                    uid=uid,
+                    role=self._extract_supabase_role(decoded),
+                    auth_mode=mode,
+                    authenticated=True,
+                    email=decoded.get("email"),
+                )
+            except AuthenticationError:
+                raise
+            except Exception as exc:
+                logger.warning("Supabase JWT verification failed: %s", type(exc).__name__)
+                raise AuthenticationError("Invalid or expired Supabase bearer token.") from exc
+
+        if self._settings.supabase_url and self._settings.supabase_anon_key:
+            try:
+                import httpx
+
+                resp = httpx.get(
+                    f"{self._settings.supabase_url.rstrip('/')}/auth/v1/user",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "apikey": self._settings.supabase_anon_key,
+                    },
+                    timeout=5.0,
+                )
+                if resp.status_code != 200:
+                    raise AuthenticationError("Supabase Auth rejected bearer token.")
+                user_json = resp.json()
+                uid = str(user_json.get("id") or "")
+                if not uid:
+                    raise AuthenticationError("Supabase user payload missing 'id'.")
+                return AuthContext(
+                    uid=uid,
+                    role=self._extract_supabase_role(user_json),
+                    auth_mode=mode,
+                    authenticated=True,
+                    email=user_json.get("email"),
+                )
+            except AuthenticationError:
+                raise
+            except Exception as exc:
+                logger.warning("Supabase Auth lookup failed: %s", type(exc).__name__)
+                raise AuthenticationError("Unable to validate Supabase bearer token.") from exc
+
+        raise AuthenticationError("Supabase authentication is not configured.")
 
 
 def get_auth_verifier(request: Request) -> FirebaseAuthVerifier:
@@ -149,7 +235,9 @@ def require_roles(*allowed_roles: str) -> Callable[[AuthContext], AuthContext]:
 
 def authenticate_websocket(websocket: WebSocket, settings: Settings) -> AuthContext:
     """Authenticate a WebSocket connection via Authorization header or `token` query param."""
-    verifier = FirebaseAuthVerifier(settings)
+    verifier = getattr(getattr(websocket.app.state, "container", None), "auth_verifier", None)
+    if verifier is None:
+        verifier = FirebaseAuthVerifier(settings)
     auth_header = websocket.headers.get("authorization")
     if not auth_header:
         token_param = websocket.query_params.get("token")

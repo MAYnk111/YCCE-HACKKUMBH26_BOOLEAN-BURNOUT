@@ -77,6 +77,20 @@
   <div class="grid">
     <!-- Left Column: Incoming Patient Sign Recognition + Conversation History -->
     <section class="panel">
+      <h2>0. Live Two-Way WebRTC Video Call (<span id="doc-webrtc-status" class="badge">idle</span>)</h2>
+      <div class="card" id="doc-webrtc-card" style="padding:8px;">
+        <div style="display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;">
+          <video id="doc-remote-video" autoplay playsinline style="width:100%;height:140px;background:#020617;border-radius:6px;object-fit:cover;"></video>
+          <video id="doc-local-video" autoplay muted playsinline style="width:100%;height:140px;background:#020617;border-radius:6px;object-fit:cover;transform:scaleX(-1);"></video>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button id="btn-doc-rtc-start">Start WebRTC Call</button>
+          <button id="btn-doc-rtc-mic" class="secondary">Mute Mic</button>
+          <button id="btn-doc-rtc-cam" class="secondary">Mute Cam</button>
+          <button id="btn-doc-rtc-end" class="danger">End Call</button>
+        </div>
+      </div>
+
       <h2>1. Latest Patient Sign Recognition</h2>
       <div class="card" id="latest-patient-card">
         <div><strong>Original Recognized Gloss:</strong> <span id="lat-gloss">—</span> <span class="badge" id="lat-status">waiting</span></div>
@@ -188,6 +202,7 @@
 
   <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
   <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
+  <script src="/api/v1/ai/signkit/webrtc-peer.js"></script>
   <script>
     const qs = new URLSearchParams(window.location.search);
     const sessionInput = document.getElementById("session-id");
@@ -332,6 +347,17 @@
       } else if (evt.type === "uncertainty_confirmation" && evt.clarification_prompt) {
         latClarifyEl.style.display = "block";
         latClarifyEl.textContent = evt.clarification_prompt;
+      } else if (
+        evt.type === "webrtc_ready" ||
+        evt.type === "webrtc_offer" ||
+        evt.type === "webrtc_answer" ||
+        evt.type === "webrtc_ice" ||
+        evt.type === "webrtc_hangup" ||
+        evt.type === "media_state"
+      ) {
+        if (window.docWebRtcPeer) {
+          window.docWebRtcPeer.handleSignal(evt);
+        }
       } else if (evt.type === "doctor_audio_ack") {
         if (evt.transcript) {
           docTextEl.value = evt.transcript;
@@ -828,6 +854,26 @@
     document.getElementById("btn-preview-isl").addEventListener("click", previewISL);
     document.getElementById("btn-send-patient").addEventListener("click", sendDoctorResponse);
     document.getElementById("btn-connect").addEventListener("click", () => { seenMessageIds.clear(); historyListEl.innerHTML = ""; connectWS(); });
+
+    const docWebRtcStatusEl = document.getElementById("doc-webrtc-status");
+    const btnDocRtcMic = document.getElementById("btn-doc-rtc-mic");
+    const btnDocRtcCam = document.getElementById("btn-doc-rtc-cam");
+    window.docWebRtcPeer = new window.CedalionWebRtcPeer({
+      role: "doctor",
+      getWs: () => ws,
+      localVideoEl: document.getElementById("doc-local-video"),
+      remoteVideoEl: document.getElementById("doc-remote-video"),
+      onState: (st) => {
+        docWebRtcStatusEl.textContent = st.statusLabel || st.phase;
+        docWebRtcStatusEl.className = "badge " + (st.phase === "connected" ? "ok" : (st.phase === "error" ? "err" : "warn"));
+        btnDocRtcMic.textContent = st.micEnabled ? "Mute Mic" : "Unmute Mic";
+        btnDocRtcCam.textContent = st.cameraEnabled ? "Mute Cam" : "Unmute Cam";
+      },
+    });
+    document.getElementById("btn-doc-rtc-start").addEventListener("click", () => window.docWebRtcPeer.startCall());
+    btnDocRtcMic.addEventListener("click", () => window.docWebRtcPeer.toggleMic());
+    btnDocRtcCam.addEventListener("click", () => window.docWebRtcPeer.toggleCamera());
+    document.getElementById("btn-doc-rtc-end").addEventListener("click", () => window.docWebRtcPeer.endCall(true));
 
     loadDocPreviewAvatar("ybot");
     loadClinical15Registry();

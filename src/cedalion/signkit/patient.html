@@ -242,6 +242,23 @@
           <button id="btn-spell-az" class="secondary" style="padding:5px 9px;font-size:0.8rem;">Fingerspell A-Z</button>
         </div>
       </div>
+      <div class="result-box" id="pat-webrtc-card" style="padding:8px;margin-bottom:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong style="font-size:0.84rem;color:var(--accent);">Live Doctor WebRTC Video Call</strong>
+          <span class="badge" id="pat-webrtc-status">idle</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 96px;gap:6px;align-items:center;">
+          <video id="pat-remote-video" autoplay playsinline style="width:100%;height:110px;background:#020617;border-radius:6px;object-fit:cover;"></video>
+          <video id="pat-local-video" autoplay muted playsinline style="width:100%;height:110px;background:#020617;border-radius:6px;object-fit:cover;transform:scaleX(-1);"></video>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          <button id="btn-pat-rtc-start" style="padding:5px 9px;font-size:0.78rem;">Join WebRTC Call</button>
+          <button id="btn-pat-rtc-mic" class="secondary" style="padding:5px 9px;font-size:0.78rem;">Mute Mic</button>
+          <button id="btn-pat-rtc-cam" class="secondary" style="padding:5px 9px;font-size:0.78rem;">Mute Cam</button>
+          <button id="btn-pat-rtc-end" class="danger" style="padding:5px 9px;font-size:0.78rem;">End Call</button>
+        </div>
+      </div>
+
       <div class="meta" id="avatar-status">Loading Sign-Kit Three.js avatar...</div>
       <div id="canvas-wrap"></div>
       <div class="caption-box" role="region" aria-live="polite" aria-label="Doctor high-contrast captions">
@@ -359,6 +376,7 @@
 
   <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
   <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
+  <script src="/api/v1/ai/signkit/webrtc-peer.js"></script>
   <script>
     const qs = new URLSearchParams(window.location.search);
     const sessionInput = document.getElementById("session-id");
@@ -837,6 +855,17 @@
       } else if (evt.type === "uncertainty_confirmation" && evt.clarification_prompt) {
         resClarifyEl.style.display = "block";
         resClarifyEl.textContent = evt.clarification_prompt;
+      } else if (
+        evt.type === "webrtc_ready" ||
+        evt.type === "webrtc_offer" ||
+        evt.type === "webrtc_answer" ||
+        evt.type === "webrtc_ice" ||
+        evt.type === "webrtc_hangup" ||
+        evt.type === "media_state"
+      ) {
+        if (window.patWebRtcPeer) {
+          window.patWebRtcPeer.handleSignal(evt);
+        }
       } else if (evt.type === "patient_frame_ack") {
         liveInFlight = false;
         if (evt.dropped_backpressure) {
@@ -1559,6 +1588,25 @@
       dbgTimelineListEl.appendChild(emptyNote);
       clearOverlayCanvas();
     });
+    const patWebRtcStatusEl = document.getElementById("pat-webrtc-status");
+    const btnPatRtcMic = document.getElementById("btn-pat-rtc-mic");
+    const btnPatRtcCam = document.getElementById("btn-pat-rtc-cam");
+    window.patWebRtcPeer = new window.CedalionWebRtcPeer({
+      role: "patient",
+      getWs: () => ws,
+      localVideoEl: document.getElementById("pat-local-video"),
+      remoteVideoEl: document.getElementById("pat-remote-video"),
+      onState: (st) => {
+        patWebRtcStatusEl.textContent = st.statusLabel || st.phase;
+        patWebRtcStatusEl.className = "badge " + (st.phase === "connected" ? "ok" : (st.phase === "error" ? "err" : "warn"));
+        btnPatRtcMic.textContent = st.micEnabled ? "Mute Mic" : "Unmute Mic";
+        btnPatRtcCam.textContent = st.cameraEnabled ? "Mute Cam" : "Unmute Cam";
+      },
+    });
+    document.getElementById("btn-pat-rtc-start").addEventListener("click", () => window.patWebRtcPeer.startCall());
+    btnPatRtcMic.addEventListener("click", () => window.patWebRtcPeer.toggleMic());
+    btnPatRtcCam.addEventListener("click", () => window.patWebRtcPeer.toggleCamera());
+    document.getElementById("btn-pat-rtc-end").addEventListener("click", () => window.patWebRtcPeer.endCall(true));
   </script>
 </body>
 </html>

@@ -133,6 +133,44 @@ class ConsultationHub:
         await self._broadcast_room_json(room, out)
         return room.event_seq
 
+    async def relay_ephemeral_signal(
+        self,
+        consultation_id: str,
+        *,
+        sender_connection_id: str,
+        sender_role: Literal["patient", "doctor"],
+        event_payload: dict[str, object],
+        target_role: Literal["patient", "doctor"] | None = None,
+        target_connection_id: str | None = None,
+    ) -> int:
+        """Forward ephemeral WebRTC signaling/media events strictly inside room without self-echo or history persistence."""
+        room = self.get_or_create_room(consultation_id)
+        room.event_seq += 1
+        out = {
+            "schema_version": "1.0.0",
+            "consultation_id": room.consultation_id,
+            "room_event_seq": room.event_seq,
+            "sender_connection_id": sender_connection_id,
+            "sender_role": sender_role,
+            **event_payload,
+        }
+        stale: list[str] = []
+        for cid, conn in list(room.connections.items()):
+            if cid == sender_connection_id:
+                continue
+            if target_connection_id and cid != target_connection_id:
+                continue
+            if target_role and conn.role != target_role:
+                continue
+            try:
+                await conn.websocket.send_json(out)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Dropping stale WS conn=%s in room=%s: %s", cid, room.consultation_id, exc)
+                stale.append(cid)
+        for cid in stale:
+            room.connections.pop(cid, None)
+        return room.event_seq
+
     async def publish_message(self, record: ConsultationMessageRecord) -> tuple[bool, ConsultationMessageRecord]:
         """Store and broadcast message once per consultation room (idempotent on message_id)."""
         room = self.get_or_create_room(record.consultation_id)

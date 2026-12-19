@@ -192,6 +192,18 @@ async def signkit_player() -> HTMLResponse:
     return HTMLResponse(html_path.read_text(encoding="utf-8"))
 
 
+@router.get("/avatar-embed", response_class=HTMLResponse, summary="Serve embeddable Sign-Kit 3D avatar widget for consultation UI")
+async def signkit_avatar_embed() -> HTMLResponse:
+    html_path = Path(__file__).resolve().parents[2] / "signkit" / "avatar_embed.html"
+    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+
+@router.get("/webrtc-peer.js", summary="Serve shared WebRTC P2P signaling helper for Cedalion consultation rooms")
+async def signkit_webrtc_peer_js() -> FileResponse:
+    js_path = Path(__file__).resolve().parents[2] / "signkit" / "webrtc_peer.js"
+    return FileResponse(js_path, media_type="application/javascript")
+
+
 @router.get("/assets/{avatar_name}.glb", summary="Serve Sign-Kit GLB avatar model")
 async def signkit_avatar_glb(
     avatar_name: Literal["ybot", "xbot"],

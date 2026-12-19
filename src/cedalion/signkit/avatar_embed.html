@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cedalion Sign-Kit 3D Avatar Embed</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: rgba(15, 23, 42, 0.90);
+      --border: rgba(148, 163, 184, 0.25);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    #canvas-wrap {
+      flex: 1;
+      min-height: 160px;
+      position: relative;
+      background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 85%);
+      overflow: hidden;
+    }
+    #hud-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      backdrop-filter: blur(6px);
+      max-width: 65%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pill.spell { border-color: #f59e0b; color: #fde68a; }
+    .pill.word { border-color: #10b981; color: #a7f3d0; }
+    .pill.caption { border-color: #64748b; color: #cbd5e1; }
+    #hud-bottom {
+      background: #020617;
+      border-top: 1px solid var(--border);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 6;
+    }
+    #caption-line {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #step-detail {
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+    #fallback-msg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+      color: #cbd5e1;
+      font-size: 0.82rem;
+      background: rgba(15, 23, 42, 0.92);
+      z-index: 4;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="canvas-wrap">
+      <div id="hud-top">
+        <span id="mode-badge" class="pill caption">Avatar Ready</span>
+        <span id="token-badge" class="pill">Idle</span>
+      </div>
+      <div id="fallback-msg"></div>
+    </div>
+    <div id="hud-bottom">
+      <div id="caption-line">Waiting for doctor response...</div>
+      <div id="controls-row">
+        <span id="step-detail">Exact word anim -> English Fingerspelling -> Caption</span>
+        <div class="btn-group">
+          <button id="btn-pause" class="secondary" disabled>Pause</button>
+          <button id="btn-resume" class="secondary" disabled>Resume</button>
+          <button id="btn-replay" class="secondary" disabled>Replay</button>
+          <button id="btn-reset" class="secondary">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
+  <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const consultationId = (params.get("consultation_id") || "").trim();
+    const avatarId = params.get("avatar") === "xbot" ? "xbot" : "ybot";
+    const speedMultiplier = Math.max(0.5, Math.min(2.5, Number(params.get("speed") || "1.0") || 1.0));
+    const autoWs = params.get("auto_ws") === "1";
+
+    const wrap = document.getElementById("canvas-wrap");
+    const modeBadge = document.getElementById("mode-badge");
+    const tokenBadge = document.getElementById("token-badge");
+    const captionLine = document.getElementById("caption-line");
+    const stepDetail = document.getElementById("step-detail");
+    const fallbackMsg = document.getElementById("fallback-msg");
+    const btnPause = document.getElementById("btn-pause");
+    const btnResume = document.getElementById("btn-resume");
+    const btnReplay = document.getElementById("btn-replay");
+    const btnReset = document.getElementById("btn-reset");
+
+    const state = {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(30, 1, 0.1, 1000),
+      renderer: null,
+      avatar: null,
+      avatarReady: false,
+      initialBoneTransforms: new Map(),
+      activeSpeed: Math.max(0.05, Math.min(0.50, 0.12 * speedMultiplier)),
+      activePauseMs: 500,
+      defaultPose: [
+        [["mixamorigNeck", "rotation", "x", Math.PI / 12, "+"],
+         ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3, "-"],
+         ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5, "-"],
+         ["mixamorigRightArm", "rotation", "z", Math.PI / 3, "+"],
+         ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5, "+"]]
+      ],
+      queue: [],
+      paused: false,
+      waitingPause: false,
+      pauseTimer: null,
+      running: false,
+      lastPlan: null,
+      ws: null,
+    };
+
+    try {
+      state.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      state.scene.background = new THREE.Color(0x0f172a);
+      const spot = new THREE.SpotLight(0xffffff, 2.2);
+      spot.position.set(0, 5, 5);
+      state.scene.add(spot);
+      state.scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+      state.camera.position.set(0, 1.38, 1.58);
+      wrap.appendChild(state.renderer.domElement);
+    } catch (err) {
+      fallbackMsg.style.display = "flex";
+      fallbackMsg.textContent = "WebGL 3D rendering unavailable in this environment; synchronized captions remain active.";
+    }
+
+    function resizeStage() {
+      if (!state.renderer) return;
+      const w = Math.max(wrap.clientWidth || 320, 160);
+      const h = Math.max(wrap.clientHeight || 220, 120);
+      state.camera.aspect = w / h;
+      state.camera.updateProjectionMatrix();
+      state.renderer.setSize(w, h);
+      state.renderer.render(state.scene, state.camera);
+    }
+
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(resizeStage).observe(wrap);
+    }
+    window.addEventListener("resize", resizeStage);
+    resizeStage();
+
+    function captureInitialBoneTransforms(avatarScene) {
+      state.initialBoneTransforms.clear();
+      if (!avatarScene || typeof avatarScene.traverse !== "function") return;
+      avatarScene.traverse((obj) => {
+        if (obj.isBone || (obj.name && obj.name.startsWith("mixamorig"))) {
+          state.initialBoneTransforms.set(obj, {
+            px: obj.position.x, py: obj.position.y, pz: obj.position.z,
+            qx: obj.quaternion.x, qy: obj.quaternion.y, qz: obj.quaternion.z, qw: obj.quaternion.w,
+            sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
+          });
+        }
+      });
+    }
+
+    function applyImmediatePose(phases) {
+      if (!state.avatar || !phases || !state.renderer) return;
+      for (const phase of phases) {
+        for (const [boneName, action, axis, limit] of phase) {
+          const obj = state.avatar.getObjectByName(boneName);
+          if (obj && obj[action]) obj[action][axis] = limit;
+        }
+      }
+      state.renderer.render(state.scene, state.camera);
+    }
+
+    function resetAvatarToNeutral() {
+      if (!state.avatar) return;
+      for (const [obj, t] of state.initialBoneTransforms.entries()) {
+        obj.position.set(t.px, t.py, t.pz);
+        obj.quaternion.set(t.qx, t.qy, t.qz, t.qw);
+        obj.scale.set(t.sx, t.sy, t.sz);
+      }
+      const posePhases = (state.lastPlan && state.lastPlan.default_pose && state.lastPlan.default_pose.length > 0)
+        ? state.lastPlan.default_pose
+        : state.defaultPose;
+      applyImmediatePose(posePhases);
+    }
+
+    function loadAvatar(id) {
+      state.avatarReady = false;
+      modeBadge.textContent = `Loading ${id}.glb...`;
+      const loader = new THREE.GLTFLoader();
+      loader.load(
+        `/api/v1/ai/signkit/assets/${id}.glb`,
+        (gltf) => {
+          gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
+          state.avatar = gltf.scene;
+          captureInitialBoneTransforms(gltf.scene);
+          state.scene.add(state.avatar);
+          state.avatarReady = true;
+          modeBadge.textContent = `Sign-Kit ${id} Ready`;
+          modeBadge.className = "pill word";
+          resetAvatarToNeutral();
+        },
+        undefined,
+        () => {
+          fallbackMsg.style.display = "flex";
+          fallbackMsg.textContent = "Avatar GLB unavailable; displaying synchronized captions.";
+          modeBadge.textContent = "Caption Fallback";
+          modeBadge.className = "pill caption";
+        }
+      );
+    }
+
+    function emitParent(eventName, detail = {}) {
+      try {
+        window.parent.postMessage({ source: "cedalion-avatar-embed", event: eventName, ...detail }, "*");
+      } catch (_) {}
+    }
+
+    function tick() {
+      if (!state.running || state.paused) return;
+      if (state.queue.length === 0) {
+        state.running = false;
+        btnPause.disabled = true;
+        btnResume.disabled = true;
+        resetAvatarToNeutral();
+        tokenBadge.textContent = "Complete";
+        modeBadge.textContent = "Playback Complete";
+        modeBadge.className = "pill word";
+        emitParent("playback_completed");
+        return;
+      }
+      requestAnimationFrame(tick);
+      if (state.waitingPause) {
+        if (state.renderer) state.renderer.render(state.scene, state.camera);
+        return;
+      }
+      const item = state.queue[0];
+      if (item && item.type === "marker") {
+        if (item.step_kind === "alphabet" && item.available) {
+          modeBadge.textContent = "English Fingerspelling";
+          modeBadge.className = "pill spell";
+          tokenBadge.textContent = `${item.source_word} : ${item.letter}`;
+          stepDetail.textContent = `Word: ${item.source_word} | Letter: ${item.letter} (English Fingerspelling)`;
+        } else if (item.available) {
+          modeBadge.textContent = "Sign-Kit Word";
+          modeBadge.className = "pill word";
+          tokenBadge.textContent = item.gloss;
+          stepDetail.textContent = `Signing word: ${item.gloss}`;
+        } else {
+          modeBadge.textContent = "Caption Only";
+          modeBadge.className = "pill caption";
+          tokenBadge.textContent = item.gloss;
+          stepDetail.textContent = `${item.gloss} (Sign animation unavailable)`;
+        }
+        state.queue.shift();
+        return;
+      }
+      if (item && item.type === "neutral_reset") {
+        resetAvatarToNeutral();
+        state.queue.shift();
+        return;
+      }
+      if (item && item.type === "pause") {
+        state.waitingPause = true;
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, item.ms || state.activePauseMs);
+        if (state.renderer) state.renderer.render(state.scene, state.camera);
+        return;
+      }
+      if (item && item.length > 0 && state.avatar) {
+        const speed = state.activeSpeed;
+        for (let i = 0; i < item.length;) {
+          const [boneName, action, axis, limit, sign] = item[i];
+          const obj = state.avatar.getObjectByName(boneName);
+          if (!obj || !obj[action]) { item.splice(i, 1); continue; }
+          if (sign === "+" && obj[action][axis] < limit) {
+            obj[action][axis] = Math.min(obj[action][axis] + speed, limit);
+            i++;
+          } else if (sign === "-" && obj[action][axis] > limit) {
+            obj[action][axis] = Math.max(obj[action][axis] - speed, limit);
+            i++;
+          } else {
+            item.splice(i, 1);
+          }
+        }
+      } else {
+        state.waitingPause = true;
+        const pMs = state.activePauseMs;
+        state.queue.shift();
+        state.pauseTimer = setTimeout(() => { state.waitingPause = false; }, pMs);
+      }
+      if (state.renderer) state.renderer.render(state.scene, state.camera);
+    }
+
+    function enqueuePlan(plan) {
+      if (!plan) return;
+      if (state.pauseTimer) clearTimeout(state.pauseTimer);
+      state.lastPlan = plan;
+      const baseSpeed = Number(plan.speed || 0.12);
+      state.activeSpeed = Math.max(0.05, Math.min(0.50, baseSpeed * speedMultiplier));
+      state.activePauseMs = Math.max(0, Math.min(2000, Number(plan.pause_ms ?? 450)));
+      resetAvatarToNeutral();
+      state.queue = [];
+      state.paused = false;
+      state.waitingPause = false;
+      captionLine.textContent = plan.caption_text || "Signing response...";
+      const steps = Array.isArray(plan.steps) ? plan.steps : [];
+      steps.forEach((step, idx) => {
+        state.queue.push({
+          type: "marker",
+          index: idx,
+          gloss: step.gloss,
+          available: Boolean(step.available),
+          step_kind: step.step_kind || (step.available ? "word" : "caption_only"),
+          source_word: step.source_word || step.gloss,
+          letter: step.letter,
+        });
+        if (step.available && Array.isArray(step.keyframes) && step.keyframes.length > 0) {
+          step.keyframes.forEach((ph) => {
+            state.queue.push(ph.map((cmd) => [...cmd]));
+            state.queue.push({ type: "pause", ms: 70 });
+          });
+          if (step.reset_neutral_after) state.queue.push({ type: "neutral_reset" });
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
+        } else {
+          state.queue.push({ type: "pause", ms: step.pause_after_ms ?? state.activePauseMs });
+        }
+      });
+      state.running = true;
+      btnPause.disabled = false;
+      btnResume.disabled = true;
+      btnReplay.disabled = false;
+      emitParent("playback_started", { caption: plan.caption_text || "" });
+      tick();
+    }
+
+    async function playPhraseText(text) {
+      const cleaned = (text || "").trim();
+      if (!cleaned) return;
+      captionLine.textContent = cleaned;
+      try {
+        const resp = await fetch("/api/v1/ai/signkit/phrase-fingerspell", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: cleaned,
+            avatar_id: avatarId,
+            speed: Math.max(0.05, Math.min(0.50, 0.12 * speedMultiplier)),
+            pause_ms: 450,
+            letter_pause_ms: 200,
+          }),
+        });
+        if (resp.ok) {
+          const plan = await resp.json();
+          enqueuePlan(plan);
+        }
+      } catch (err) {
+        stepDetail.textContent = `Caption fallback (${cleaned})`;
+      }
+    }
+
+    btnPause.addEventListener("click", () => {
+      state.paused = true;
+      btnPause.disabled = true;
+      btnResume.disabled = false;
+    });
+    btnResume.addEventListener("click", () => {
+      if (!state.running) return;
+      state.paused = false;
+      btnPause.disabled = false;
+      btnResume.disabled = true;
+      tick();
+    });
+    btnReplay.addEventListener("click", () => {
+      if (state.lastPlan) enqueuePlan(state.lastPlan);
+    });
+    btnReset.addEventListener("click", () => {
+      if (state.pauseTimer) clearTimeout(state.pauseTimer);
+      state.queue = [];
+      state.running = false;
+      state.paused = false;
+      btnPause.disabled = true;
+      btnResume.disabled = true;
+      tokenBadge.textContent = "Neutral";
+      resetAvatarToNeutral();
+    });
+
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "cedalion_play_plan" && data.plan) {
+        enqueuePlan(data.plan);
+      } else if (data.type === "cedalion_play_text" && data.text) {
+        playPhraseText(String(data.text));
+      } else if (data.type === "cedalion_pause") {
+        btnPause.click();
+      } else if (data.type === "cedalion_resume") {
+        btnResume.click();
+      } else if (data.type === "cedalion_replay") {
+        btnReplay.click();
+      } else if (data.type === "cedalion_reset") {
+        btnReset.click();
+      }
+    });
+
+    if (autoWs && consultationId) {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${proto}//${window.location.host}/api/v1/ai/ws/consultation/${encodeURIComponent(consultationId)}?role=patient`;
+      try {
+        state.ws = new WebSocket(wsUrl);
+        state.ws.onmessage = (evt) => {
+          try {
+            const payload = JSON.parse(evt.data);
+            if (payload.type === "consultation_message" && payload.message && payload.message.source_role === "doctor") {
+              const dp = payload.message.doctor_payload;
+              if (dp && dp.playback_plan) {
+                enqueuePlan(dp.playback_plan);
+              } else if (payload.message.english_text) {
+                playPhraseText(payload.message.english_text);
+              }
+            }
+          } catch (_) {}
+        };
+      } catch (_) {}
+    }
+
+    loadAvatar(avatarId);
+    const initialText = (params.get("text") || "").trim();
+    if (initialText) {
+      setTimeout(() => playPhraseText(initialText), 350);
+    }
+  </script>
+</body>
+</html>
