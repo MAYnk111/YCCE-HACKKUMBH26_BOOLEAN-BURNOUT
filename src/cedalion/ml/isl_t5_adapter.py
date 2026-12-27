@@ -41,7 +41,7 @@ def frames_to_isl_t5_600(frames: list[LandmarkFrame], max_frames: int = 256) -> 
     pose_150 = np.zeros((t_len, 150, 2), dtype=np.float32)
     for t, fr in enumerate(clipped):
         pts: list[tuple[float, float]] = []
-        for group in (fr.pose[:33], fr.left_hand[:21], fr.right_hand[:21], fr.face_nonmanual[:40]):
+        for group in (fr.pose[:33], fr.left_hand[:21], fr.right_hand[:21], getattr(fr, "face", [])[:40]):
             for p in group:
                 pts.append((float(p.x), float(p.y)))
         n = min(len(pts), 150)
