@@ -211,11 +211,11 @@ def train_and_eval(manifest: dict, epochs: int = 25, batch_size: int = 8) -> Non
         nhead=4,
         num_layers=4,
         dim_feedforward=512,
-        dropout=0.2,
-        temporal_subsample=2,
+        dropout=0.1,
+        temporal_subsample=1,
     )
     model = CedalionCTCTransformer(cfg).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=5e-4, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
     ctc_loss_fn = nn.CTCLoss(blank=BLANK_ID, zero_infinity=True)
     early_stop = EarlyStopping(patience=8, min_delta=1e-4)
@@ -277,7 +277,7 @@ def train_and_eval(manifest: dict, epochs: int = 25, batch_size: int = 8) -> Non
             out = model(x, x_lens)
             logits = out["ctc_logits"][0].cpu().numpy()
             ts = np.arange(x_lens[0].item(), dtype=np.int64) * 40
-            tokens, conf = decode_ctc_with_timestamps(logits, ts, vocab, temporal_subsample=2, smooth_kernel=3, min_segment_confidence=0.10)
+            tokens, conf = decode_ctc_with_timestamps(logits, ts, vocab, temporal_subsample=1, smooth_kernel=3, min_segment_confidence=0.05)
             pred_glosses = [t.gloss for t in tokens]
             ref_glosses = metas[0]["glosses"]
             refs.append(ref_glosses)
