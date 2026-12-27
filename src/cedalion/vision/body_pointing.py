@@ -59,10 +59,14 @@ class BodyPointingResult:
     reason: str
 
 
-def _valid_pt(arr: np.ndarray, idx: int) -> np.ndarray | None:
-    if idx >= len(arr):
+def _valid_pt(arr: object, idx: int) -> np.ndarray | None:
+    if idx >= len(arr):  # type: ignore[arg-type]
         return None
-    pt = arr[idx, :2]
+    item = arr[idx]  # type: ignore[index]
+    if hasattr(item, "x") and hasattr(item, "y"):
+        pt = np.array([float(item.x), float(item.y)], dtype=np.float32)
+    else:
+        pt = np.asarray(item, dtype=np.float32)[:2]
     if not np.all(np.isfinite(pt)) or (abs(pt[0]) < 1e-6 and abs(pt[1]) < 1e-6):
         return None
     return pt
@@ -70,9 +74,9 @@ def _valid_pt(arr: np.ndarray, idx: int) -> np.ndarray | None:
 
 def detect_body_pointing(frame: LandmarkFrame) -> BodyPointingResult:
     """Detect which body region a patient is pointing to using Pose + Hand geometry."""
-    pose = np.asarray(frame.pose, dtype=np.float32)
-    lh = np.asarray(frame.left_hand, dtype=np.float32)
-    rh = np.asarray(frame.right_hand, dtype=np.float32)
+    pose = frame.pose
+    lh = frame.left_hand
+    rh = frame.right_hand
 
     # Pick active pointing hand (index fingertip 8 + index MCP 5)
     candidates: list[tuple[Literal["left", "right"], np.ndarray, np.ndarray]] = []

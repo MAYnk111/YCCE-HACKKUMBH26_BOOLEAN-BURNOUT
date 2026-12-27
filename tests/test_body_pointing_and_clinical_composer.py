@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from cedalion.language.clinical_composer import compose_clinical_message
-from cedalion.schemas.sign_recognition import LandmarkFrame
+from cedalion.schemas.sign_recognition import LandmarkFrame, LandmarkPoint
 from cedalion.vision.body_pointing import (
     SENSORY_BODY_MAP,
     SUPPORTED_BODY_REGIONS,
@@ -33,12 +33,16 @@ def _make_pose_frame(point_xy: tuple[float, float], hand: str = "right") -> Land
     target_hand[5] = [point_xy[0] + 0.03, point_xy[1] + 0.03, 0.0]
     target_hand[8] = [point_xy[0], point_xy[1], 0.0]
 
+    def _to_pts(arr: np.ndarray) -> list[LandmarkPoint]:
+        return [LandmarkPoint(x=float(r[0]), y=float(r[1]), z=float(r[2])) for r in arr]
+
     return LandmarkFrame(
+        frame_index=1,
         timestamp_ms=40,
-        pose=pose.tolist(),
-        left_hand=lh.tolist(),
-        right_hand=rh.tolist(),
-        face_nonmanual=np.zeros((40, 3), dtype=np.float32).tolist(),
+        pose=_to_pts(pose),
+        left_hand=_to_pts(lh),
+        right_hand=_to_pts(rh),
+        face_nonmanual=_to_pts(np.zeros((40, 3), dtype=np.float32)),
     )
 
 
@@ -64,12 +68,16 @@ def test_body_pointing_stomach_and_left_ear():
 
 
 def test_body_pointing_missing_hands_is_ambiguous():
+    pts33 = [LandmarkPoint(x=0.0, y=0.0, z=0.0) for _ in range(33)]
+    pts21 = [LandmarkPoint(x=0.0, y=0.0, z=0.0) for _ in range(21)]
+    pts40 = [LandmarkPoint(x=0.0, y=0.0, z=0.0) for _ in range(40)]
     frame = LandmarkFrame(
+        frame_index=0,
         timestamp_ms=40,
-        pose=np.zeros((33, 3), dtype=np.float32).tolist(),
-        left_hand=np.zeros((21, 3), dtype=np.float32).tolist(),
-        right_hand=np.zeros((21, 3), dtype=np.float32).tolist(),
-        face_nonmanual=np.zeros((40, 3), dtype=np.float32).tolist(),
+        pose=pts33,
+        left_hand=pts21,
+        right_hand=pts21,
+        face_nonmanual=pts40,
     )
     res = detect_body_pointing(frame)
     assert res.region is None
