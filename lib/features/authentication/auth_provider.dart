@@ -370,8 +370,20 @@ class AuthController extends StateNotifier<AuthSessionState> {
         state = state.copyWith(errorMessage: _formatAuthError(e, cleanEmail));
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: 'Sign-in failed: $e');
+      state = state.copyWith(errorMessage: _formatUnexpectedError(e, 'Sign-in failed'));
     }
+  }
+
+  String _formatUnexpectedError(Object e, String prefix) {
+    final msg = e.toString().toLowerCase();
+    if (msg.contains('failed to fetch') ||
+        msg.contains('socketexception') ||
+        msg.contains('clientexception') ||
+        msg.contains('network') ||
+        msg.contains('host lookup')) {
+      return 'Unable to reach the authentication server. Please check your internet connection and try again.';
+    }
+    return '$prefix. Please try again.';
   }
 
   Future<void> registerPatient({
