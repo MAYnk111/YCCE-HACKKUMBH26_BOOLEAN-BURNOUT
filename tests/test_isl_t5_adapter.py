@@ -42,6 +42,10 @@ def test_isl_t5_runner_missing_model_graceful(tmp_path: Path):
 
 def test_isl_t5_translate_endpoint_routes_through_composer():
     client = TestClient(app)
+    st = client.get("/api/v1/ai/recognize/isl-t5-status")
+    assert st.status_code == 200
+    assert st.json()["experimental"] is True
+
     res = client.post(
         "/api/v1/ai/recognize/isl-t5-translate",
         json={"frames": [], "detected_body_part": "chest", "patient_confirmed": False},

@@ -141,6 +141,19 @@ async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[
     return asdict(msg)
 
 
+@router.get("/isl-t5-status")
+async def isl_t5_status_endpoint() -> dict[str, object]:
+    """Return live availability of the experimental iSign T5-Small Motion model."""
+    from cedalion.ml.isl_t5_adapter import ISLT5SubprocessRunner
+
+    runner = ISLT5SubprocessRunner()
+    return {
+        "available": runner.is_available,
+        "model_name": "iSign T5-Small Motion (Experimental)" if runner.is_available else "iSign T5-Small Motion (Unavailable)",
+        "experimental": True,
+    }
+
+
 @router.post("/isl-t5-translate")
 async def isl_t5_translate_endpoint(payload: dict[str, object]) -> dict[str, object]:
     """Experimental iSign T5-Small Motion translation routed through clinical_composer."""
@@ -271,6 +284,19 @@ async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[
         confidence=float(payload.get("confidence") or 0.0),  # type: ignore[arg-type]
     )
     return asdict(msg)
+
+
+@router.get("/isl-t5-status")
+async def isl_t5_status_endpoint() -> dict[str, object]:
+    """Return live availability of the experimental iSign T5-Small Motion model."""
+    from cedalion.ml.isl_t5_adapter import ISLT5SubprocessRunner
+
+    runner = ISLT5SubprocessRunner()
+    return {
+        "available": runner.is_available,
+        "model_name": "iSign T5-Small Motion (Experimental)" if runner.is_available else "iSign T5-Small Motion (Unavailable)",
+        "experimental": True,
+    }
 
 
 @router.post("/isl-t5-translate")
