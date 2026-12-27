@@ -112,6 +112,35 @@ async def recognize_landmarks(
     return _to_response(out, model_ready=container.clinical_recognizer.is_ready)
 
 
+@router.post("/body-pointing/detect")
+async def detect_body_pointing_endpoint(frame: LandmarkFrame) -> dict[str, object]:
+    """Detect pointed body region and sensory prompt from a MediaPipe Holistic LandmarkFrame."""
+    from dataclasses import asdict
+    from cedalion.vision.body_pointing import detect_body_pointing
+
+    return asdict(detect_body_pointing(frame))
+
+
+@router.post("/clinical-message/compose")
+async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[str, object]:
+    """Combine ISL glosses, body pointing, 3D selection, and sensory confirmation into clinical English."""
+    from dataclasses import asdict
+    from cedalion.language.clinical_composer import compose_clinical_message
+
+    msg = compose_clinical_message(
+        recognised_glosses=list(payload.get("recognised_glosses") or []),  # type: ignore[arg-type]
+        reconstructed_english=str(payload.get("reconstructed_english") or ""),
+        detected_body_part=payload.get("detected_body_part"),  # type: ignore[arg-type]
+        side=str(payload.get("side") or "unknown"),  # type: ignore[arg-type]
+        selected_3d_location=payload.get("selected_3d_location"),  # type: ignore[arg-type]
+        symptom_category=payload.get("symptom_category"),  # type: ignore[arg-type]
+        sensory_category=payload.get("sensory_category"),  # type: ignore[arg-type]
+        patient_confirmed=bool(payload.get("patient_confirmed", False)),
+        confidence=float(payload.get("confidence") or 0.0),  # type: ignore[arg-type]
+    )
+    return asdict(msg)
+
+
 @router.post(
     "/video",
     response_model=ClinicalRecognizeResponse,
@@ -184,3 +213,32 @@ async def recognize_video(
         raise HTTPException(status_code=503, detail=f"Sign recognition execution failed: {exc}") from exc
 
     return _to_response(out, model_ready=container.clinical_recognizer.is_ready)
+
+
+@router.post("/body-pointing/detect")
+async def detect_body_pointing_endpoint(frame: LandmarkFrame) -> dict[str, object]:
+    """Detect pointed body region and sensory prompt from a MediaPipe Holistic LandmarkFrame."""
+    from dataclasses import asdict
+    from cedalion.vision.body_pointing import detect_body_pointing
+
+    return asdict(detect_body_pointing(frame))
+
+
+@router.post("/clinical-message/compose")
+async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[str, object]:
+    """Combine ISL glosses, body pointing, 3D selection, and sensory confirmation into clinical English."""
+    from dataclasses import asdict
+    from cedalion.language.clinical_composer import compose_clinical_message
+
+    msg = compose_clinical_message(
+        recognised_glosses=list(payload.get("recognised_glosses") or []),  # type: ignore[arg-type]
+        reconstructed_english=str(payload.get("reconstructed_english") or ""),
+        detected_body_part=payload.get("detected_body_part"),  # type: ignore[arg-type]
+        side=str(payload.get("side") or "unknown"),  # type: ignore[arg-type]
+        selected_3d_location=payload.get("selected_3d_location"),  # type: ignore[arg-type]
+        symptom_category=payload.get("symptom_category"),  # type: ignore[arg-type]
+        sensory_category=payload.get("sensory_category"),  # type: ignore[arg-type]
+        patient_confirmed=bool(payload.get("patient_confirmed", False)),
+        confidence=float(payload.get("confidence") or 0.0),  # type: ignore[arg-type]
+    )
+    return asdict(msg)

@@ -125,3 +125,30 @@ def test_clinical_message_combination_and_negation():
         confidence=0.88,
     )
     assert msg_neg.combined_english == "Patient reports no pain in the chest area."
+
+
+def test_api_body_pointing_and_clinical_compose_endpoints():
+    from fastapi.testclient import TestClient
+    from cedalion.main import app
+
+    client = TestClient(app)
+    frame = _make_pose_frame((0.50, 0.56), hand="right")
+    r1 = client.post("/api/v1/ai/recognize/body-pointing/detect", json=frame.model_dump(mode="json"))
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["region"] == "abdomen_stomach"
+
+    r2 = client.post(
+        "/api/v1/ai/recognize/clinical-message/compose",
+        json={
+            "recognised_glosses": ["PAIN"],
+            "reconstructed_english": "Patient has pain.",
+            "detected_body_part": d1["region"],
+            "side": d1["side"],
+            "symptom_category": "Pain",
+            "patient_confirmed": True,
+            "confidence": 0.85,
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["combined_english"] == "Patient reports pain in the abdomen / stomach area."
