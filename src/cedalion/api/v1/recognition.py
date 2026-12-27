@@ -141,6 +141,35 @@ async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[
     return asdict(msg)
 
 
+@router.post("/isl-t5-translate")
+async def isl_t5_translate_endpoint(payload: dict[str, object]) -> dict[str, object]:
+    """Experimental iSign T5-Small Motion translation routed through clinical_composer."""
+    from dataclasses import asdict
+    from cedalion.language.clinical_composer import compose_clinical_message
+    from cedalion.ml.isl_t5_adapter import ISLT5SubprocessRunner
+
+    raw_frames = payload.get("frames") or []
+    frames = [LandmarkFrame.model_validate(f) for f in raw_frames]  # type: ignore[union-attr]
+    runner = ISLT5SubprocessRunner()
+    t5_res = runner.translate_frames(frames)
+
+    msg = compose_clinical_message(
+        reconstructed_english=t5_res.generated_english,
+        detected_body_part=payload.get("detected_body_part"),  # type: ignore[arg-type]
+        side=str(payload.get("side") or "unknown"),  # type: ignore[arg-type]
+        selected_3d_location=payload.get("selected_3d_location"),  # type: ignore[arg-type]
+        symptom_category=payload.get("symptom_category"),  # type: ignore[arg-type]
+        sensory_category=payload.get("sensory_category"),  # type: ignore[arg-type]
+        patient_confirmed=bool(payload.get("patient_confirmed", False)),
+        confidence=0.40 if t5_res.generated_english else 0.0,
+    )
+    return {
+        "experimental": True,
+        "t5_result": asdict(t5_res),
+        "clinical_message": asdict(msg),
+    }
+
+
 @router.post(
     "/video",
     response_model=ClinicalRecognizeResponse,
@@ -242,3 +271,32 @@ async def compose_clinical_message_endpoint(payload: dict[str, object]) -> dict[
         confidence=float(payload.get("confidence") or 0.0),  # type: ignore[arg-type]
     )
     return asdict(msg)
+
+
+@router.post("/isl-t5-translate")
+async def isl_t5_translate_endpoint(payload: dict[str, object]) -> dict[str, object]:
+    """Experimental iSign T5-Small Motion translation routed through clinical_composer."""
+    from dataclasses import asdict
+    from cedalion.language.clinical_composer import compose_clinical_message
+    from cedalion.ml.isl_t5_adapter import ISLT5SubprocessRunner
+
+    raw_frames = payload.get("frames") or []
+    frames = [LandmarkFrame.model_validate(f) for f in raw_frames]  # type: ignore[union-attr]
+    runner = ISLT5SubprocessRunner()
+    t5_res = runner.translate_frames(frames)
+
+    msg = compose_clinical_message(
+        reconstructed_english=t5_res.generated_english,
+        detected_body_part=payload.get("detected_body_part"),  # type: ignore[arg-type]
+        side=str(payload.get("side") or "unknown"),  # type: ignore[arg-type]
+        selected_3d_location=payload.get("selected_3d_location"),  # type: ignore[arg-type]
+        symptom_category=payload.get("symptom_category"),  # type: ignore[arg-type]
+        sensory_category=payload.get("sensory_category"),  # type: ignore[arg-type]
+        patient_confirmed=bool(payload.get("patient_confirmed", False)),
+        confidence=0.40 if t5_res.generated_english else 0.0,
+    )
+    return {
+        "experimental": True,
+        "t5_result": asdict(t5_res),
+        "clinical_message": asdict(msg),
+    }
