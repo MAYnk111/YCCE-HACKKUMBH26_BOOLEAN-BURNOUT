@@ -752,7 +752,11 @@ class FastApiAiGateway
           'regions': regions,
           'confirmed': true,
         },
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return res.data?['accepted'] == true;
     } catch (_) {
@@ -774,9 +778,13 @@ class FastApiAiGateway
         'consultation_id': consultationId,
         'patient_id': patientId,
         'doctor_id': doctorId,
-        'transcript_segments': transcriptSegments,
+        'segments': transcriptSegments,
       },
-      options: Options(headers: _authHeaders(authJwt)),
+      options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
     );
     return res.data;
   }
@@ -788,7 +796,11 @@ class FastApiAiGateway
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/api/v1/ai/demo/recognition-mode',
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return res.data;
     } catch (_) {
@@ -804,7 +816,11 @@ class FastApiAiGateway
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/api/v1/ai/demo/consultation/$callSessionId/state',
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return res.data;
     } catch (_) {
@@ -881,7 +897,11 @@ class FastApiAiGateway
           'pause_ms': 450,
           'letter_pause_ms': 200,
         },
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       final data = res.data;
       if (data == null) return null;
@@ -924,7 +944,11 @@ class FastApiAiGateway
           'fallback_mode': 'english_fingerspelling',
           'avatar_id': 'ybot',
         },
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return res.statusCode != null &&
           res.statusCode! >= 200 &&
@@ -947,7 +971,11 @@ class FastApiAiGateway
       final res = await _dio.post<Map<String, dynamic>>(
         '/api/v1/ai/speech/transcribe',
         data: form,
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return res.data?['transcript'] as String?;
     } catch (_) {
@@ -960,7 +988,11 @@ class FastApiAiGateway
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/api/v1/ai/webrtc/ice-config',
-        options: Options(headers: _authHeaders(authJwt)),
+        options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
       );
       return List<Map<String, dynamic>>.from(
         (res.data?['ice_servers'] as List?) ?? const [],
