@@ -274,8 +274,13 @@ class AIAssistantStore:
         patient_id: str,
         consent_mic: bool = False,
         consent_cam: bool = False,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
-        sid = f"ai-{uuid.uuid4().hex[:10]}"
+        sid = (session_id or "").strip() or f"ai-{uuid.uuid4().hex[:10]}"
+        existing = self.get_session(sid)
+        if existing is not None:
+            existing["relevant_memory"] = self.retrieve_relevant_memories(existing["patient_id"], "", limit=4)
+            return existing
         now = _utc_now_iso()
         relevant = self.retrieve_relevant_memories(patient_id, "", limit=4)
         greeting = (
@@ -595,6 +600,7 @@ class AIPatientAssistantEngine:
         reply = default_reply
         provider = "intake_state_machine"
 
+        t_llm = time.perf_counter()
         if use_llm:
             mem_lines = [f"- [{m['source_status']}] ({m['category']}) {m['content']}" for m in relevant]
             prompt = (
@@ -633,6 +639,7 @@ class AIPatientAssistantEngine:
                     provider = prov
             except Exception as exc:  # noqa: BLE001
                 logger.debug("AI assistant LLM unavailable (%s); using safe intake state machine.", exc)
+        latency_ms = round((time.perf_counter() - t_llm) * 1000.0, 2)
 
         if next_stage not in session["asked_stages"]:
             session["asked_stages"].append(next_stage)
@@ -642,6 +649,7 @@ class AIPatientAssistantEngine:
                 "text": reply,
                 "stage": next_stage,
                 "provider": provider,
+                "latency_ms": latency_ms,
                 "timestamp": _utc_now_iso(),
             }
         )
@@ -653,6 +661,7 @@ class AIPatientAssistantEngine:
             "emergency_alert": False,
             "emergency_flags": session["emergency_flags"],
             "provider": provider,
+            "latency_ms": latency_ms,
             "slots": slots,
             "relevant_memory": relevant,
         }

@@ -27,6 +27,7 @@ def _get_engine() -> Any:
 
 class StartAISessionRequest(BaseModel):
     patient_id: str = Field(min_length=1, max_length=128)
+    session_id: str | None = Field(default=None, max_length=64)
     consent_mic: bool = Field(default=False)
     consent_cam: bool = Field(default=False)
 
@@ -63,13 +64,32 @@ async def ai_assistant_ui() -> HTMLResponse:
     return HTMLResponse(path.read_text(encoding="utf-8"))
 
 
-@router.post("/sessions", summary="Start a new AI Patient Assistant intake consultation")
+@router.get("/llm-status", summary="Inspect Qwen2.5-3B-Instruct local and Gemini fallback readiness")
+async def ai_llm_status() -> dict[str, Any]:
+    from cedalion.agents.config import AgentSettings
+    from cedalion.language.context_sentence_composer import _QWEN_CACHE_MODEL
+
+    settings = AgentSettings()
+    qwen_dir = settings.qwen_model_path
+    return {
+        "primary_provider": "qwen_local",
+        "qwen_model_name": qwen_dir.name,
+        "qwen_weights_present": qwen_dir.is_dir(),
+        "qwen_loaded": str(qwen_dir) in _QWEN_CACHE_MODEL,
+        "fallback_provider": "gemini",
+        "gemini_model": settings.llm_model,
+        "gemini_configured": bool(settings.google_api_key),
+    }
+
+
+@router.post("/sessions", summary="Start or resume an AI Patient Assistant intake consultation")
 async def start_ai_session(
     payload: StartAISessionRequest,
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     return _get_engine().store.create_session(
         patient_id=payload.patient_id,
+        session_id=payload.session_id,
         consent_mic=payload.consent_mic,
         consent_cam=payload.consent_cam,
     )

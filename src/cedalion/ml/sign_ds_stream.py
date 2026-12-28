@@ -45,7 +45,7 @@ class AcceptedKeywordEvent:
     window_index: int
     trigger_reason: str  # "initial_sign" | "post_release_sign" | "keyword_switch"
     item_id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
-    source: str = "auto"  # "auto" | "corrected"
+    source: str = "auto"  # "auto" | "manual" | "corrected"
     original_keyword: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -167,6 +167,23 @@ class SignDSContinuousRecognizer:
     def get_buffer(self) -> list[dict[str, Any]]:
         with self._lock:
             return [e.to_dict() for e in self._accepted_history]
+
+    def add_manual_buffer_item(self, keyword: str) -> AcceptedKeywordEvent:
+        """Append a patient-selected manual keyword into the shared session buffer."""
+        cleaned = keyword.strip().lower().replace(" ", "_")
+        if not cleaned:
+            raise ValueError("Keyword cannot be empty.")
+        with self._lock:
+            ev = AcceptedKeywordEvent(
+                keyword=cleaned,
+                confidence=1.0,
+                timestamp_ms=int(time.time() * 1000),
+                window_index=self._window_index,
+                trigger_reason="manual_selection",
+                source="manual",
+            )
+            self._accepted_history.append(ev)
+            return ev
 
     def delete_buffer_item(self, item_id: str) -> tuple[bool, AcceptedKeywordEvent | None]:
         """Remove a specific keyword by item_id without interrupting live recognition.

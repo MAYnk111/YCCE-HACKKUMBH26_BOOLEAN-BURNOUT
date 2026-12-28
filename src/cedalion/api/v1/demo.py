@@ -141,6 +141,24 @@ async def demo_doctor_page() -> HTMLResponse:
 
 
 @router.get(
+    "/assistant/patient",
+    response_class=HTMLResponse,
+    summary="Serve standalone AI Patient Assistant Demo (Patient Side)",
+)
+async def demo_assistant_patient_page() -> HTMLResponse:
+    return HTMLResponse(_html_file("assistant_patient_demo.html"))
+
+
+@router.get(
+    "/assistant/doctor",
+    response_class=HTMLResponse,
+    summary="Serve standalone AI Patient Assistant Demo (AI Doctor Side)",
+)
+async def demo_assistant_doctor_page() -> HTMLResponse:
+    return HTMLResponse(_html_file("assistant_doctor_demo.html"))
+
+
+@router.get(
     "/consultation/{consultation_id}/state",
     response_model=ConsultationRoomStateResponse,
     summary="Inspect shared consultation session state and history",

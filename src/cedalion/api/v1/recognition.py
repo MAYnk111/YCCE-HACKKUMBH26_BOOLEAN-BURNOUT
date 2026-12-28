@@ -591,6 +591,12 @@ async def sign_ds_compose_endpoint(
     return out
 
 
+class SignDSBufferAddRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01", max_length=64)
+    keyword: str = Field(min_length=1, max_length=64)
+    doctor_question: str = Field(default="", max_length=1000)
+
+
 class SignDSBufferEditRequest(BaseModel):
     session_id: str = Field(default="cedalion-demo-01", max_length=64)
     new_keyword: str = Field(min_length=1, max_length=64)
@@ -628,6 +634,29 @@ async def sign_ds_buffer_get_endpoint(
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     return _buffer_sync_payload(_get_sign_ds_stream(session_id), doctor_question=doctor_question)
+
+
+@router.post(
+    "/sign-ds/stream/buffer/add",
+    summary="Manually add one of the 24 trained sign_ds keywords to the shared session buffer",
+)
+async def sign_ds_buffer_add_endpoint(
+    payload: SignDSBufferAddRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    from cedalion.language.context_sentence_composer import SIGN_DS_VOCAB
+
+    normalized = payload.keyword.strip().upper().replace(" ", "_")
+    if normalized not in SIGN_DS_VOCAB:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Keyword '{payload.keyword}' is not in the 24 trained sign_ds keywords.",
+        )
+    stream = _get_sign_ds_stream(payload.session_id)
+    added = stream.add_manual_buffer_item(normalized.lower())
+    out = _buffer_sync_payload(stream, doctor_question=payload.doctor_question)
+    out["added_item"] = added.to_dict()
+    return out
 
 
 @router.delete(

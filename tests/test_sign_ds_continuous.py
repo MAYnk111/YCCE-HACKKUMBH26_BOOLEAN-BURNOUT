@@ -212,3 +212,23 @@ def test_buffer_delete_undo_suppress_and_replace_flow() -> None:
     assert rec.get_buffer() == []
     assert rec.undo_last_buffer_action() is True
     assert [it["keyword"] for it in rec.get_buffer()] == ["cold"]
+
+
+def test_manual_and_auto_keywords_share_unified_buffer() -> None:
+    from cedalion.language.context_sentence_composer import compose_with_context
+
+    rec = SignDSContinuousRecognizer(SignDSAdapter(device="cpu"))
+    m1 = rec.add_manual_buffer_item("fever")
+    m2 = rec.add_manual_buffer_item("headache")
+    m3 = rec.add_manual_buffer_item("today")
+    assert m1.source == "manual"
+    assert m2.source == "manual"
+    assert m3.source == "manual"
+    buf = rec.get_buffer()
+    assert [it["keyword"] for it in buf] == ["fever", "headache", "today"]
+    assert compose_with_context([it["keyword"] for it in buf]).sentence == "I have a fever and a headache today."
+
+    rec.delete_buffer_item(m2.item_id)
+    assert [it["keyword"] for it in rec.get_buffer()] == ["fever", "today"]
+    assert rec.undo_last_buffer_action() is True
+    assert [it["keyword"] for it in rec.get_buffer()] == ["fever", "headache", "today"]
