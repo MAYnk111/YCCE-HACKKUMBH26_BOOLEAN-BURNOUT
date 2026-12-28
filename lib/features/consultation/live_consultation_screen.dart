@@ -77,6 +77,8 @@ class _LiveConsultationScreenState
   bool _agentLoading = false;
   String? _agentError;
   Map<String, dynamic>? _agentRunRecord;
+  final Set<String> _seenInCallApprovedIds = {};
+  Timer? _approvedItemsTimer;
   bool _isFullscreenRemote = false;
   bool _ending = false;
 
@@ -88,6 +90,11 @@ class _LiveConsultationScreenState
     super.initState();
     _micRecorder = createDoctorMicRecorder();
     _initSession();
+    _approvedItemsTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => unawaited(_pollPatientInCallApprovals()),
+    );
+    unawaited(_pollPatientInCallApprovals());
   }
 
   Future<void> _initSession() async {
@@ -663,9 +670,96 @@ class _LiveConsultationScreenState
     );
   }
 
+  Future<void> _pollPatientInCallApprovals() async {
+    final auth = ref.read(authControllerProvider);
+    final gw = ref.read(fastApiGatewayProvider);
+    final patientId = auth.user?.id ?? '';
+    if (patientId.isEmpty || !gw.isConfigured || widget.isDoctor) return;
+    try {
+      final token =
+          ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+      final reminders = await gw.fetchPatientReminders(
+        patientId: patientId,
+        approvedOnly: true,
+        authJwt: token,
+      );
+      final followups = await gw.fetchPatientFollowups(
+        patientId: patientId,
+        approvedOnly: true,
+        authJwt: token,
+      );
+      if (!mounted) return;
+      for (final r in reminders) {
+        final id = r['id']?.toString() ?? '';
+        if (id.isEmpty || _seenInCallApprovedIds.contains(id) || !mounted) continue;
+        _seenInCallApprovedIds.add(id);
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: CedalionColors.darkSurfaceElevated,
+            title: const Text(
+              'Your doctor has set a medicine reminder.',
+              style: TextStyle(color: CedalionColors.cream, fontSize: 16),
+            ),
+            content: Text(
+              'Medicine: ${r['medication_name'] ?? r['title'] ?? 'Medication'}\n'
+              'Dosage: ${r['dose'] ?? ''}${r['unit'] ?? ''}\n'
+              'Schedule: ${r['frequency'] ?? 'As directed'}\n'
+              'Time: ${r['time_of_day'] ?? 'To be confirmed'}',
+              style: const TextStyle(color: CedalionColors.cream, fontSize: 13),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text("I'll check later"),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Confirm'),
+              ),
+            ],
+          ),
+        );
+      }
+      for (final f in followups) {
+        final id = f['id']?.toString() ?? '';
+        if (id.isEmpty || _seenInCallApprovedIds.contains(id) || !mounted) continue;
+        _seenInCallApprovedIds.add(id);
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: CedalionColors.darkSurfaceElevated,
+            title: const Text(
+              'Your doctor has scheduled a follow-up.',
+              style: TextStyle(color: CedalionColors.cream, fontSize: 16),
+            ),
+            content: Text(
+              'Date: ${f['resolved_date'] ?? f['target_date_expression'] ?? 'TBD'}\n'
+              'Details: ${f['checkin_prompt'] ?? f['purpose'] ?? ''}',
+              style: const TextStyle(color: CedalionColors.cream, fontSize: 13),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text("I'll check later"),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Confirm'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    _approvedItemsTimer?.cancel();
     _frameCaptureTimer?.cancel();
     _micRecorder?.dispose();
     _msgCtrl.dispose();
