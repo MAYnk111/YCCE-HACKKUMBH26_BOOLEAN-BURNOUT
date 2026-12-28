@@ -91,11 +91,9 @@
       <h2>1. Patient Sign Input (Camera or Video Upload)</h2>
       <div class="result-box" id="recog-backend-box" style="padding:8px 10px;border-color:#0284c7;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
-          <label for="recog-backend-select" style="font-size:0.84rem;font-weight:700;color:var(--accent);">Recognition Backend:</label>
-          <select id="recog-backend-select" style="flex:1;min-width:190px;">
-            <option value="sign_ds" selected>sign_ds_isolated_p1_to_p2 (24 keywords, Experimental)</option>
-            <option value="openhands_slgcn">OpenHands SL-GCN (Isolated 263 classes)</option>
-          </select>
+          <span style="font-size:0.84rem;font-weight:700;color:var(--accent);">Active Recognition Backend:</span>
+          <span class="badge ok" id="recog-backend-locked">sign_ds_isolated_p1_to_p2 (24 keywords)</span>
+          <input type="hidden" id="recog-backend-select" value="sign_ds" />
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;">
           <span class="badge" id="sign-ds-status-badge">Checking sign_ds...</span>
@@ -109,18 +107,18 @@
         <div class="meta" id="sign-ds-latency-bar" style="margin-top:4px;font-family:ui-monospace,monospace;font-size:0.74rem;color:#94a3b8;">
           Latency: MP — ms | Feat — ms | Inf — ms | E2E — ms | State: idle
         </div>
-        <div class="meta" id="active-model-label" style="margin-top:4px;font-weight:600;color:#7dd3fc;">Selected Model: sign_ds_isolated_p1_to_p2 (24 keywords, Experimental)</div>
+        <div class="meta" id="active-model-label" style="margin-top:4px;font-weight:600;color:#7dd3fc;">Source: Live WebRTC call camera track (no second camera needed) · OpenHands disabled in patient flow</div>
       </div>
       <div class="webcam-stage" id="webcam-stage">
         <video id="webcam-preview" autoplay muted playsinline></video>
         <canvas id="landmark-overlay" width="320" height="240"></canvas>
       </div>
       <div class="btn-row">
-        <button id="btn-cam-start">Start Webcam Sign</button>
-        <button id="btn-cam-stop" class="warnbtn" disabled>Stop &amp; Recognize</button>
-        <button id="btn-live-stream">Start Live Stream</button>
-        <button id="btn-live-stop" class="warnbtn" disabled>Stop Live Stream</button>
-        <button id="btn-repeat-sign" class="secondary">Repeat Sign</button>
+        <button id="btn-live-stream">Resume Sign Recognition</button>
+        <button id="btn-live-stop" class="warnbtn" disabled>Pause Recognition</button>
+        <button id="btn-cam-start" class="secondary" style="display:none;">Start Webcam Sign</button>
+        <button id="btn-cam-stop" class="warnbtn" style="display:none;" disabled>Stop &amp; Recognize</button>
+        <button id="btn-repeat-sign" class="secondary">Repeat / Reset Boundary</button>
         <label class="secondary" style="display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:#334155;font-size:0.86rem;font-weight:600;padding:8px;">
           Upload Video Clip
           <input id="video-upload" type="file" accept="video/*,.mov,.mp4,.webm" style="display:none;" />
@@ -167,7 +165,7 @@
         </div>
       </div>
 
-      <div class="result-box" id="mentoring-compare-box" style="border-color:#475569;">
+      <div class="result-box" id="mentoring-compare-box" style="display:none;border-color:#475569;">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;color:#fde68a;">
           <input id="chk-compare-all" type="checkbox" style="width:auto;" />
           Compare All Recognition Models (Mentoring Only)
@@ -1202,7 +1200,8 @@
         return;
       }
 
-      if (recogBackendSelectEl && recogBackendSelectEl.value === "sign_ds") {
+      // OpenHands SL-GCN is disabled in the active patient flow; always route to sign_ds.
+      {
         const thresh = Number(signDsThresholdEl.value || 0.45);
         loadingEl.textContent = "Running OpenCV decode + MediaPipe Holistic (T,654) + sign_ds_isolated_p1_to_p2...";
         resBadgeEl.textContent = "Listening";
@@ -1227,31 +1226,6 @@
           camErrEl.textContent = `sign_ds recognition error: ${err.message || err}`;
         }
         return;
-      }
-
-      loadingEl.textContent = "Running OpenCV decode + MediaPipe Holistic + OpenHands SL-GCN...";
-      try {
-        const fd = new FormData();
-        fd.append("video", blob, filename || "patient_sign.webm");
-        const resp = await fetch("/api/v1/ai/recognize/video", { method: "POST", body: fd });
-        const rec = await resp.json();
-        if (!resp.ok) throw new Error(rec.message || rec.detail || `HTTP ${resp.status}`);
-
-        // Broadcast validated recognition result into consultation room
-        const msgId = `pat-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-        const cid = encodeURIComponent(getSessionId());
-        const bcast = await fetch(`/api/v1/ai/demo/consultation/${cid}/patient-recognition`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...rec, message_id: msgId, is_prepared_sample: false }),
-        });
-        if (!bcast.ok) throw new Error("Recognized sign locally, but failed to deliver to consultation room.");
-        renderPatientRecognitionCard(rec, false, null);
-        loadingEl.textContent = `Completed (${rec.latency_ms} ms inference, ${rec.frames_processed} frames). Delivered to doctor.`;
-      } catch (err) {
-        loadingEl.textContent = "Recognition failed cleanly.";
-        camErrEl.style.display = "block";
-        camErrEl.textContent = `Sign recognition error: ${err.message || err}`;
       }
     }
 
@@ -1303,6 +1277,10 @@
     });
 
     function stopLiveStream(sendFinalize = true) {
+      if (signDsUsingSharedWebRtc) {
+        stopSignDsSharedStream();
+        return;
+      }
       liveStreamActive = false;
       if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
       liveInFlight = false;
@@ -1312,19 +1290,16 @@
       btnLiveStop.disabled = true;
       btnCamStart.disabled = false;
       const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: idle"; cb.className = "badge"; }
-      if (sendFinalize && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "patient_stream_stop" }));
-        loadingEl.textContent = "Finalizing live stream recognition...";
-      }
+      loadingEl.textContent = "Sign recognition paused.";
     }
 
     btnLiveStart.addEventListener("click", async () => {
       camErrEl.style.display = "none";
-      const isSignDs = recogBackendSelectEl && recogBackendSelectEl.value === "sign_ds";
-      if (!isSignDs && (!ws || ws.readyState !== WebSocket.OPEN)) {
-        showBackendError("WebSocket is not connected yet.");
+      // Prefer tapping the active WebRTC call camera track (no second getUserMedia!)
+      if (attachSignDsToWebRtcIfReady()) {
         return;
       }
+      loadingEl.textContent = "No active WebRTC call camera yet — click 'Join WebRTC Call' first, or use standalone fallback camera.";
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           throw new Error("Browser webcam API unavailable; use localhost/HTTPS or video upload.");
@@ -1427,7 +1402,14 @@
       resSignEl.textContent = "—";
       resEnglishEl.textContent = "Ready to repeat sign.";
       resClarifyEl.style.display = "none";
-      loadingEl.textContent = "Ready to record or upload another sign.";
+      signDsConfirmBarEl.style.display = "none";
+      pendingSignDsResult = null;
+      fetch("/api/v1/ai/recognize/sign-ds/stream/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: getSessionId() }),
+      }).catch(() => {});
+      loadingEl.textContent = "Boundary reset — listening for next sign without restarting camera.";
     });
 
     uploadEl.addEventListener("change", async (e) => {
@@ -1533,23 +1515,102 @@
 
     // --- sign_ds Isolated-Sign Backend Integration ---
     function getSelectedBackendLabel() {
-      if (recogBackendSelectEl.value === "sign_ds") {
-        return "sign_ds_isolated_p1_to_p2 (24 keywords, Experimental)";
-      }
-      return "OpenHands SL-GCN (Isolated 263 classes)";
+      return "sign_ds_isolated_p1_to_p2 (24 keywords — Active Patient Backend)";
     }
 
     function updateBackendSelectionUI() {
-      const isSignDs = recogBackendSelectEl.value === "sign_ds";
-      activeModelLabelEl.textContent = `Selected Model: ${getSelectedBackendLabel()}`;
+      activeModelLabelEl.textContent = "Source: Live WebRTC call camera track (no second camera needed) · OpenHands disabled in patient flow";
       btnLiveStart.disabled = false;
-      loadingEl.textContent = isSignDs
-        ? "Ready (sign_ds): Click 'Start Live Stream' for continuous multi-keyword signing, or 'Start Webcam Sign' for a single clip."
-        : "Ready for isolated ISL sign input (OpenHands SL-GCN baseline).";
-      if (!isSignDs) {
-        signDsConfirmBarEl.style.display = "none";
-        pendingSignDsResult = null;
+      loadingEl.textContent = "Click 'Join WebRTC Call' to start video call + continuous 24-keyword sign_ds recognition automatically.";
+    }
+
+    let signDsFrameSourceEl = null;
+    let signDsUsingSharedWebRtc = false;
+
+    function attachSignDsToWebRtcIfReady() {
+      const localVid = document.getElementById("pat-local-video");
+      const stream = localVid && localVid.srcObject;
+      const hasLiveVideo = stream && typeof stream.getVideoTracks === "function" && stream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled);
+      if (!hasLiveVideo) return false;
+
+      // Share the exact WebRTC MediaStream with the main preview (no second getUserMedia!)
+      if (webcamEl.srcObject !== stream) {
+        webcamEl.srcObject = stream;
+        webcamEl.controls = false;
+        webcamEl.play().catch(() => {});
       }
+      if (liveStreamActive && signDsUsingSharedWebRtc) return true;
+
+      signDsFrameSourceEl = localVid;
+      signDsUsingSharedWebRtc = true;
+      liveStreamActive = true;
+      liveInFlight = false;
+      liveFrameIdx = 0;
+      liveStartMs = performance.now();
+      btnLiveStart.disabled = true;
+      btnLiveStop.disabled = false;
+      const cb = document.getElementById("cam-badge");
+      if (cb) { cb.textContent = "Cam: shared WebRTC + sign_ds"; cb.className = "badge ok"; }
+
+      fetch("/api/v1/ai/recognize/sign-ds/stream/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: getSessionId() }),
+      }).catch(() => {});
+
+      loadingEl.textContent = "Live WebRTC camera connected → continuous 24-keyword sign_ds recognition active.";
+      resBadgeEl.textContent = "Listening";
+      resBadgeEl.className = "badge warn";
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+      const ctx = offscreenCanvas.getContext("2d");
+      liveTimer = setInterval(async () => {
+        if (!liveStreamActive || liveInFlight) return;
+        const srcEl = signDsFrameSourceEl || webcamEl;
+        if (!srcEl || srcEl.readyState < 2) return;
+        const tSend = performance.now();
+        ctx.drawImage(srcEl, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
+        const dataUrl = offscreenCanvas.toDataURL("image/jpeg", 0.65);
+        const b64 = dataUrl.split(",")[1];
+        if (!b64) return;
+        liveInFlight = true;
+        try {
+          const resp = await fetch("/api/v1/ai/recognize/sign-ds/stream/frame", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              session_id: getSessionId(),
+              image_b64: b64,
+              frame_index: liveFrameIdx++,
+              timestamp_ms: Math.round(tSend - liveStartMs),
+              threshold: Number(signDsThresholdEl.value || 0.45),
+              cooldown_ms: Number(signDsCooldownEl.value || 600),
+            }),
+          });
+          const step = await resp.json();
+          if (!resp.ok) throw new Error(step.detail || `HTTP ${resp.status}`);
+          const e2eMs = Math.round(performance.now() - tSend);
+          const lat = step.latency_ms || {};
+          signDsLatencyBarEl.textContent = `Latency: MP ${lat.mediapipe_ms ?? "—"} ms | Feat ${lat.feature_ms ?? "—"} ms | Inf ${lat.inference_ms ?? "—"} ms | E2E ${e2eMs} ms | State: ${step.state || "idle"}`;
+          handleSignDsStreamStep(step);
+        } catch (err) {
+          signDsLatencyBarEl.textContent = `Stream error: ${err.message || err}`;
+        } finally {
+          liveInFlight = false;
+        }
+      }, 160);
+      return true;
+    }
+
+    function stopSignDsSharedStream() {
+      liveStreamActive = false;
+      signDsUsingSharedWebRtc = false;
+      if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+      liveInFlight = false;
+      btnLiveStart.disabled = false;
+      btnLiveStop.disabled = true;
+      const cb = document.getElementById("cam-badge");
+      if (cb) { cb.textContent = "Cam: paused"; cb.className = "badge"; }
+      loadingEl.textContent = "Sign recognition paused. Video call continues normally.";
     }
 
     function handleSignDsStreamStep(step) {
@@ -2091,12 +2152,28 @@
         patWebRtcStatusEl.className = "badge " + (st.phase === "connected" ? "ok" : (st.phase === "error" ? "err" : "warn"));
         btnPatRtcMic.textContent = st.micEnabled ? "Mute Mic" : "Unmute Mic";
         btnPatRtcCam.textContent = st.cameraEnabled ? "Mute Cam" : "Unmute Cam";
+        if (st.cameraEnabled !== false && st.phase !== "idle" && st.phase !== "ended" && st.phase !== "error") {
+          setTimeout(() => attachSignDsToWebRtcIfReady(), 250);
+        } else if (st.phase === "idle" || st.phase === "ended" || st.cameraEnabled === false) {
+          stopSignDsSharedStream();
+        }
       },
     });
-    document.getElementById("btn-pat-rtc-start").addEventListener("click", () => window.patWebRtcPeer.startCall());
+    document.getElementById("btn-pat-rtc-start").addEventListener("click", async () => {
+      await window.patWebRtcPeer.startCall();
+      setTimeout(() => attachSignDsToWebRtcIfReady(), 300);
+    });
     btnPatRtcMic.addEventListener("click", () => window.patWebRtcPeer.toggleMic());
-    btnPatRtcCam.addEventListener("click", () => window.patWebRtcPeer.toggleCamera());
-    document.getElementById("btn-pat-rtc-end").addEventListener("click", () => window.patWebRtcPeer.endCall(true));
+    btnPatRtcCam.addEventListener("click", () => {
+      window.patWebRtcPeer.toggleCamera();
+      setTimeout(() => {
+        if (!attachSignDsToWebRtcIfReady()) stopSignDsSharedStream();
+      }, 150);
+    });
+    document.getElementById("btn-pat-rtc-end").addEventListener("click", () => {
+      stopSignDsSharedStream();
+      window.patWebRtcPeer.endCall(true);
+    });
   </script>
 </body>
 </html>
