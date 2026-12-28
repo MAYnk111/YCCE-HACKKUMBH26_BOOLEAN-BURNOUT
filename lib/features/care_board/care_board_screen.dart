@@ -8,6 +8,7 @@ import '../../core/widgets/cedalion_backgrounds.dart';
 import '../../core/widgets/cedalion_logo.dart';
 import '../../shared/models/care_task.dart';
 import '../../shared/providers/app_providers.dart';
+import '../authentication/auth_provider.dart';
 
 class CareBoardScreen extends ConsumerStatefulWidget {
   const CareBoardScreen({super.key});
@@ -21,6 +22,111 @@ class _CareBoardScreenState extends ConsumerState<CareBoardScreen> {
   int _activeColumnIndex = 0;
   CareTaskSource? _sourceFilter;
   final Set<String> _expandedIds = {};
+  final Set<String> _acknowledgedAgentIds = {};
+  List<Map<String, dynamic>> _agentReminders = const [];
+  List<Map<String, dynamic>> _agentFollowups = const [];
+  bool _agentSyncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncBackendAgentTasks();
+    });
+  }
+
+  Future<void> _syncBackendAgentTasks() async {
+    if (_agentSyncing) return;
+    final auth = ref.read(authControllerProvider);
+    final gw = ref.read(fastApiGatewayProvider);
+    final patientId = auth.user?.id ?? '';
+    if (patientId.isEmpty || !gw.isConfigured) return;
+
+    setState(() => _agentSyncing = true);
+    try {
+      final token =
+          ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+      final reminders = await gw.fetchPatientReminders(
+        patientId: patientId,
+        approvedOnly: true,
+        authJwt: token,
+      );
+      final followups = await gw.fetchPatientFollowups(
+        patientId: patientId,
+        approvedOnly: true,
+        authJwt: token,
+      );
+      if (!mounted) return;
+      setState(() {
+        _agentReminders = reminders;
+        _agentFollowups = followups;
+        _agentSyncing = false;
+      });
+      await _showPendingConfirmationPopups(reminders, followups);
+    } catch (_) {
+      if (mounted) setState(() => _agentSyncing = false);
+    }
+  }
+
+  Future<void> _showPendingConfirmationPopups(
+    List<Map<String, dynamic>> reminders,
+    List<Map<String, dynamic>> followups,
+  ) async {
+    for (final r in reminders) {
+      final id = r['id']?.toString() ?? '';
+      if (id.isEmpty || _acknowledgedAgentIds.contains(id) || !mounted) continue;
+      _acknowledgedAgentIds.add(id);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: CedalionColors.darkSurfaceElevated,
+          title: const Text(
+            'Doctor-Approved Medicine Reminder',
+            style: TextStyle(color: CedalionColors.cream, fontSize: 16),
+          ),
+          content: Text(
+            '${r['medication_name'] ?? r['title'] ?? 'Medication'} '
+            '${r['dose'] ?? ''}${r['unit'] ?? ''}\n'
+            'Frequency: ${r['frequency'] ?? 'As directed'}\n'
+            'Time: ${r['time_of_day'] ?? 'To be confirmed'}',
+            style: const TextStyle(color: CedalionColors.cream, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Acknowledge'),
+            ),
+          ],
+        ),
+      );
+    }
+    for (final f in followups) {
+      final id = f['id']?.toString() ?? '';
+      if (id.isEmpty || _acknowledgedAgentIds.contains(id) || !mounted) continue;
+      _acknowledgedAgentIds.add(id);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: CedalionColors.darkSurfaceElevated,
+          title: const Text(
+            'Doctor-Approved Follow-up',
+            style: TextStyle(color: CedalionColors.cream, fontSize: 16),
+          ),
+          content: Text(
+            'Date: ${f['resolved_date'] ?? f['target_date_expression'] ?? 'TBD'}\n'
+            'Details: ${f['checkin_prompt'] ?? f['purpose'] ?? ''}',
+            style: const TextStyle(color: CedalionColors.cream, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Acknowledge'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {

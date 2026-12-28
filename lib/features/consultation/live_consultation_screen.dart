@@ -1650,12 +1650,6 @@ class _LiveConsultationScreenState
     Widget buildPatientSubtitleBar() {
       final hasDoctorMsg =
           roleSubtitleText != null && roleSubtitleText.trim().isNotEmpty;
-      final missingFullIsl = _latestAvatarCmd != null &&
-          (_latestAvatarCmd!.missingTokens.isNotEmpty ||
-              _latestAvatarCmd!.hasFingerspelling ||
-              _latestAvatarCmd!.warnings.any(
-                (w) => w.contains('Full ISL animation unavailable'),
-              ));
       return Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(horizontal: 14),
@@ -1697,17 +1691,6 @@ class _LiveConsultationScreenState
                 height: 1.35,
               ),
             ),
-            if (hasDoctorMsg && missingFullIsl) ...[
-              const SizedBox(height: 4),
-              const Text(
-                'Full ISL animation unavailable for this phrase.',
-                style: TextStyle(
-                  color: CedalionColors.goldAccent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
           ],
         ),
       );
