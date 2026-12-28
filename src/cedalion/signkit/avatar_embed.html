@@ -263,10 +263,20 @@
       state.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       state.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       state.scene.background = new THREE.Color(0x0b1713);
-      const spot = new THREE.SpotLight(0xffffff, 2.2);
-      spot.position.set(0, 5, 5);
-      state.scene.add(spot);
-      state.scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      if (THREE.AmbientLight) {
+        state.scene.add(new THREE.AmbientLight(0xffffff, 0.28));
+      }
+      if (THREE.HemisphereLight) {
+        state.scene.add(new THREE.HemisphereLight(0xfff3e0, 0x12261f, 0.65));
+      }
+      if (THREE.DirectionalLight) {
+        const keyLight = new THREE.DirectionalLight(0xfff8ee, 0.9);
+        keyLight.position.set(1.8, 2.8, 2.4);
+        state.scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0x5eead4, 0.45);
+        rimLight.position.set(-2.0, 1.8, -1.8);
+        state.scene.add(rimLight);
+      }
       // Frame full head, torso, arms, and both hands cleanly with headroom for A-Z signs
       state.camera.position.set(0, 1.33, 2.02);
       state.camera.lookAt(0, 1.25, 0);
@@ -346,7 +356,24 @@
       loader.load(
         `/api/v1/ai/signkit/assets/${id}.glb`,
         (gltf) => {
-          gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
+          gltf.scene.traverse((c) => {
+            if (c.type === "SkinnedMesh") {
+              c.frustumCulled = false;
+              if (c.material) {
+                const mName = (c.material.name || c.name || "").toLowerCase();
+                if (mName.includes("joint") || mName.includes("skin")) {
+                  c.material.color && c.material.color.setHex(0xd9a982);
+                  if (typeof c.material.roughness === "number") c.material.roughness = 0.62;
+                  if (typeof c.material.metalness === "number") c.material.metalness = 0.05;
+                } else {
+                  c.material.color && c.material.color.setHex(id === "xbot" ? 0x3b6e8c : 0x2e7d6e);
+                  if (typeof c.material.roughness === "number") c.material.roughness = 0.58;
+                  if (typeof c.material.metalness === "number") c.material.metalness = 0.12;
+                }
+                c.material.needsUpdate = true;
+              }
+            }
+          });
           state.avatar = gltf.scene;
           captureInitialBoneTransforms(gltf.scene);
           state.scene.add(state.avatar);

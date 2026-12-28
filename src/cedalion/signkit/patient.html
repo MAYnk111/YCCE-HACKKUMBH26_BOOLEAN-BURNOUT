@@ -530,18 +530,20 @@
         ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5],
       ],
     };
-    state.scene.background = new THREE.Color(0x1e293b);
-    const spot = new THREE.SpotLight(0xffffff, 2.2);
-    spot.position.set(0, 5, 5);
-    state.scene.add(spot);
-    state.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    state.scene.background = new THREE.Color(0x0d1d17);
+    if (THREE.AmbientLight) {
+      state.scene.add(new THREE.AmbientLight(0xffffff, 0.28));
+    }
     if (THREE.HemisphereLight) {
-      state.scene.add(new THREE.HemisphereLight(0xfff5e6, 0x1a2e28, 0.9));
+      state.scene.add(new THREE.HemisphereLight(0xfff3e0, 0x12261f, 0.65));
     }
     if (THREE.DirectionalLight) {
-      const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
-      keyLight.position.set(1.5, 2.5, 2.5);
+      const keyLight = new THREE.DirectionalLight(0xfff8ee, 0.9);
+      keyLight.position.set(1.8, 2.8, 2.4);
       state.scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0x5eead4, 0.45);
+      rimLight.position.set(-2.0, 1.8, -1.8);
+      state.scene.add(rimLight);
     }
     state.camera.position.set(0, 1.4, 1.6);
     state.renderer.setSize(Math.max(wrap.clientWidth, 560), Math.max(wrap.clientHeight, 360));
@@ -624,12 +626,14 @@
               if (c.material) {
                 const mName = (c.material.name || c.name || "").toLowerCase();
                 if (mName.includes("joint") || mName.includes("skin")) {
-                  c.material.color && c.material.color.setHex(0xe8be9e);
+                  c.material.color && c.material.color.setHex(0xd9a982);
+                  if (typeof c.material.roughness === "number") c.material.roughness = 0.62;
+                  if (typeof c.material.metalness === "number") c.material.metalness = 0.05;
                 } else {
-                  c.material.color && c.material.color.setHex(0xe6f2ef);
+                  c.material.color && c.material.color.setHex(id === "xbot" ? 0x3b6e8c : 0x2e7d6e);
+                  if (typeof c.material.roughness === "number") c.material.roughness = 0.58;
+                  if (typeof c.material.metalness === "number") c.material.metalness = 0.12;
                 }
-                if (typeof c.material.roughness === "number") c.material.roughness = 0.55;
-                if (typeof c.material.metalness === "number") c.material.metalness = 0.08;
                 c.material.needsUpdate = true;
               }
             }
