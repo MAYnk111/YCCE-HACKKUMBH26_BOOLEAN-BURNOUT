@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from cedalion.api.deps import AppContainer, get_container
 from cedalion.core.security import AuthContext, get_current_user
 
 router = APIRouter(prefix="/assistant", tags=["ai-patient-assistant"])
@@ -82,17 +83,91 @@ async def ai_llm_status() -> dict[str, Any]:
     }
 
 
+class ResponseToISLRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    avatar_id: str = Field(default="ybot", pattern="^(ybot|xbot)$")
+    speed: float = Field(default=0.12, ge=0.05, le=0.50)
+    pause_ms: int = Field(default=600, ge=0, le=2000)
+
+
+def _build_isl_response_payload(
+    container: AppContainer,
+    text: str,
+    *,
+    avatar_id: str = "ybot",
+    speed: float = 0.12,
+    pause_ms: int = 600,
+) -> dict[str, Any]:
+    """Reusable response-to-ISL planner using existing TextToISLConverter + SignKitAdapter.
+
+    Honest fallback: only real Sign-Kit assets are animated; unsupported glosses are
+    marked `available=False` (caption-only) and never substituted with fake gestures.
+    """
+    conv = container.text_to_isl.convert(text)
+    plan = container.signkit_adapter.build_playback_plan(
+        conv.glosses,
+        caption_text=conv.high_contrast_caption or text,
+        non_manual_cues=conv.non_manual_cues,
+        avatar_id=avatar_id,
+        speed=speed,
+        pause_ms=pause_ms,
+    )
+    plan_dict = plan.model_dump(mode="json")
+    steps = plan_dict.get("steps") or []
+    animated = sum(1 for s in steps if s.get("available"))
+    caption_only = len(steps) - animated
+    return {
+        "glosses": list(conv.glosses),
+        "non_manual_cues": list(conv.non_manual_cues),
+        "caption_text": plan_dict.get("caption_text") or text,
+        "animated_count": animated,
+        "caption_only_count": caption_only,
+        "total_steps": len(steps),
+        "coverage_ratio": round(animated / len(steps), 4) if steps else 0.0,
+        "expert_validated_count": int(plan_dict.get("expert_validated_animated_count") or 0),
+        "honest_notice": (
+            f"Sign-Kit word animation available for {animated}/{len(steps)} gloss(es); "
+            "unsupported glosses render as captions only (no invented signs)."
+        ),
+        "playback_plan": plan_dict,
+    }
+
+
+@router.post("/response-to-isl", summary="Convert an AI assistant English response into a Sign-Kit ISL playback plan")
+async def response_to_isl_endpoint(
+    payload: ResponseToISLRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _build_isl_response_payload(
+        container,
+        payload.text,
+        avatar_id=payload.avatar_id,
+        speed=payload.speed,
+        pause_ms=payload.pause_ms,
+    )
+
+
 @router.post("/sessions", summary="Start or resume an AI Patient Assistant intake consultation")
 async def start_ai_session(
     payload: StartAISessionRequest,
+    container: AppContainer = Depends(get_container),
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return _get_engine().store.create_session(
+    sess = _get_engine().store.create_session(
         patient_id=payload.patient_id,
         session_id=payload.session_id,
         consent_mic=payload.consent_mic,
         consent_cam=payload.consent_cam,
     )
+    last_a = next((m for m in reversed(sess.get("messages") or []) if m.get("role") == "assistant"), None)
+    if last_a:
+        isl = _build_isl_response_payload(container, last_a["text"])
+        last_a["isl_glosses"] = isl["glosses"]
+        last_a["isl_coverage_ratio"] = isl["coverage_ratio"]
+        _get_engine().store.save_session_state(sess)
+        sess["isl_plan"] = isl
+    return sess
 
 
 @router.get("/sessions/{session_id}", summary="Inspect an AI consultation session")
@@ -110,16 +185,29 @@ async def get_ai_session(
 async def send_ai_message(
     session_id: str,
     payload: AIMessageRequest,
+    container: AppContainer = Depends(get_container),
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     try:
-        return await _get_engine().process_patient_turn(
+        res = await _get_engine().process_patient_turn(
             session_id,
             text=payload.text,
             input_mode=payload.input_mode,
             source_keywords=payload.source_keywords,
             use_llm=payload.use_llm,
         )
+        isl = _build_isl_response_payload(container, res["reply"])
+        res["isl_plan"] = isl
+        # Persist ISL gloss sequence into the shared session transcript for AI Doctor monitor
+        sess = _get_engine().store.get_session(session_id)
+        if sess and sess.get("messages"):
+            for m in reversed(sess["messages"]):
+                if m.get("role") == "assistant":
+                    m["isl_glosses"] = isl["glosses"]
+                    m["isl_coverage_ratio"] = isl["coverage_ratio"]
+                    break
+            _get_engine().store.save_session_state(sess)
+        return res
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

@@ -56,6 +56,12 @@
       animation: ring-pulse 1.1s infinite ease-in-out;
     }
     @keyframes ring-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52,211,153,0.6); } 50% { transform: scale(1.08); box-shadow: 0 0 0 26px rgba(52,211,153,0); } }
+    .avatar-wrap { width: 100%; height: 290px; background: #0d1d17; border: 2px solid var(--border); border-radius: 10px; overflow: hidden; position: relative; }
+    .subtitle-box { background: #000; border: 2px solid #fff; border-radius: 8px; padding: 10px 12px; }
+    .subtitle-text { font-size: 1.15rem; font-weight: 700; color: #fff; margin: 0 0 6px 0; }
+    .gloss-pill { padding: 3px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; background: #1e293b; border: 1px solid #475569; }
+    .gloss-pill.active { background: #fde047; color: #000; border-color: #fde047; }
+    .gloss-pill.missing { border-style: dashed; border-color: #f59e0b; color: #fde68a; }
     .emergency { background: #450a0a; border: 2px solid #ef4444; color: #fecaca; padding: 9px; border-radius: 8px; display: none; font-weight: 700; }
   </style>
 </head>
@@ -143,15 +149,29 @@
     <!-- Right Column: AI Conversation & Memo Review -->
     <section class="panel">
       <div class="row" style="justify-content:space-between;">
-        <strong style="color:var(--accent);">Live AI Intake Conversation</strong>
+        <strong style="color:var(--accent);">AI Signing Avatar Response (ISL)</strong>
         <div class="row">
           <label class="meta"><input id="chk-use-llm" type="checkbox" checked style="width:auto;" /> Use Qwen/Gemini LLM</label>
-          <label class="meta"><input id="chk-tts" type="checkbox" checked style="width:auto;" /> Speak AI replies</label>
+          <label class="meta"><input id="chk-tts" type="checkbox" style="width:auto;" /> Optional TTS (off by default)</label>
           <span class="badge" id="provider-badge">LLM: checking...</span>
         </div>
       </div>
       <div id="emergency-banner" class="emergency"></div>
-      <div id="chat-log" class="chat-log">
+      <div class="avatar-wrap" id="isl-avatar-wrap"></div>
+      <div class="row" style="justify-content:space-between;">
+        <span class="meta" id="isl-avatar-status">Loading Sign-Kit 3D Avatar (ybot.glb)...</span>
+        <div class="row">
+          <button id="btn-isl-pause" class="secondary" disabled>Pause</button>
+          <button id="btn-isl-resume" class="secondary" disabled>Resume</button>
+          <button id="btn-isl-replay" class="secondary" disabled>Replay</button>
+        </div>
+      </div>
+      <div class="subtitle-box" aria-live="polite">
+        <p class="subtitle-text" id="isl-subtitle">AI response subtitles and ISL signs will appear here.</p>
+        <div class="chip-strip" id="isl-gloss-strip"></div>
+        <div class="meta" id="isl-coverage-note" style="margin-top:4px;">Honest coverage: only real Sign-Kit word animations play; unsupported words show as captions only.</div>
+      </div>
+      <div id="chat-log" class="chat-log" style="max-height:170px;">
         <div class="meta">Start an AI call or accept an incoming call to begin.</div>
       </div>
       <div class="row">
@@ -169,6 +189,8 @@
     </section>
   </div>
 
+  <script src="/api/v1/ai/signkit/vendor/three.min.js"></script>
+  <script src="/api/v1/ai/signkit/vendor/GLTFLoader.js"></script>
   <script>
     const VOCAB = [
       "cold","cough","doctor","fever","food","head","headache","hello",
@@ -245,7 +267,209 @@
       if (navigator.vibrate) navigator.vibrate(0);
     }
 
+    // --- 3D Sign-Kit ISL Avatar Player (Primary AI Response Output) ---
+    const avatarWrap = document.getElementById("isl-avatar-wrap");
+    const avatarStatusEl = document.getElementById("isl-avatar-status");
+    const islSubtitleEl = document.getElementById("isl-subtitle");
+    const islGlossStripEl = document.getElementById("isl-gloss-strip");
+    const islCoverageEl = document.getElementById("isl-coverage-note");
+    const btnIslPause = document.getElementById("btn-isl-pause");
+    const btnIslResume = document.getElementById("btn-isl-resume");
+    const btnIslReplay = document.getElementById("btn-isl-replay");
+
+    const islState = {
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(30, Math.max(avatarWrap.clientWidth, 500) / Math.max(avatarWrap.clientHeight, 290), 0.1, 1000),
+      renderer: new THREE.WebGLRenderer({ antialias: true }),
+      avatar: null,
+      initialBones: new Map(),
+      queue: [],
+      running: false,
+      paused: false,
+      waitingPause: false,
+      pauseTimer: null,
+      genId: 0,
+      speed: 0.12,
+      pauseMs: 600,
+      lastIsl: null,
+      neutralPose: [
+        ["mixamorigNeck", "rotation", "x", Math.PI / 12],
+        ["mixamorigLeftArm", "rotation", "z", -Math.PI / 3],
+        ["mixamorigLeftForeArm", "rotation", "y", -Math.PI / 1.5],
+        ["mixamorigRightArm", "rotation", "z", Math.PI / 3],
+        ["mixamorigRightForeArm", "rotation", "y", Math.PI / 1.5],
+      ],
+    };
+    islState.scene.background = new THREE.Color(0x0d1d17);
+    if (THREE.AmbientLight) islState.scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+    if (THREE.HemisphereLight) islState.scene.add(new THREE.HemisphereLight(0xfff3e0, 0x12261f, 0.65));
+    if (THREE.DirectionalLight) {
+      const kl = new THREE.DirectionalLight(0xfff8ee, 0.9); kl.position.set(1.8, 2.8, 2.4); islState.scene.add(kl);
+      const rl = new THREE.DirectionalLight(0x5eead4, 0.45); rl.position.set(-2.0, 1.8, -1.8); islState.scene.add(rl);
+    }
+    islState.camera.position.set(0, 1.4, 1.6);
+    islState.renderer.setSize(Math.max(avatarWrap.clientWidth, 500), Math.max(avatarWrap.clientHeight, 290));
+    avatarWrap.appendChild(islState.renderer.domElement);
+
+    function applyNeutralIslPose() {
+      if (!islState.avatar) return;
+      for (const [obj, t] of islState.initialBones.entries()) {
+        obj.position.set(t.px, t.py, t.pz);
+        obj.quaternion.set(t.qx, t.qy, t.qz, t.qw);
+        obj.scale.set(t.sx, t.sy, t.sz);
+      }
+      islState.neutralPose.forEach(([b, a, x, v]) => {
+        const o = islState.avatar.getObjectByName(b);
+        if (o && o[a] && typeof o[a][x] === "number") o[a][x] = v;
+      });
+      islState.renderer.render(islState.scene, islState.camera);
+    }
+
+    function stopIslPlayback() {
+      if (islState.pauseTimer) { clearTimeout(islState.pauseTimer); islState.pauseTimer = null; }
+      islState.genId += 1;
+      islState.queue = [];
+      islState.running = false;
+      islState.paused = false;
+      islState.waitingPause = false;
+      applyNeutralIslPose();
+    }
+
+    function highlightIslGloss(idx) {
+      islGlossStripEl.querySelectorAll(".gloss-pill").forEach((el, i) => el.classList.toggle("active", i === idx));
+    }
+
+    function tickIsl(expectedGen) {
+      if (!islState.running || islState.paused || expectedGen !== islState.genId) return;
+      if (islState.queue.length === 0) {
+        islState.running = false;
+        btnIslPause.disabled = true;
+        btnIslResume.disabled = true;
+        highlightIslGloss(-1);
+        applyNeutralIslPose();
+        avatarStatusEl.textContent = "ISL sequence complete (press Replay to watch again).";
+        return;
+      }
+      requestAnimationFrame(() => tickIsl(expectedGen));
+      if (islState.waitingPause) { islState.renderer.render(islState.scene, islState.camera); return; }
+      const item = islState.queue[0];
+      if (item && item.type === "marker") {
+        highlightIslGloss(item.index);
+        avatarStatusEl.textContent = item.available
+          ? `Signing: ${item.gloss} (Sign-Kit word anim)`
+          : `Caption only: ${item.gloss} (sign animation unavailable)`;
+        islState.queue.shift();
+        return;
+      }
+      if (item && item.type === "neutral_reset") {
+        applyNeutralIslPose();
+        islState.queue.shift();
+        return;
+      }
+      if (item && item.type === "pause") {
+        islState.waitingPause = true;
+        islState.queue.shift();
+        islState.pauseTimer = setTimeout(() => { if (expectedGen === islState.genId) islState.waitingPause = false; }, item.ms || islState.pauseMs);
+        islState.renderer.render(islState.scene, islState.camera);
+        return;
+      }
+      if (item && item.length > 0 && islState.avatar) {
+        for (let i = 0; i < item.length;) {
+          const [b, a, x, lim, sign] = item[i];
+          const o = islState.avatar.getObjectByName(b);
+          if (!o || !o[a]) { item.splice(i, 1); continue; }
+          if (sign === "+" && o[a][x] < lim) { o[a][x] = Math.min(o[a][x] + islState.speed, lim); i++; }
+          else if (sign === "-" && o[a][x] > lim) { o[a][x] = Math.max(o[a][x] - islState.speed, lim); i++; }
+          else { item.splice(i, 1); }
+        }
+      } else {
+        islState.waitingPause = true;
+        islState.queue.shift();
+        islState.pauseTimer = setTimeout(() => { if (expectedGen === islState.genId) islState.waitingPause = false; }, islState.pauseMs);
+      }
+      islState.renderer.render(islState.scene, islState.camera);
+    }
+
+    function playIslResponse(isl) {
+      if (!isl || !isl.playback_plan) return;
+      islState.lastIsl = isl;
+      const plan = isl.playback_plan;
+      stopIslPlayback();
+      islSubtitleEl.textContent = isl.caption_text || plan.caption_text || "";
+      islCoverageEl.textContent = isl.honest_notice || `Animated ${isl.animated_count || 0} / ${isl.total_steps || 0} steps.`;
+      islGlossStripEl.innerHTML = "";
+      (plan.steps || []).forEach((step, idx) => {
+        const pill = document.createElement("span");
+        pill.className = "gloss-pill" + (step.available ? "" : " missing");
+        pill.textContent = step.available ? `${step.gloss} (Anim)` : `${step.gloss} (Caption)`;
+        islGlossStripEl.appendChild(pill);
+        islState.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: Boolean(step.available) });
+        if (step.available && step.keyframes && step.keyframes.length > 0) {
+          step.keyframes.forEach((ph) => { islState.queue.push(ph.map((c) => [...c])); islState.queue.push({ type: "pause", ms: 80 }); });
+          if (step.reset_neutral_after) islState.queue.push({ type: "neutral_reset" });
+          islState.queue.push({ type: "pause", ms: step.pause_after_ms ?? islState.pauseMs });
+        } else {
+          islState.queue.push({ type: "pause", ms: 650 });
+        }
+      });
+      islState.running = true;
+      btnIslPause.disabled = false;
+      btnIslResume.disabled = true;
+      btnIslReplay.disabled = false;
+      tickIsl(islState.genId);
+    }
+
+    new THREE.GLTFLoader().load(
+      "/api/v1/ai/signkit/assets/ybot.glb",
+      (gltf) => {
+        gltf.scene.traverse((c) => {
+          if (c.type === "SkinnedMesh") {
+            c.frustumCulled = false;
+            if (c.material) {
+              const mn = (c.material.name || c.name || "").toLowerCase();
+              c.material.color && c.material.color.setHex(mn.includes("joint") || mn.includes("skin") ? 0xd9a982 : 0x2e7d6e);
+              c.material.needsUpdate = true;
+            }
+          }
+        });
+        islState.avatar = gltf.scene;
+        islState.initialBones.clear();
+        gltf.scene.traverse((o) => {
+          if (o.isBone || (o.name && o.name.startsWith("mixamorig"))) {
+            islState.initialBones.set(o, {
+              px: o.position.x, py: o.position.y, pz: o.position.z,
+              qx: o.quaternion.x, qy: o.quaternion.y, qz: o.quaternion.z, qw: o.quaternion.w,
+              sx: o.scale.x, sy: o.scale.y, sz: o.scale.z,
+            });
+          }
+        });
+        islState.scene.add(gltf.scene);
+        applyNeutralIslPose();
+        avatarStatusEl.textContent = "Sign-Kit 3D Avatar ready (ISL primary response mode; TTS off by default).";
+      },
+      undefined,
+      (err) => { avatarStatusEl.textContent = `Avatar unavailable (subtitles still active): ${err}`; }
+    );
+
+    btnIslPause.addEventListener("click", () => {
+      islState.paused = true;
+      btnIslPause.disabled = true;
+      btnIslResume.disabled = false;
+      avatarStatusEl.textContent = "Paused.";
+    });
+    btnIslResume.addEventListener("click", () => {
+      if (!islState.running) return;
+      islState.paused = false;
+      btnIslPause.disabled = false;
+      btnIslResume.disabled = true;
+      tickIsl(islState.genId);
+    });
+    btnIslReplay.addEventListener("click", () => {
+      if (islState.lastIsl) playIslResponse(islState.lastIsl);
+    });
+
     function speak(text) {
+      // Optional only; checkbox is UNCHECKED by default so AI replies via ISL avatar, not voice!
       if (!document.getElementById("chk-tts").checked || !("speechSynthesis" in window)) return;
       try {
         window.speechSynthesis.cancel();
@@ -409,7 +633,10 @@
         if (m.role === "assistant") lastDoctorQuestion = m.text;
       });
       const lastA = (sess.messages || []).filter((m) => m.role === "assistant").pop();
-      if (lastA) speak(lastA.text);
+      if (lastA) {
+        if (sess.isl_plan) playIslResponse(sess.isl_plan);
+        speak(lastA.text);
+      }
       renderChips();
       refreshLlmBadge();
     }
@@ -437,6 +664,10 @@
         em.textContent = "URGENT: " + data.reply;
       }
       appendChat("assistant", data.reply, `${data.provider} · ${data.latency_ms} ms`);
+      avatarStatusEl.textContent = "Preparing ISL sign sequence...";
+      if (data.isl_plan) {
+        playIslResponse(data.isl_plan);
+      }
       speak(data.reply);
       refreshLlmBadge();
     }

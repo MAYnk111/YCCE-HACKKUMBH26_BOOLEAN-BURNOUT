@@ -74,6 +74,7 @@
 
       <div class="box">
         <strong>Active LLM Provider &amp; Latency</strong>
+        <div class="meta" style="margin-top:4px;">ISL Output: Sign-Kit 3D Avatar (<code>ybot.glb</code>) · Honest caption fallback for unsupported signs</div>
         <div id="llm-info" class="meta" style="margin-top:6px;">Checking local Qwen2.5-3B-Instruct &amp; Gemini...</div>
         <div id="last-provider-info" style="margin-top:6px;font-weight:700;color:#6ee7b7;">Last response: —</div>
       </div>
@@ -150,8 +151,11 @@
           const div = document.createElement("div");
           div.className = "msg " + m.role;
           const kwStr = (m.source_keywords && m.source_keywords.length) ? ` | keywords=[${m.source_keywords.join(" → ")}]` : "";
+          const islStr = (m.role === "assistant" && Array.isArray(m.isl_glosses) && m.isl_glosses.length)
+            ? ` | ISL=[${m.isl_glosses.join(" ")}] (${Math.round((m.isl_coverage_ratio || 0) * 100)}% anim)`
+            : "";
           const tag = m.role === "assistant"
-            ? `AI (${m.provider || "intake"} · ${m.latency_ms ?? 0} ms · stage=${m.stage || "—"})`
+            ? `AI (${m.provider || "intake"} · ${m.latency_ms ?? 0} ms · stage=${m.stage || "—"}${islStr})`
             : `Patient (${m.input_mode || "text"}${kwStr})`;
           div.innerHTML = `<div class="meta" style="margin-bottom:2px;">${tag}</div>`;
           const body = document.createElement("div");
