@@ -589,6 +589,7 @@ class QwenLocalExtractor(BaseConsultationExtractor):
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
         patient_id: str,
+        **kwargs: Any,
     ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         import json
         import torch
@@ -651,10 +652,11 @@ class RoutedConsultationExtractor(BaseConsultationExtractor):
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
         patient_id: str,
+        **kwargs: Any,
     ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         try:
-            return self.primary.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id)
+            return self.primary.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id, **kwargs)
         except Exception as exc:
             if not self.backup_enabled or not _is_failover_eligible_error(exc):
                 raise
-            return self.backup.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id)
+            return self.backup.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id, **kwargs)
