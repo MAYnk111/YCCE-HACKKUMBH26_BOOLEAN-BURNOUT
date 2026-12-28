@@ -47,6 +47,10 @@ class Settings(BaseSettings):
 
     # Authentication integration (Firebase Admin SDK + Supabase JWT)
     auth_mode: Literal["disabled", "optional", "required"] = "disabled"
+
+    def model_post_init(self, __context: object) -> None:
+        if self.env == "prod" and self.auth_mode == "disabled":
+            raise ValueError("CEDALION_AUTH_MODE cannot be 'disabled' when CEDALION_ENV=prod.")
     # Temporary demo fallback flag (CEDALION_DEMO_RECOGNITION). Disabled by default.
     demo_recognition: bool = False
     firebase_project_id: str | None = None
