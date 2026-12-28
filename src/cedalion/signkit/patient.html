@@ -535,6 +535,14 @@
     spot.position.set(0, 5, 5);
     state.scene.add(spot);
     state.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    if (THREE.HemisphereLight) {
+      state.scene.add(new THREE.HemisphereLight(0xfff5e6, 0x1a2e28, 0.9));
+    }
+    if (THREE.DirectionalLight) {
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      keyLight.position.set(1.5, 2.5, 2.5);
+      state.scene.add(keyLight);
+    }
     state.camera.position.set(0, 1.4, 1.6);
     state.renderer.setSize(Math.max(wrap.clientWidth, 560), Math.max(wrap.clientHeight, 360));
     wrap.appendChild(state.renderer.domElement);
@@ -610,7 +618,22 @@
       new THREE.GLTFLoader().load(
         `/api/v1/ai/signkit/assets/${avatarId}.glb`,
         (gltf) => {
-          gltf.scene.traverse((c) => { if (c.type === "SkinnedMesh") c.frustumCulled = false; });
+          gltf.scene.traverse((c) => {
+            if (c.type === "SkinnedMesh") {
+              c.frustumCulled = false;
+              if (c.material) {
+                const mName = (c.material.name || c.name || "").toLowerCase();
+                if (mName.includes("joint") || mName.includes("skin")) {
+                  c.material.color && c.material.color.setHex(0xe8be9e);
+                } else {
+                  c.material.color && c.material.color.setHex(0xe6f2ef);
+                }
+                if (typeof c.material.roughness === "number") c.material.roughness = 0.55;
+                if (typeof c.material.metalness === "number") c.material.metalness = 0.08;
+                c.material.needsUpdate = true;
+              }
+            }
+          });
           state.avatar = gltf.scene;
           captureInitialBoneTransforms(gltf.scene);
           state.scene.add(state.avatar);
