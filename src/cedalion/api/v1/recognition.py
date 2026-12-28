@@ -326,3 +326,117 @@ async def isl_t5_translate_endpoint(payload: dict[str, object]) -> dict[str, obj
         "t5_result": asdict(t5_res),
         "clinical_message": asdict(msg),
     }
+
+
+_sign_ds_adapter: Any = None
+
+
+def _get_sign_ds_adapter() -> Any:
+    global _sign_ds_adapter
+    if _sign_ds_adapter is None:
+        from cedalion.ml.sign_ds_adapter import SignDSAdapter
+
+        _sign_ds_adapter = SignDSAdapter()
+    return _sign_ds_adapter
+
+
+class SignDSLandmarksRequest(BaseModel):
+    frames: list[LandmarkFrame] = Field(min_length=1, max_length=1500)
+    threshold: float = Field(default=0.45, ge=0.0, le=1.0)
+    top_k: int = Field(default=5, ge=1, le=24)
+
+
+@router.get(
+    "/sign-ds/status",
+    summary="Return readiness and metadata for the selectable sign_ds isolated-sign model",
+)
+async def sign_ds_status_endpoint() -> dict[str, Any]:
+    return _get_sign_ds_adapter().status_summary()
+
+
+@router.post(
+    "/sign-ds",
+    summary="Recognize isolated patient ISL keyword from LandmarkFrames using sign_ds_isolated_p1_to_p2.pt",
+)
+async def sign_ds_landmarks_endpoint(
+    payload: SignDSLandmarksRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    adapter = _get_sign_ds_adapter()
+    result = adapter.predict_frames(
+        payload.frames,
+        threshold=payload.threshold,
+        top_k=payload.top_k,
+    )
+    return result.to_dict()
+
+
+@router.post(
+    "/sign-ds/video",
+    summary="Decode patient ISL video/webcam clip -> MediaPipe Holistic -> (T,654) -> sign_ds isolated-sign keyword",
+)
+async def sign_ds_video_endpoint(
+    video: UploadFile = File(...),
+    threshold: float = Form(default=0.45),
+    top_k: int = Form(default=5),
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    raw_bytes = await video.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=422, detail="Uploaded video file is empty.")
+
+    mp_model = container.landmark_processor._model_path  # noqa: SLF001
+    if not container.landmark_processor.is_mediapipe_ready or mp_model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="MediaPipe HolisticLandmarker model bundle is not available on server.",
+        )
+
+    suffix = Path(video.filename or "clip.mp4").suffix or ".mp4"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(raw_bytes)
+            tmp_path = Path(tmp.name)
+
+        cap = cv2.VideoCapture(str(tmp_path))
+        if not cap.isOpened():
+            cap.release()
+            raise HTTPException(status_code=422, detail="Uploaded video could not be decoded by OpenCV.")
+
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+        if fps <= 1.0 or fps > 240.0:
+            fps = 25.0
+        frames: list[LandmarkFrame] = []
+        with MediaPipeHolisticExtractor(mp_model, video_mode=False) as extractor:
+            idx = 0
+            while len(frames) < 600:
+                ok, bgr = cap.read()
+                if not ok:
+                    break
+                ts_ms = int(round((idx * 1000.0) / fps))
+                frames.append(extractor.process_bgr_frame(bgr, frame_index=idx, timestamp_ms=ts_ms))
+                idx += 1
+        cap.release()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("sign_ds video landmark extraction failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Video extraction unavailable: {exc}") from exc
+    finally:
+        if tmp_path is not None and tmp_path.is_file():
+            tmp_path.unlink(missing_ok=True)
+
+    if not frames:
+        raise HTTPException(status_code=422, detail="Uploaded video contained zero decodable frames.")
+
+    clamped_thresh = max(0.0, min(float(threshold), 1.0))
+    clamped_topk = max(1, min(int(top_k), 24))
+    adapter = _get_sign_ds_adapter()
+    result = adapter.predict_frames(
+        frames,
+        threshold=clamped_thresh,
+        top_k=clamped_topk,
+    )
+    return result.to_dict()
