@@ -8,11 +8,12 @@ Supports optional asynchronous LLM refinement ONLY for ambiguous/unsupported seq
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 logger = logging.getLogger(__name__)
 
@@ -128,12 +129,17 @@ class ContextCompositionResult:
     sentence: str
     ambiguous: bool
     needs_confirmation: bool
-    method: str  # "rule" | "llm_refined" | "clarification_required"
+    method: str  # "rule" | "llm" | "clarification_required"
+    composition_method: str = "rule"  # explicit alias: "rule" | "llm" | "clarification_required"
     clarification_prompt: str | None = None
     warnings: list[str] = field(default_factory=list)
     latency_ms: float = 0.0
     llm_used: bool = False
     llm_provider: str | None = None
+    llm_cache_hit: bool = False
+
+    def __post_init__(self) -> None:
+        self.composition_method = self.method
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -551,44 +557,177 @@ def compose_with_context(
     return res
 
 
+_LLM_CACHE: dict[tuple[tuple[str, ...], str, str, str], tuple[str, str, bool]] = {}
+_QWEN_CACHE_MODEL: dict[str, Any] = {}
+
+
+def clear_llm_compose_cache() -> None:
+    """Clear the deduplication cache (used in tests or session reset)."""
+    _LLM_CACHE.clear()
+
+
+def _build_llm_prompt(
+    result: ContextCompositionResult,
+    conversation_context: str = "",
+) -> str:
+    return (
+        "You are assisting a deaf/hard-of-hearing patient communicating with a doctor via Indian Sign Language keywords.\n"
+        "Convert the ordered patient-confirmed keywords into ONE short, faithful English sentence.\n"
+        "STRICT SAFETY RULES:\n"
+        "- NEVER invent symptoms, durations, times of day, medications, or dosages.\n"
+        "- Do NOT assume HEAD means headache unless context explicitly confirms it.\n"
+        "- Preserve negation (NO) and exact keyword order.\n"
+        "- If the sequence is medically ambiguous or incomplete, respond with a brief clarification question ending in '?'.\n"
+        f"- Doctor question context: {result.context} ({result.doctor_question or 'none'})\n"
+        f"- Conversation context: {conversation_context or 'none'}\n"
+        f"- Ordered keywords: {', '.join(result.source_keywords)}\n"
+        "Return ONLY the single English sentence or clarification question."
+    )
+
+
+def _call_qwen_local_sync(prompt: str, max_new_tokens: int = 80) -> tuple[str, str]:
+    """Run local Qwen2.5-3B-Instruct (kuru_backend weights) synchronously for thread offload."""
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from cedalion.agents.config import AgentSettings
+
+    settings = AgentSettings()
+    model_dir = settings.qwen_model_path
+    if not model_dir.is_dir():
+        raise FileNotFoundError(f"Local Qwen directory not found: {model_dir}")
+
+    key = str(model_dir)
+    if key not in _QWEN_CACHE_MODEL:
+        tok = AutoTokenizer.from_pretrained(key, local_files_only=True)
+        mdl = AutoModelForCausalLM.from_pretrained(
+            key,
+            local_files_only=True,
+            dtype=torch.float16,
+            device_map="auto",
+        ).eval()
+        _QWEN_CACHE_MODEL[key] = (tok, mdl)
+
+    tok, mdl = _QWEN_CACHE_MODEL[key]
+    msgs = [{"role": "user", "content": prompt}]
+    text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    inputs = tok([text], return_tensors="pt").to(mdl.device)
+    with torch.no_grad():
+        out_ids = mdl.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+    raw = tok.decode(out_ids[0][inputs.input_ids.shape[1] :], skip_special_tokens=True).strip()
+    return raw, f"qwen_local:{model_dir.name}"
+
+
+def _call_gemini_fallback_sync(prompt: str) -> tuple[str, str]:
+    """Fallback to Gemini only if local Qwen is unavailable or fails."""
+    from google import genai
+    from cedalion.agents.config import AgentSettings
+
+    settings = AgentSettings()
+    if not settings.google_api_key:
+        raise RuntimeError("GOOGLE_API_KEY not configured for Gemini fallback.")
+    client = genai.Client(api_key=settings.google_api_key)
+    resp = client.models.generate_content(model=settings.llm_model, contents=prompt)
+    return (resp.text or "").strip(), f"gemini:{settings.llm_model}"
+
+
 async def refine_sentence_optional_async(
     result: ContextCompositionResult,
+    *,
+    conversation_context: str = "",
+    timeout_seconds: float = 15.0,
+    llm_caller: Callable[[str], Awaitable[tuple[str, str]]] | None = None,
 ) -> ContextCompositionResult:
-    """Optionally refine ONLY ambiguous sequences using the existing LLM router.
+    """Optionally refine ONLY ambiguous/unmatched sequences using Qwen-first -> Gemini fallback.
 
-    Never called for ordinary rule-matched phrases or individual keywords.
-    Strictly preserves source keywords and refuses to invent medical details.
+    - Never called for rule-matched phrases or individual keywords.
+    - Deduplicates repeated requests for the exact same (keywords, context, doctor_question, conversation_context).
+    - Runs off the event loop with a timeout so live recognition never freezes.
+    - Preserves original `source_keywords` and `confidences`.
     """
     if not result.ambiguous or not result.source_keywords:
         return result
 
-    t0 = time.perf_counter()
-    try:
-        from cedalion.agents.llm import get_llm_router
+    cache_key = (
+        tuple(result.source_keywords),
+        result.context,
+        result.doctor_question.strip().lower(),
+        conversation_context.strip().lower(),
+    )
+    if cache_key in _LLM_CACHE:
+        cached_text, cached_provider, cached_is_question = _LLM_CACHE[cache_key]
+        result.llm_used = True
+        result.llm_provider = cached_provider
+        result.llm_cache_hit = True
+        if cached_is_question:
+            result.sentence = ""
+            result.ambiguous = True
+            result.method = "clarification_required"
+            result.composition_method = "clarification_required"
+            result.clarification_prompt = cached_text
+        else:
+            result.sentence = cached_text
+            result.ambiguous = False
+            result.method = "llm"
+            result.composition_method = "llm"
+        result.warnings.append("Served from deduplicated LLM composition cache.")
+        return result
 
-        router = get_llm_router()
-        prompt = (
-            "Convert these patient-confirmed ISL sign keywords into ONE short, faithful English sentence. "
-            "RULES:\n"
-            "- Never invent symptoms, durations, times of day, medications, or dosages.\n"
-            "- If a word is ambiguous (like HEAD vs headache), ask a brief clarification question instead.\n"
-            f"- Doctor question context: {result.context} ({result.doctor_question or 'none'})\n"
-            f"- Keywords in order: {', '.join(result.source_keywords)}\n"
-            "Return ONLY the single sentence or clarification question."
+    t0 = time.perf_counter()
+    prompt = _build_llm_prompt(result, conversation_context=conversation_context)
+    refined = ""
+    provider = ""
+    try:
+        if llm_caller is not None:
+            refined, provider = await asyncio.wait_for(llm_caller(prompt), timeout=timeout_seconds)
+        else:
+            # Prefer local Qwen first to reduce network latency; fallback to Gemini only on failure
+            try:
+                refined, provider = await asyncio.wait_for(
+                    asyncio.to_thread(_call_qwen_local_sync, prompt),
+                    timeout=timeout_seconds,
+                )
+            except Exception as qwen_exc:  # noqa: BLE001
+                logger.info("Local Qwen unavailable for sentence compose (%s); trying Gemini fallback.", qwen_exc)
+                refined, provider = await asyncio.wait_for(
+                    asyncio.to_thread(_call_gemini_fallback_sync, prompt),
+                    timeout=timeout_seconds,
+                )
+
+        cleaned = refined.strip().strip('"').strip("'").strip()
+        if not cleaned or len(cleaned) > 220:
+            raise ValueError("LLM returned empty or overly long sentence.")
+
+        is_question = cleaned.endswith("?") or any(
+            tok in cleaned.lower() for tok in ("clarify", "could you confirm", "did you mean", "unclear")
         )
-        llm_out = await router.generate_text(prompt)
-        refined = (llm_out.text if hasattr(llm_out, "text") else str(llm_out)).strip()
-        if refined:
-            result.sentence = refined
-            result.method = "llm_refined"
-            result.llm_used = True
-            result.llm_provider = getattr(llm_out, "provider", "routed_llm")
+        _LLM_CACHE[cache_key] = (cleaned, provider, is_question)
+        result.llm_used = True
+        result.llm_provider = provider
+        if is_question:
+            result.sentence = ""
+            result.ambiguous = True
+            result.method = "clarification_required"
+            result.composition_method = "clarification_required"
+            result.clarification_prompt = cleaned
+            result.warnings.append("LLM requested patient clarification instead of guessing.")
+        else:
+            result.sentence = cleaned
+            result.ambiguous = False
+            result.method = "llm"
+            result.composition_method = "llm"
             result.warnings.append(
-                "Refined asynchronously via LLM fallback; doctor should inspect source keywords."
+                f"Generated via {provider}; doctor should inspect source keywords."
             )
+    except asyncio.TimeoutError:
+        logger.warning("Optional LLM sentence composition timed out after %.1fs", timeout_seconds)
+        result.method = "clarification_required"
+        result.composition_method = "clarification_required"
+        result.warnings.append(f"LLM fallback timed out ({timeout_seconds:.0f}s); please clarify or confirm keywords.")
     except Exception as exc:  # noqa: BLE001
         logger.debug("Optional LLM sentence refinement skipped cleanly: %s", exc)
-        result.warnings.append("Optional LLM refinement unavailable; keeping rule-based clarification.")
+        result.method = "clarification_required"
+        result.composition_method = "clarification_required"
+        result.warnings.append("LLM fallback unavailable; keeping rule-based clarification.")
     finally:
         result.latency_ms = round(result.latency_ms + (time.perf_counter() - t0) * 1000.0, 2)
     return result

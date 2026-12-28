@@ -64,3 +64,87 @@ def test_low_confidence_and_unsupported_patterns() -> None:
     assert low.sentence == ""
     assert low.source_keywords == ["FEVER"]
     assert len(UNSUPPORTED_PATTERNS) >= 4
+
+
+def test_hybrid_llm_fallback_dedup_timeout_failure_and_ambiguity() -> None:
+    import asyncio
+    from cedalion.language.context_sentence_composer import (
+        clear_llm_compose_cache,
+        refine_sentence_optional_async,
+    )
+
+    clear_llm_compose_cache()
+
+    async def _run_all() -> None:
+        # 1. Rule-matched sequence must NOT call LLM
+        calls = 0
+
+        async def ok_llm(_prompt: str) -> tuple[str, str]:
+            nonlocal calls
+            calls += 1
+            return "I have a low fever starting tomorrow.", "qwen_local:Qwen2.5-3B-Instruct"
+
+        rule_res = compose_with_context(["FEVER", "HEADACHE", "TODAY"])
+        assert rule_res.composition_method == "rule"
+        rule_after = await refine_sentence_optional_async(rule_res, llm_caller=ok_llm)
+        assert rule_after.composition_method == "rule"
+        assert calls == 0
+
+        # 2. Unmatched sequence invokes LLM and preserves source_keywords & confidences
+        unmatched = compose_with_context(["SLEEP", "DOCTOR"], confidences=[0.88, 0.91])
+        assert unmatched.ambiguous is True
+        llm_res = await refine_sentence_optional_async(
+            unmatched,
+            conversation_context="Patient previously mentioned poor sleep.",
+            llm_caller=ok_llm,
+        )
+        assert llm_res.composition_method == "llm"
+        assert llm_res.llm_used is True
+        assert llm_res.source_keywords == ["SLEEP", "DOCTOR"]
+        assert llm_res.confidences == [0.88, 0.91]
+        assert calls == 1
+
+        # 3. Duplicate call for identical sequence & context hits cache (no second LLM call)
+        unmatched_dup = compose_with_context(["SLEEP", "DOCTOR"], confidences=[0.88, 0.91])
+        cached_res = await refine_sentence_optional_async(
+            unmatched_dup,
+            conversation_context="Patient previously mentioned poor sleep.",
+            llm_caller=ok_llm,
+        )
+        assert cached_res.llm_cache_hit is True
+        assert cached_res.composition_method == "llm"
+        assert calls == 1
+
+        # 4. Ambiguous LLM clarification question keeps ambiguous=True
+        async def clarify_llm(_prompt: str) -> tuple[str, str]:
+            return "Did you mean you have a headache or pain in your head?", "qwen_local:mock"
+
+        head_res = compose_with_context(["HEAD"])
+        cl_res = await refine_sentence_optional_async(head_res, llm_caller=clarify_llm)
+        assert cl_res.ambiguous is True
+        assert cl_res.sentence == ""
+        assert cl_res.composition_method == "clarification_required"
+        assert "?" in (cl_res.clarification_prompt or "")
+
+        # 5. LLM failure handled gracefully
+        async def fail_llm(_prompt: str) -> tuple[str, str]:
+            raise RuntimeError("GPU OOM")
+
+        fail_res = compose_with_context(["TOMORROW", "LOW"])
+        fail_out = await refine_sentence_optional_async(fail_res, llm_caller=fail_llm)
+        assert fail_out.ambiguous is True
+        assert fail_out.composition_method == "clarification_required"
+        assert fail_out.source_keywords == ["TOMORROW", "LOW"]
+
+        # 6. LLM timeout handled gracefully
+        async def slow_llm(_prompt: str) -> tuple[str, str]:
+            await asyncio.sleep(0.5)
+            return "Too slow", "qwen_local:mock"
+
+        to_res = compose_with_context(["HIGH", "LOW"])
+        to_out = await refine_sentence_optional_async(to_res, timeout_seconds=0.05, llm_caller=slow_llm)
+        assert to_out.ambiguous is True
+        assert to_out.composition_method == "clarification_required"
+        assert any("timed out" in w.lower() for w in to_out.warnings)
+
+    asyncio.run(_run_all())

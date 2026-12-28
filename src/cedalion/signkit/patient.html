@@ -154,7 +154,10 @@
           </div>
           <input id="sign-ds-doctor-ctx" type="text" placeholder="Updates automatically from Doctor (e.g. Since when have you had these symptoms?)" style="width:100%;" />
           <div id="sign-ds-composed-box" class="dbg-kv" style="font-size:0.84rem;">
-            <div><strong>Composed Sentence:</strong> <span id="sign-ds-composed-text">—</span></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <div><strong>Composed Sentence:</strong> <span id="sign-ds-composed-text">—</span></div>
+              <span class="badge" id="sign-ds-method-badge" style="display:none;">rule</span>
+            </div>
             <div class="meta" id="sign-ds-composed-note" style="margin-top:3px;">Source keywords are always preserved for the Doctor.</div>
           </div>
         </div>
@@ -455,6 +458,7 @@
     const signDsLatencyBarEl = document.getElementById("sign-ds-latency-bar");
     const signDsDoctorCtxEl = document.getElementById("sign-ds-doctor-ctx");
     const signDsCtxBadgeEl = document.getElementById("sign-ds-ctx-badge");
+    const signDsMethodBadgeEl = document.getElementById("sign-ds-method-badge");
     const signDsComposedTextEl = document.getElementById("sign-ds-composed-text");
     const signDsComposedNoteEl = document.getElementById("sign-ds-composed-note");
     const btnSignDsLlm = document.getElementById("btn-sign-ds-llm");
@@ -1684,9 +1688,18 @@
     function applyComposedPayload(comp) {
       lastComposedResult = comp;
       signDsCtxBadgeEl.textContent = comp.context || "general";
+      const m = comp.composition_method || comp.method || "rule";
+      if ((comp.source_keywords || []).length > 0) {
+        signDsMethodBadgeEl.style.display = "inline-block";
+        signDsMethodBadgeEl.textContent = m === "llm" ? "llm" : (m === "rule" ? "rule" : "clarify");
+        signDsMethodBadgeEl.className = "badge " + (m === "rule" ? "ok" : (m === "llm" ? "warn" : ""));
+      } else {
+        signDsMethodBadgeEl.style.display = "none";
+      }
       if (comp.sentence) {
         signDsComposedTextEl.textContent = comp.sentence;
-        signDsComposedNoteEl.textContent = `Method: ${comp.method}${comp.llm_used ? ` (${comp.llm_provider})` : ""} | Rule latency: ${comp.latency_ms} ms | Source: [${(comp.source_keywords || []).join(" → ")}]`;
+        const cacheTag = comp.llm_cache_hit ? " · cached" : "";
+        signDsComposedNoteEl.textContent = `Method: ${m}${comp.llm_used ? ` (${comp.llm_provider}${cacheTag})` : ""} | Latency: ${comp.latency_ms} ms | Source: [${(comp.source_keywords || []).join(" → ")}]`;
       } else if ((comp.source_keywords || []).length === 0) {
         signDsComposedTextEl.textContent = "—";
         signDsComposedNoteEl.textContent = "Source keywords are always preserved for the Doctor.";

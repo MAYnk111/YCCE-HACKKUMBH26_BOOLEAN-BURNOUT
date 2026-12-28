@@ -484,6 +484,7 @@ class SignDSComposeRequest(BaseModel):
     keywords: list[str] = Field(default_factory=list, max_length=40)
     confidences: list[float] | None = Field(default=None)
     doctor_question: str = Field(default="", max_length=1000)
+    conversation_context: str = Field(default="", max_length=2000)
     context_override: str = Field(default="", max_length=64)
     min_confidence: float = Field(default=0.45, ge=0.0, le=1.0)
     use_llm_if_ambiguous: bool = Field(default=False)
@@ -581,7 +582,10 @@ async def sign_ds_compose_endpoint(
         min_confidence=payload.min_confidence,
     )
     if payload.use_llm_if_ambiguous and result.ambiguous:
-        result = await refine_sentence_optional_async(result)
+        result = await refine_sentence_optional_async(
+            result,
+            conversation_context=payload.conversation_context,
+        )
     out = result.to_dict()
     out["unsupported_patterns"] = UNSUPPORTED_PATTERNS
     return out
