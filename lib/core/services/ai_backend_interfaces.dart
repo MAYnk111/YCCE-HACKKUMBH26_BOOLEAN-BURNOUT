@@ -766,6 +766,7 @@ class FastApiAiGateway
 
   Future<Map<String, dynamic>?> approveAgentRun({
     required String runId,
+    required String doctorId,
     bool approveReminders = true,
     bool approveFollowups = true,
     bool approveMemo = true,
@@ -775,6 +776,7 @@ class FastApiAiGateway
     final res = await _dio.post<Map<String, dynamic>>(
       '/api/v1/agents/runs/$runId/approve',
       data: {
+        'doctor_id': doctorId,
         'approve_reminders': approveReminders,
         'approve_followups': approveFollowups,
         'approve_memo': approveMemo,

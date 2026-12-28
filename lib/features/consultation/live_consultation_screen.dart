@@ -597,6 +597,7 @@ class _LiveConsultationScreenState
                     try {
                       final updated = await gw.approveAgentRun(
                         runId: run['run_id'].toString(),
+                        doctorId: run['doctor_id']?.toString() ?? '',
                         authJwt: token,
                       );
                       if (mounted && updated != null) {
