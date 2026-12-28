@@ -589,7 +589,7 @@ class QwenLocalExtractor(BaseConsultationExtractor):
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
         patient_id: str,
-    ) -> tuple[ConsultationExtractionOutput, LLMUsageStats]:
+    ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         import json
         import torch
 
@@ -618,7 +618,7 @@ class QwenLocalExtractor(BaseConsultationExtractor):
             raise ValueError(f"Qwen output did not contain valid JSON: {raw[:120]}")
         parsed = ConsultationExtractionOutput.model_validate(json.loads(raw[start : end + 1]))
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        usage = LLMUsageStats(
+        usage = LLMUsageMetrics(
             llm_calls=1,
             input_tokens=int(inputs.input_ids.shape[1]),
             output_tokens=int(out_ids.shape[1] - inputs.input_ids.shape[1]),
@@ -651,7 +651,7 @@ class RoutedConsultationExtractor(BaseConsultationExtractor):
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
         patient_id: str,
-    ) -> tuple[ConsultationExtractionOutput, LLMUsageStats]:
+    ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         try:
             return self.primary.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id)
         except Exception as exc:

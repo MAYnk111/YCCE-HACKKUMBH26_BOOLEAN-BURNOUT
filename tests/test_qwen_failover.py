@@ -11,7 +11,7 @@ from cedalion.agents.llm import (
     RoutedConsultationExtractor,
     _is_failover_eligible_error,
 )
-from cedalion.agents.schemas import ConsultationExtractionOutput, LLMUsageStats
+from cedalion.agents.schemas import ConsultationExtractionOutput, LLMUsageMetrics
 
 
 class _FakeExtractor(BaseConsultationExtractor):
@@ -25,7 +25,7 @@ class _FakeExtractor(BaseConsultationExtractor):
         self.calls += 1
         if self._exc is not None:
             raise self._exc
-        return self._result, LLMUsageStats(provider=self._provider, model=f"{self._provider}-model", llm_calls=1)
+        return self._result, LLMUsageMetrics(provider=self._provider, model=f"{self._provider}-model", llm_calls=1)
 
 
 def test_failover_eligibility_distinguishes_quota_from_validation():
