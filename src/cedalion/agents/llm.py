@@ -534,3 +534,127 @@ class RuleBasedDemoExtractor(BaseConsultationExtractor):
             is_demo_fallback=True,
         )
         return out, metrics
+
+
+def _is_failover_eligible_error(exc: Exception) -> bool:
+    """Return True only for quota/429/resource-exhausted/transient provider failures."""
+    if isinstance(exc, (ValueError, TypeError)):
+        return False
+    msg = f"{type(exc).__name__}: {exc}".lower()
+    tokens = (
+        "429",
+        "quota",
+        "resourceexhausted",
+        "resource_exhausted",
+        "rate limit",
+        "token limit",
+        "503",
+        "502",
+        "504",
+        "unavailable",
+        "timeout",
+        "connection",
+    )
+    return any(t in msg for t in tokens)
+
+
+class QwenLocalExtractor(BaseConsultationExtractor):
+    """Local Qwen2.5-3B-Instruct backup extractor using kuru_backend weights."""
+
+    def __init__(self, settings: AgentSettings) -> None:
+        self.settings = settings
+        self._model = None
+        self._tokenizer = None
+
+    def _ensure_loaded(self) -> None:
+        if self._model is not None and self._tokenizer is not None:
+            return
+        model_dir = self.settings.qwen_model_path
+        if not model_dir.is_dir():
+            raise LLMConfigurationError(f"Local Qwen model directory not found: {model_dir}")
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        self._tokenizer = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
+        self._model = AutoModelForCausalLM.from_pretrained(
+            str(model_dir),
+            local_files_only=True,
+            dtype=torch.float16,
+            device_map="auto",
+        ).eval()
+
+    def extract(
+        self,
+        *,
+        segments: list[TranscriptSegmentInput],
+        rag_hits: list[RAGSnippet],
+        patient_id: str,
+    ) -> tuple[ConsultationExtractionOutput, LLMUsageStats]:
+        import json
+        import torch
+
+        self._ensure_loaded()
+        assert self._tokenizer is not None and self._model is not None
+        t0 = time.perf_counter()
+        prompt = (
+            "Return ONLY valid JSON with keys: patient_symptoms (list[str]), "
+            "doctor_advice (list[str]), medications (list), followups (list), "
+            "warnings (list[str]), summary_text (str).\n"
+            + build_compact_user_prompt(segments, rag_hits, patient_id=patient_id)
+        )
+        msgs = [{"role": "user", "content": prompt}]
+        text = self._tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        inputs = self._tokenizer([text], return_tensors="pt").to(self._model.device)
+        with torch.no_grad():
+            out_ids = self._model.generate(
+                **inputs,
+                max_new_tokens=self.settings.qwen_max_new_tokens,
+                do_sample=False,
+            )
+        raw = self._tokenizer.decode(out_ids[0][inputs.input_ids.shape[1]:], skip_special_tokens=True).strip()
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start == -1 or end == -1:
+            raise ValueError(f"Qwen output did not contain valid JSON: {raw[:120]}")
+        parsed = ConsultationExtractionOutput.model_validate(json.loads(raw[start : end + 1]))
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        usage = LLMUsageStats(
+            llm_calls=1,
+            input_tokens=int(inputs.input_ids.shape[1]),
+            output_tokens=int(out_ids.shape[1] - inputs.input_ids.shape[1]),
+            latency_ms=latency_ms,
+            provider="qwen_local",
+            model=self.settings.qwen_model_path.name,
+            finish_reason="STOP",
+            is_demo_fallback=False,
+        )
+        return parsed, usage
+
+
+class RoutedConsultationExtractor(BaseConsultationExtractor):
+    """Routes to Gemini primary and automatically fails over to local Qwen on quota/outage."""
+
+    def __init__(
+        self,
+        primary: BaseConsultationExtractor,
+        backup: BaseConsultationExtractor,
+        *,
+        backup_enabled: bool = True,
+    ) -> None:
+        self.primary = primary
+        self.backup = backup
+        self.backup_enabled = backup_enabled
+
+    def extract(
+        self,
+        *,
+        segments: list[TranscriptSegmentInput],
+        rag_hits: list[RAGSnippet],
+        patient_id: str,
+    ) -> tuple[ConsultationExtractionOutput, LLMUsageStats]:
+        try:
+            return self.primary.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id)
+        except Exception as exc:
+            if not self.backup_enabled or not _is_failover_eligible_error(exc):
+                raise
+            return self.backup.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id)

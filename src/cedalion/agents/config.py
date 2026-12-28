@@ -67,6 +67,12 @@ class AgentSettings(BaseSettings):
         default=False,
         validation_alias="AGENTS_TRACE_RAW_PATIENT_DATA",
     )
+    qwen_backup_enabled: bool = Field(default=True, validation_alias="QWEN_BACKUP_ENABLED")
+    qwen_model_path: Path = Field(
+        default=Path(r"C:\Users\ADMIN\.cache\kuru_models\Qwen2.5-3B-Instruct"),
+        validation_alias="QWEN_MODEL_PATH",
+    )
+    qwen_max_new_tokens: int = Field(default=512, ge=64, le=2048, validation_alias="QWEN_MAX_NEW_TOKENS")
 
     @property
     def has_google_api_key(self) -> bool:

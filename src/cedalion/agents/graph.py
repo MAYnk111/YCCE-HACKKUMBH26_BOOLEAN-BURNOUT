@@ -20,6 +20,8 @@ from cedalion.agents.config import (
 from cedalion.agents.llm import (
     BaseConsultationExtractor,
     GeminiStructuredExtractor,
+    QwenLocalExtractor,
+    RoutedConsultationExtractor,
     LLMConfigurationError,
     RuleBasedDemoExtractor,
 )
@@ -105,7 +107,11 @@ class AgentOrchestrator:
         self.store = store
         self.rag = rag
         self.scheduler = scheduler
-        self.live_extractor = extractor or GeminiStructuredExtractor(settings)
+        self.live_extractor = extractor or RoutedConsultationExtractor(
+            primary=GeminiStructuredExtractor(settings),
+            backup=QwenLocalExtractor(settings),
+            backup_enabled=settings.qwen_backup_enabled,
+        )
         self.demo_extractor = RuleBasedDemoExtractor()
         self.safety = safety_validator or AgentSafetyValidator()
         self.reminder_agent = SmartReminderAgent()
