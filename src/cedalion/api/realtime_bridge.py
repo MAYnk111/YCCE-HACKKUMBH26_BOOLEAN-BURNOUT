@@ -309,8 +309,7 @@ class RealtimeBridgeManager:
             if w not in warnings:
                 warnings.append(w)
         missing_full_isl = any((not step.available) or step.step_kind != "word" for step in plan.steps)
-        if missing_full_isl and "Full ISL animation unavailable for this phrase." not in warnings:
-            warnings.append("Full ISL animation unavailable for this phrase.")
+        # Seamless selective fingerspelling fallback — no jarring warning banner.
         if req.is_prepared_sample:
             warnings.insert(0, "PREPARED DEMO SAMPLE — not live microphone speech.")
         delivery_ms = round((time.perf_counter() - t0) * 1000.0, 2)
