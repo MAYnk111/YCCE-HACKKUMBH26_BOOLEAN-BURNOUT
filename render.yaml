@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: cedalion-ai-backend
+    runtime: docker
+    branch: aiml
+    plan: free
+    healthCheckPath: /api/v1/ai/health
+    envVars:
+      - key: CEDALION_ENV
+        value: prod
+      - key: CEDALION_AUTH_MODE
+        value: required
+      - key: CEDALION_DEVICE
+        value: cpu
+      - key: CEDALION_WHISPER_MODEL
+        value: tiny.en
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: TURN_SERVER_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
