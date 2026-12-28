@@ -139,6 +139,10 @@
         </select>
       </div>
       <div class="meta" id="stt-status">Mic idle. You can also type directly below.</div>
+      <div id="agent-drafts-panel" style="margin-top:12px;padding:10px;border:1px solid #2b4c3f;border-radius:8px;background:#0e2019;">
+        <div style="font-weight:700;margin-bottom:4px;">4. AI Clinical Assistant Drafts</div>
+        <div id="agent-drafts-body" class="meta">Send a confirmed doctor message to generate Medicine Reminders &amp; Follow-up drafts.</div>
+      </div>
 
       <div class="card" style="padding:9px 10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
@@ -662,6 +666,29 @@
         if (!resp.ok) throw new Error(data.message || data.detail || `HTTP ${resp.status}`);
         await previewISL();
         showBackendError("");
+        try {
+          const agBody = document.getElementById("agent-drafts-body");
+          if (agBody) agBody.textContent = "Running AI Clinical Assistant...";
+          const agResp = await fetch("/api/v1/agents/process-consultation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              consultation_id: getSessionId(),
+              patient_id: `patient-${getSessionId()}`,
+              doctor_id: `doctor-${getSessionId()}`,
+              segments: [{ segment_id: msgId, speaker: "doctor", text: txt }],
+            }),
+          });
+          if (agResp.ok) {
+            const ag = await agResp.json();
+            if (agBody) {
+              const rems = (ag.proposed_reminders || []).map(r => `• Med: ${r.medication_name || r.title} ${r.dose || ""} ${r.unit || ""} @ ${r.time_of_day || "unscheduled"} [${r.status}]`).join("<br>");
+              const fus = (ag.proposed_followups || []).map(f => `• Follow-up: ${f.target_date_expression || ""} (${f.resolved_date || ""}) — ${f.checkin_prompt || ""} [${f.status}]`).join("<br>");
+              const prov = ag.usage ? `${ag.usage.provider}/${ag.usage.model}` : "unknown";
+              agBody.innerHTML = `<div><strong>Status:</strong> ${ag.status} | <strong>Provider:</strong> ${prov}</div>${rems ? "<div>" + rems + "</div>" : ""}${fus ? "<div>" + fus + "</div>" : ""}`;
+            }
+          }
+        } catch (_) {}
       } catch (err) {
         showBackendError(`Failed to send to patient: ${err.message || err}`);
       }
