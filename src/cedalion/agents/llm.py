@@ -588,7 +588,7 @@ class QwenLocalExtractor(BaseConsultationExtractor):
         *,
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
-        patient_id: str,
+        patient_id: str = "",
         **kwargs: Any,
     ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         import json
@@ -651,7 +651,7 @@ class RoutedConsultationExtractor(BaseConsultationExtractor):
         *,
         segments: list[TranscriptSegmentInput],
         rag_hits: list[RAGSnippet],
-        patient_id: str,
+        patient_id: str = "",
         **kwargs: Any,
     ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         try:
