@@ -582,6 +582,37 @@ class _LiveConsultationScreenState
                 style: const TextStyle(color: CedalionColors.cream, fontSize: 11),
               ),
             ],
+            if (run['run_id'] != null && runStatus == 'awaiting_approval') ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 30,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final gw = ref.read(fastApiGatewayProvider);
+                    final token = ref
+                        .read(supabaseClientProvider)
+                        .auth
+                        .currentSession
+                        ?.accessToken;
+                    try {
+                      final updated = await gw.approveAgentRun(
+                        runId: run['run_id'].toString(),
+                        authJwt: token,
+                      );
+                      if (mounted && updated != null) {
+                        setState(() => _agentRunRecord = updated);
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        setState(() => _agentError = 'Approval failed: $e');
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.check_circle_outline, size: 14),
+                  label: const Text('Approve Drafts', style: TextStyle(fontSize: 11.5)),
+                ),
+              ),
+            ],
           ],
         ],
       ),

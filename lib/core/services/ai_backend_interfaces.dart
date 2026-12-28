@@ -764,6 +764,30 @@ class FastApiAiGateway
     }
   }
 
+  Future<Map<String, dynamic>?> approveAgentRun({
+    required String runId,
+    bool approveReminders = true,
+    bool approveFollowups = true,
+    bool approveMemo = true,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty || runId.isEmpty) return null;
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/agents/runs/$runId/approve',
+      data: {
+        'approve_reminders': approveReminders,
+        'approve_followups': approveFollowups,
+        'approve_memo': approveMemo,
+      },
+      options: Options(
+        headers: _authHeaders(authJwt),
+        sendTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
+      ),
+    );
+    return res.data;
+  }
+
   Future<Map<String, dynamic>?> processConsultationWithAgent({
     required String consultationId,
     required String patientId,
