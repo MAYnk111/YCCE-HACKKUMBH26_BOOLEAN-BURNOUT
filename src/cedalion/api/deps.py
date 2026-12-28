@@ -99,6 +99,8 @@ class AppContainer:
         )
         if speech_proc.has_local_model_cache():
             speech_proc.load_model(local_files_only=True)
+        else:
+            speech_proc.load_model(local_files_only=False)
         hub = ConsultationHub()
         text_to_isl = TextToISLConverter()
         signkit_adapter = SignKitAdapter(settings.signkit_dir)
