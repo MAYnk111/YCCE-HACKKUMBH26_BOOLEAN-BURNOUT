@@ -655,8 +655,8 @@ class RoutedConsultationExtractor(BaseConsultationExtractor):
         **kwargs: Any,
     ) -> tuple[ConsultationExtractionOutput, LLMUsageMetrics]:
         try:
-            return self.primary.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id, **kwargs)
+            return self.primary.extract(segments=segments, rag_hits=rag_hits, **kwargs)
         except Exception as exc:
             if not self.backup_enabled or not _is_failover_eligible_error(exc):
                 raise
-            return self.backup.extract(segments=segments, rag_hits=rag_hits, patient_id=patient_id, **kwargs)
+            return self.backup.extract(segments=segments, rag_hits=rag_hits, **kwargs)
