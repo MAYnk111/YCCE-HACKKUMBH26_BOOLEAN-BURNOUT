@@ -464,11 +464,21 @@ class _LiveConsultationScreenState
 
   Widget _buildDoctorAgentCard() {
     final run = _agentRunRecord;
-    final memo = (run?['memo_draft'] as Map?)?.cast<String, dynamic>();
+    final memo = ((run?['proposed_memo'] ?? run?['memo_draft']) as Map?)
+        ?.cast<String, dynamic>();
     final symptoms = (memo?['patient_symptoms'] as List?) ?? const [];
     final clarifications = (run?['clarifications'] as List?) ?? const [];
-    final reminders = (run?['reminders'] as List?) ?? const [];
-    final followups = (run?['followups'] as List?) ?? const [];
+    final reminders =
+        ((run?['proposed_reminders'] ?? run?['reminders']) as List?) ??
+            const [];
+    final followups =
+        ((run?['proposed_followups'] ?? run?['followups']) as List?) ??
+            const [];
+    final usage = (run?['usage'] as Map?)?.cast<String, dynamic>();
+    final providerLabel = usage != null
+        ? '${usage['provider'] ?? 'unknown'} / ${usage['model'] ?? ''}'
+        : null;
+    final runStatus = run?['status']?.toString() ?? '';
 
     return Container(
       width: double.infinity,
@@ -546,12 +556,32 @@ class _LiveConsultationScreenState
             ],
             const SizedBox(height: 4),
             Text(
-              'Drafts (awaiting approval): ${reminders.length} reminders · ${followups.length} follow-ups',
+              'Drafts ($runStatus): ${reminders.length} reminders · ${followups.length} follow-ups'
+              '${providerLabel != null ? "  •  $providerLabel" : ""}',
               style: TextStyle(
                 color: CedalionColors.cream.withValues(alpha: 0.78),
                 fontSize: 11,
+                fontWeight: FontWeight.w600,
               ),
             ),
+            for (final r in reminders.whereType<Map>()) ...[
+              const SizedBox(height: 3),
+              Text(
+                '• Med: ${r['medication_name'] ?? r['title'] ?? 'Medication'} '
+                '${r['dose'] ?? ''}${r['unit'] ?? ''} '
+                '@ ${r['time_of_day'] ?? 'time unconfirmed'} [${r['status'] ?? 'proposed'}]',
+                style: const TextStyle(color: CedalionColors.cream, fontSize: 11),
+              ),
+            ],
+            for (final f in followups.whereType<Map>()) ...[
+              const SizedBox(height: 3),
+              Text(
+                '• Follow-up: ${f['target_date_expression'] ?? ''} '
+                '(${f['resolved_date'] ?? ''}) — ${f['checkin_prompt'] ?? f['purpose'] ?? ''} '
+                '[${f['status'] ?? 'pending'}]',
+                style: const TextStyle(color: CedalionColors.cream, fontSize: 11),
+              ),
+            ],
           ],
         ],
       ),
