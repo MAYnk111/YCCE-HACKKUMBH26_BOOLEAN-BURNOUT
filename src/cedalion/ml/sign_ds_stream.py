@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -43,6 +44,9 @@ class AcceptedKeywordEvent:
     timestamp_ms: int
     window_index: int
     trigger_reason: str  # "initial_sign" | "post_release_sign" | "keyword_switch"
+    item_id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
+    source: str = "auto"  # "auto" | "corrected"
+    original_keyword: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -117,6 +121,8 @@ class SignDSContinuousRecognizer:
         self._last_release_ts_ms: int = -10_000_000
         self._last_eval_ts_ms: int = 0
         self._accepted_history: list[AcceptedKeywordEvent] = []
+        self._undo_stack: list[tuple[str, int, AcceptedKeywordEvent | list[AcceptedKeywordEvent]]] = []
+        self._suppressed_keyword: str | None = None
         self._saw_release_since_last_accept: bool = False
 
     def update_config(
@@ -154,7 +160,77 @@ class SignDSContinuousRecognizer:
                 "cooldown_ms": self.cooldown_ms,
                 "accepted_count": len(self._accepted_history),
                 "accepted_history": [e.to_dict() for e in self._accepted_history[-30:]],
+                "undo_available": len(self._undo_stack),
+                "suppressed_keyword": self._suppressed_keyword,
             }
+
+    def get_buffer(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [e.to_dict() for e in self._accepted_history]
+
+    def delete_buffer_item(self, item_id: str) -> tuple[bool, AcceptedKeywordEvent | None]:
+        """Remove a specific keyword by item_id without interrupting live recognition.
+
+        If the deleted keyword is currently held/latched, keep it suppressed until the
+        next natural sign boundary release or keyword switch so it is not re-added.
+        """
+        with self._lock:
+            for idx, ev in enumerate(self._accepted_history):
+                if ev.item_id == item_id:
+                    removed = self._accepted_history.pop(idx)
+                    self._undo_stack.append(("delete", idx, removed))
+                    if self._state == "signing" and self._latched_keyword and (
+                        self._latched_keyword.lower() == removed.keyword.lower()
+                    ):
+                        self._suppressed_keyword = self._latched_keyword
+                    return True, removed
+            return False, None
+
+    def replace_buffer_item(
+        self,
+        item_id: str,
+        new_keyword: str,
+    ) -> tuple[bool, AcceptedKeywordEvent | None]:
+        """Replace a specific keyword in the buffer and mark it as patient-corrected."""
+        cleaned = new_keyword.strip().lower().replace(" ", "_")
+        if not cleaned:
+            return False, None
+        with self._lock:
+            for ev in self._accepted_history:
+                if ev.item_id == item_id:
+                    if ev.original_keyword is None:
+                        ev.original_keyword = ev.keyword
+                    ev.keyword = cleaned
+                    ev.source = "corrected"
+                    ev.confidence = 1.0
+                    return True, ev
+            return False, None
+
+    def undo_last_buffer_action(self) -> bool:
+        """Restore the most recently deleted keyword (or cleared list) at its original position."""
+        with self._lock:
+            if not self._undo_stack:
+                return False
+            action, idx, payload = self._undo_stack.pop()
+            if action == "delete" and isinstance(payload, AcceptedKeywordEvent):
+                insert_at = max(0, min(idx, len(self._accepted_history)))
+                self._accepted_history.insert(insert_at, payload)
+                return True
+            if action == "clear" and isinstance(payload, list):
+                self._accepted_history = list(payload)
+                return True
+            return False
+
+    def clear_buffer(self) -> int:
+        """Clear all keywords from the buffer while keeping live recognition running."""
+        with self._lock:
+            count = len(self._accepted_history)
+            if count > 0:
+                self._undo_stack.append(("clear", 0, list(self._accepted_history)))
+                if self._state == "signing" and self._latched_keyword:
+                    self._suppressed_keyword = self._latched_keyword
+                self._accepted_history = []
+            return count
 
     def push_frame(
         self,
@@ -326,6 +402,7 @@ class SignDSContinuousRecognizer:
         if self._state in {"signing", "release_wait"}:
             self._state = "idle"
             self._latched_keyword = None
+            self._suppressed_keyword = None
             self._last_release_ts_ms = timestamp_ms
             self._saw_release_since_last_accept = True
             self._consecutive_low_conf_windows = 0
@@ -423,11 +500,15 @@ class SignDSContinuousRecognizer:
                         message = f"Stabilizing: {top_label}" if not is_stable else "Cooldown active..."
                 elif self._state == "signing":
                     if top_label == self._latched_keyword:
-                        # Sustained same sign: stay latched, do NOT emit duplicate
+                        # Sustained same sign (or recently deleted sign): stay latched, do NOT re-emit
                         status = "recognised"
-                        message = f"{top_label} (held)"
+                        if self._suppressed_keyword and top_label.lower() == self._suppressed_keyword.lower():
+                            message = f"{top_label} (ignored — deleted)"
+                        else:
+                            message = f"{top_label} (held)"
                     elif is_stable:
                         # Genuinely different keyword stabilized -> transition boundary
+                        self._suppressed_keyword = None
                         accepted_event = AcceptedKeywordEvent(
                             keyword=top_label,
                             confidence=round(sm_conf, 4),

@@ -160,8 +160,9 @@
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
           <button id="btn-sign-ds-send" style="flex:1;" disabled>Finish &amp; Send to Doctor</button>
+          <button id="btn-sign-ds-undo" class="secondary" disabled title="Undo last deleted keyword or Clear All">Undo</button>
           <button id="btn-sign-ds-llm" class="secondary" disabled title="Only invoked asynchronously when the local rule engine marks a sequence ambiguous">Refine (LLM)</button>
-          <button id="btn-sign-ds-clear" class="secondary" disabled>Clear</button>
+          <button id="btn-sign-ds-clear" class="danger" disabled>Clear All</button>
         </div>
       </div>
 
@@ -464,8 +465,11 @@
     const signDsConfirmedCountEl = document.getElementById("sign-ds-confirmed-count");
     const signDsConfirmedStripEl = document.getElementById("sign-ds-confirmed-strip");
     const btnSignDsSend = document.getElementById("btn-sign-ds-send");
+    const btnSignDsUndo = document.getElementById("btn-sign-ds-undo");
     const btnSignDsClear = document.getElementById("btn-sign-ds-clear");
     let pendingSignDsResult = null;
+    let bufferItems = []; // Authoritative backend buffer items: { item_id, keyword, confidence, source, original_keyword }
+    let undoAvailable = 0;
     let confirmedSignDsKeywords = [];
     let confirmedSignDsConfs = [];
     let lastComposedResult = null;
@@ -1638,12 +1642,59 @@
         resBadgeEl.className = "badge warn";
       }
       if (step.accepted_event && step.accepted_event.keyword) {
-        confirmedSignDsKeywords.push(step.accepted_event.keyword);
-        confirmedSignDsConfs.push(step.accepted_event.confidence || 1.0);
-        renderConfirmedSignDsKeywords();
-        refreshComposedSentence(false);
-        loadingEl.textContent = `Accepted "${step.accepted_event.keyword}" (${step.accepted_event.trigger_reason}). Keep signing or click Finish & Send.`;
+        const ev = step.accepted_event;
+        const already = ev.item_id && bufferItems.some((it) => it.item_id === ev.item_id);
+        if (!already) {
+          bufferItems.push({
+            item_id: ev.item_id || `local-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+            keyword: ev.keyword,
+            confidence: ev.confidence ?? 1.0,
+            source: ev.source || "auto",
+            original_keyword: ev.original_keyword || null,
+          });
+          syncArraysFromBuffer();
+          renderConfirmedSignDsKeywords();
+          refreshComposedSentence(false);
+        }
+        loadingEl.textContent = `Accepted "${ev.keyword}" (${ev.trigger_reason}). Keep signing or edit/confirm below.`;
       }
+    }
+
+    function syncArraysFromBuffer() {
+      confirmedSignDsKeywords = bufferItems.map((it) => it.keyword);
+      confirmedSignDsConfs = bufferItems.map((it) => it.confidence ?? 1.0);
+    }
+
+    function applyBackendBufferSync(data) {
+      if (Array.isArray(data.buffer)) {
+        bufferItems = data.buffer;
+        syncArraysFromBuffer();
+      }
+      if (typeof data.undo_available === "number") {
+        undoAvailable = data.undo_available;
+      }
+      renderConfirmedSignDsKeywords();
+      if (data.composed) {
+        applyComposedPayload(data.composed);
+      } else {
+        refreshComposedSentence(false);
+      }
+    }
+
+    function applyComposedPayload(comp) {
+      lastComposedResult = comp;
+      signDsCtxBadgeEl.textContent = comp.context || "general";
+      if (comp.sentence) {
+        signDsComposedTextEl.textContent = comp.sentence;
+        signDsComposedNoteEl.textContent = `Method: ${comp.method}${comp.llm_used ? ` (${comp.llm_provider})` : ""} | Rule latency: ${comp.latency_ms} ms | Source: [${(comp.source_keywords || []).join(" → ")}]`;
+      } else if ((comp.source_keywords || []).length === 0) {
+        signDsComposedTextEl.textContent = "—";
+        signDsComposedNoteEl.textContent = "Source keywords are always preserved for the Doctor.";
+      } else {
+        signDsComposedTextEl.textContent = "(clarification needed)";
+        signDsComposedNoteEl.textContent = comp.clarification_prompt || "Please clarify or confirm your keywords.";
+      }
+      btnSignDsLlm.disabled = !comp.ambiguous || bufferItems.length === 0;
     }
 
     async function refreshComposedSentence(useLlmIfAmbiguous) {
@@ -1685,48 +1736,103 @@
     }
 
     function renderConfirmedSignDsKeywords() {
-      signDsConfirmedCountEl.textContent = `${confirmedSignDsKeywords.length} keyword${confirmedSignDsKeywords.length === 1 ? "" : "s"}`;
+      signDsConfirmedCountEl.textContent = `${bufferItems.length} keyword${bufferItems.length === 1 ? "" : "s"}`;
+      btnSignDsUndo.disabled = undoAvailable <= 0;
       signDsConfirmedStripEl.innerHTML = "";
-      if (confirmedSignDsKeywords.length === 0) {
+      if (bufferItems.length === 0) {
         const empty = document.createElement("span");
         empty.className = "meta";
-        empty.textContent = "No keywords yet. Use Start Live Stream for continuous signing or Stop & Recognize for a single sign.";
+        empty.textContent = "No keywords yet. Sign during the live WebRTC call, or click Undo to restore deleted keywords.";
         signDsConfirmedStripEl.appendChild(empty);
         btnSignDsSend.disabled = true;
         btnSignDsClear.disabled = true;
         btnSignDsLlm.disabled = true;
         return;
       }
-      confirmedSignDsKeywords.forEach((kw, idx) => {
+      bufferItems.forEach((item) => {
+        const isEdited = item.source === "corrected";
         const chip = document.createElement("span");
         chip.className = "gloss-pill active";
         chip.style.display = "inline-flex";
         chip.style.alignItems = "center";
         chip.style.gap = "4px";
+        chip.style.background = isEdited ? "#0284c7" : "#fde047";
+        chip.style.borderColor = isEdited ? "#38bdf8" : "#fde047";
+        chip.style.color = isEdited ? "#f8fafc" : "#000";
+
+        const tag = document.createElement("span");
+        tag.textContent = isEdited ? "edited" : "auto";
+        tag.style.cssText = "font-size:0.65rem;font-weight:700;text-transform:uppercase;opacity:0.8;padding:0 2px;";
+        if (isEdited && item.original_keyword) {
+          tag.title = `Patient-corrected from '${item.original_keyword}'`;
+        }
+
         const sel = document.createElement("select");
-        sel.style.cssText = "background:#0f172a;color:#fde047;border:1px solid #475569;border-radius:4px;font-size:0.75rem;padding:1px 3px;";
+        sel.style.cssText = "background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;font-size:0.75rem;padding:1px 3px;";
         SIGN_DS_VOCAB.forEach((optKw) => {
           const opt = document.createElement("option");
           opt.value = optKw;
           opt.textContent = optKw;
-          if (optKw.toLowerCase() === kw.toLowerCase()) opt.selected = true;
+          if (optKw.toLowerCase() === String(item.keyword).toLowerCase()) opt.selected = true;
           sel.appendChild(opt);
         });
-        sel.addEventListener("change", () => {
-          confirmedSignDsKeywords[idx] = sel.value;
-          confirmedSignDsConfs[idx] = 1.0;
-          refreshComposedSentence(false);
+        sel.addEventListener("change", async () => {
+          const newKw = sel.value;
+          try {
+            const resp = await fetch(`/api/v1/ai/recognize/sign-ds/stream/buffer/${encodeURIComponent(item.item_id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                session_id: getSessionId(),
+                new_keyword: newKw,
+                doctor_question: (signDsDoctorCtxEl.value || "").trim(),
+              }),
+            });
+            if (resp.ok) {
+              applyBackendBufferSync(await resp.json());
+              loadingEl.textContent = `Corrected keyword to "${newKw}". Live recognition continues.`;
+            } else {
+              item.keyword = newKw;
+              item.source = "corrected";
+              item.confidence = 1.0;
+              syncArraysFromBuffer();
+              renderConfirmedSignDsKeywords();
+              refreshComposedSentence(false);
+            }
+          } catch (_) {
+            item.keyword = newKw;
+            item.source = "corrected";
+            item.confidence = 1.0;
+            syncArraysFromBuffer();
+            renderConfirmedSignDsKeywords();
+            refreshComposedSentence(false);
+          }
         });
+
         const rmBtn = document.createElement("button");
         rmBtn.textContent = "×";
-        rmBtn.title = "Remove keyword";
-        rmBtn.style.cssText = "background:transparent;color:#000;padding:0 3px;font-size:0.85rem;font-weight:800;";
-        rmBtn.addEventListener("click", () => {
-          confirmedSignDsKeywords.splice(idx, 1);
-          confirmedSignDsConfs.splice(idx, 1);
+        rmBtn.title = `Delete '${item.keyword}'`;
+        rmBtn.style.cssText = `background:transparent;color:${isEdited ? "#fff" : "#000"};padding:0 4px;font-size:0.95rem;font-weight:800;`;
+        rmBtn.addEventListener("click", async () => {
+          try {
+            const cid = encodeURIComponent(getSessionId());
+            const dq = encodeURIComponent((signDsDoctorCtxEl.value || "").trim());
+            const resp = await fetch(`/api/v1/ai/recognize/sign-ds/stream/buffer/${encodeURIComponent(item.item_id)}?session_id=${cid}&doctor_question=${dq}`, {
+              method: "DELETE",
+            });
+            if (resp.ok) {
+              applyBackendBufferSync(await resp.json());
+              loadingEl.textContent = `Deleted "${item.keyword}" (Undo available). Live recognition continues.`;
+              return;
+            }
+          } catch (_) {}
+          bufferItems = bufferItems.filter((it) => it.item_id !== item.item_id);
+          syncArraysFromBuffer();
           renderConfirmedSignDsKeywords();
           refreshComposedSentence(false);
         });
+
+        chip.appendChild(tag);
         chip.appendChild(sel);
         chip.appendChild(rmBtn);
         signDsConfirmedStripEl.appendChild(chip);
@@ -1822,9 +1928,41 @@
       loadingEl.textContent = "Rejected candidate. Ready to record another sign.";
     });
 
-    btnSignDsClear.addEventListener("click", () => {
-      confirmedSignDsKeywords = [];
-      confirmedSignDsConfs = [];
+    btnSignDsUndo.addEventListener("click", async () => {
+      try {
+        const resp = await fetch("/api/v1/ai/recognize/sign-ds/stream/buffer/undo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: getSessionId(),
+            doctor_question: (signDsDoctorCtxEl.value || "").trim(),
+          }),
+        });
+        if (resp.ok) {
+          applyBackendBufferSync(await resp.json());
+          loadingEl.textContent = "Restored last removed keyword.";
+        }
+      } catch (_) {}
+    });
+
+    btnSignDsClear.addEventListener("click", async () => {
+      try {
+        const resp = await fetch("/api/v1/ai/recognize/sign-ds/stream/buffer/clear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: getSessionId(),
+            doctor_question: (signDsDoctorCtxEl.value || "").trim(),
+          }),
+        });
+        if (resp.ok) {
+          applyBackendBufferSync(await resp.json());
+          loadingEl.textContent = "Cleared all keywords (Undo available). Live recognition continues.";
+          return;
+        }
+      } catch (_) {}
+      bufferItems = [];
+      syncArraysFromBuffer();
       renderConfirmedSignDsKeywords();
       refreshComposedSentence(false);
     });
@@ -1848,12 +1986,12 @@
             confidence: Math.min(...confirmedSignDsConfs.filter((c) => Number.isFinite(c))),
             confidence_level: "high",
             clinical_mapping_status: "patient_confirmed_keywords",
-            top_predictions: confirmedSignDsKeywords.map((kw, i) => ({
-              canonical_gloss: kw,
-              raw_label: kw,
-              confidence: confirmedSignDsConfs[i] ?? 1.0,
-              clinical_status: "patient_confirmed",
-              clinical_note: `Source keyword #${i + 1} (context=${lastComposedResult?.context || "general"})`,
+            top_predictions: bufferItems.map((it, i) => ({
+              canonical_gloss: String(it.keyword).toUpperCase(),
+              raw_label: String(it.original_keyword || it.keyword),
+              confidence: it.confidence ?? 1.0,
+              clinical_status: it.source === "corrected" ? "patient_corrected" : "patient_confirmed",
+              clinical_note: `Source keyword #${i + 1} (${it.source || "auto"}, context=${lastComposedResult?.context || "general"})`,
             })),
             clinical_english: composedSentence,
             needs_confirmation: false,
@@ -1870,8 +2008,14 @@
           throw new Error(errBody.detail || `HTTP ${resp.status}`);
         }
         loadingEl.textContent = `Sent to Doctor: "${composedSentence}" (source: ${orderedText})`;
-        confirmedSignDsKeywords = [];
-        confirmedSignDsConfs = [];
+        await fetch("/api/v1/ai/recognize/sign-ds/stream/buffer/clear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: getSessionId() }),
+        }).catch(() => {});
+        bufferItems = [];
+        undoAvailable = 0;
+        syncArraysFromBuffer();
         renderConfirmedSignDsKeywords();
         refreshComposedSentence(false);
       } catch (err) {

@@ -585,3 +585,117 @@ async def sign_ds_compose_endpoint(
     out = result.to_dict()
     out["unsupported_patterns"] = UNSUPPORTED_PATTERNS
     return out
+
+
+class SignDSBufferEditRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01", max_length=64)
+    new_keyword: str = Field(min_length=1, max_length=64)
+    doctor_question: str = Field(default="", max_length=1000)
+
+
+class SignDSBufferActionRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01", max_length=64)
+    doctor_question: str = Field(default="", max_length=1000)
+
+
+def _buffer_sync_payload(stream: Any, doctor_question: str = "") -> dict[str, Any]:
+    from cedalion.language.context_sentence_composer import compose_with_context
+
+    items = stream.get_buffer()
+    snap = stream.get_state_snapshot()
+    kws = [it["keyword"] for it in items]
+    confs = [float(it.get("confidence", 1.0)) for it in items]
+    comp = compose_with_context(kws, confidences=confs, doctor_question=doctor_question).to_dict()
+    return {
+        "buffer": items,
+        "undo_available": snap.get("undo_available", 0),
+        "suppressed_keyword": snap.get("suppressed_keyword"),
+        "composed": comp,
+    }
+
+
+@router.get(
+    "/sign-ds/stream/buffer",
+    summary="Read authoritative patient keyword buffer and composed sentence for a session",
+)
+async def sign_ds_buffer_get_endpoint(
+    session_id: str = "cedalion-demo-01",
+    doctor_question: str = "",
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _buffer_sync_payload(_get_sign_ds_stream(session_id), doctor_question=doctor_question)
+
+
+@router.delete(
+    "/sign-ds/stream/buffer/{item_id}",
+    summary="Delete a specific keyword from the backend session buffer without restarting the camera",
+)
+async def sign_ds_buffer_delete_endpoint(
+    item_id: str,
+    session_id: str = "cedalion-demo-01",
+    doctor_question: str = "",
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    stream = _get_sign_ds_stream(session_id)
+    deleted, removed = stream.delete_buffer_item(item_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Buffer item '{item_id}' not found.")
+    out = _buffer_sync_payload(stream, doctor_question=doctor_question)
+    out["deleted_item"] = removed.to_dict() if removed else None
+    return out
+
+
+@router.patch(
+    "/sign-ds/stream/buffer/{item_id}",
+    summary="Replace a misinterpreted keyword with one of the 24 trained sign_ds keywords",
+)
+async def sign_ds_buffer_edit_endpoint(
+    item_id: str,
+    payload: SignDSBufferEditRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    from cedalion.language.context_sentence_composer import SIGN_DS_VOCAB
+
+    normalized = payload.new_keyword.strip().upper().replace(" ", "_")
+    if normalized not in SIGN_DS_VOCAB:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Keyword '{payload.new_keyword}' is not in the 24 trained sign_ds keywords.",
+        )
+    stream = _get_sign_ds_stream(payload.session_id)
+    updated, item = stream.replace_buffer_item(item_id, normalized.lower())
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Buffer item '{item_id}' not found.")
+    out = _buffer_sync_payload(stream, doctor_question=payload.doctor_question)
+    out["updated_item"] = item.to_dict() if item else None
+    return out
+
+
+@router.post(
+    "/sign-ds/stream/buffer/undo",
+    summary="Undo the most recent keyword deletion or clear in the backend session buffer",
+)
+async def sign_ds_buffer_undo_endpoint(
+    payload: SignDSBufferActionRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    stream = _get_sign_ds_stream(payload.session_id)
+    restored = stream.undo_last_buffer_action()
+    out = _buffer_sync_payload(stream, doctor_question=payload.doctor_question)
+    out["restored"] = restored
+    return out
+
+
+@router.post(
+    "/sign-ds/stream/buffer/clear",
+    summary="Clear all keywords from the backend session buffer (undoable)",
+)
+async def sign_ds_buffer_clear_endpoint(
+    payload: SignDSBufferActionRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    stream = _get_sign_ds_stream(payload.session_id)
+    cleared = stream.clear_buffer()
+    out = _buffer_sync_payload(stream, doctor_question=payload.doctor_question)
+    out["cleared_count"] = cleared
+    return out

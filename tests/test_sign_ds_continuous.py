@@ -141,3 +141,74 @@ def test_real_checkpoint_forward_latency() -> None:
     timings = [adapter.predict_features_probs(feats)[2] for _ in range(5)]
     assert all(t >= 0.0 for t in timings)
     assert first_ms >= 0.0
+
+
+def test_buffer_delete_undo_suppress_and_replace_flow() -> None:
+    from cedalion.language.context_sentence_composer import compose_with_context
+
+    labels = ["cold", "fever", "hello"]
+
+    def pv(lbl: str, conf: float = 0.95) -> np.ndarray:
+        v = np.full((len(labels),), (1.0 - conf) / (len(labels) - 1), dtype=np.float32)
+        v[labels.index(lbl)] = conf
+        return v
+
+    rec = SignDSContinuousRecognizer(
+        SignDSAdapter(device="cpu"),
+        threshold=0.45,
+        ema_alpha=0.80,
+        min_stable_windows=2,
+        cooldown_ms=0,
+    )
+    t = 0
+    # 1. Recognise FEVER -> HELLO -> FEVER
+    for lbl in ["fever", "fever", "hello", "hello", "fever", "fever"]:
+        rec.push_probability_vector(pv(lbl), labels, timestamp_ms=t)
+        t += 200
+    buf = rec.get_buffer()
+    assert [it["keyword"] for it in buf] == ["fever", "hello", "fever"]
+
+    # 2. Delete HELLO
+    ok, removed = rec.delete_buffer_item(buf[1]["item_id"])
+    assert ok is True and removed is not None and removed.keyword == "hello"
+    buf = rec.get_buffer()
+    assert [it["keyword"] for it in buf] == ["fever", "fever"]
+
+    # 3. Delete the SECOND FEVER (currently latched/held)
+    second_fever_id = buf[1]["item_id"]
+    ok, removed = rec.delete_buffer_item(second_fever_id)
+    assert ok is True and removed is not None
+    buf = rec.get_buffer()
+    assert [it["keyword"] for it in buf] == ["fever"]
+
+    # 4. Held deleted FEVER must NOT be re-added
+    step_held = rec.push_probability_vector(pv("fever"), labels, timestamp_ms=t)
+    assert step_held.accepted_event is None
+    assert [it["keyword"] for it in rec.get_buffer()] == ["fever"]
+
+    # 5. Sentence updates to "I have a fever."
+    comp1 = compose_with_context([it["keyword"] for it in rec.get_buffer()])
+    assert comp1.sentence == "I have a fever."
+
+    # 6. Undo restores second FEVER at exact position
+    assert rec.undo_last_buffer_action() is True
+    assert [it["keyword"] for it in rec.get_buffer()] == ["fever", "fever"]
+    # Delete it again
+    rec.delete_buffer_item(second_fever_id)
+    assert [it["keyword"] for it in rec.get_buffer()] == ["fever"]
+
+    # 7. Replace remaining FEVER with COLD
+    fever_id = rec.get_buffer()[0]["item_id"]
+    ok, updated = rec.replace_buffer_item(fever_id, "cold")
+    assert ok is True and updated is not None
+    assert updated.source == "corrected"
+    assert updated.original_keyword == "fever"
+    assert updated.keyword == "cold"
+    comp2 = compose_with_context([it["keyword"] for it in rec.get_buffer()])
+    assert comp2.sentence == "I have a cold."
+
+    # 8. Clear All + Undo restores full sequence
+    assert rec.clear_buffer() == 1
+    assert rec.get_buffer() == []
+    assert rec.undo_last_buffer_action() is True
+    assert [it["keyword"] for it in rec.get_buffer()] == ["cold"]
