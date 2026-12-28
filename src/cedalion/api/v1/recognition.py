@@ -440,3 +440,148 @@ async def sign_ds_video_endpoint(
         top_k=clamped_topk,
     )
     return result.to_dict()
+
+
+_sign_ds_streams: dict[str, Any] = {}
+_sign_ds_extractor: Any = None
+_sign_ds_extractor_lock: Any = None
+
+
+def _get_sign_ds_extractor(mp_model_path: Path) -> tuple[Any, Any]:
+    global _sign_ds_extractor, _sign_ds_extractor_lock
+    import threading
+
+    if _sign_ds_extractor_lock is None:
+        _sign_ds_extractor_lock = threading.Lock()
+    if _sign_ds_extractor is None:
+        _sign_ds_extractor = MediaPipeHolisticExtractor(mp_model_path, video_mode=False)
+    return _sign_ds_extractor, _sign_ds_extractor_lock
+
+
+def _get_sign_ds_stream(session_id: str) -> Any:
+    from cedalion.ml.sign_ds_stream import SignDSContinuousRecognizer
+
+    sid = (session_id or "cedalion-demo-01").strip()[:64]
+    if sid not in _sign_ds_streams:
+        _sign_ds_streams[sid] = SignDSContinuousRecognizer(_get_sign_ds_adapter())
+    return _sign_ds_streams[sid]
+
+
+class SignDSStreamFrameRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01", max_length=64)
+    image_b64: str = Field(min_length=16)
+    timestamp_ms: int = Field(default=0, ge=0)
+    frame_index: int = Field(default=0, ge=0)
+    threshold: float = Field(default=0.45, ge=0.05, le=0.99)
+    cooldown_ms: int = Field(default=600, ge=0, le=5000)
+
+
+class SignDSStreamResetRequest(BaseModel):
+    session_id: str = Field(default="cedalion-demo-01", max_length=64)
+
+
+class SignDSComposeRequest(BaseModel):
+    keywords: list[str] = Field(default_factory=list, max_length=40)
+    confidences: list[float] | None = Field(default=None)
+    doctor_question: str = Field(default="", max_length=1000)
+    context_override: str = Field(default="", max_length=64)
+    min_confidence: float = Field(default=0.45, ge=0.0, le=1.0)
+    use_llm_if_ambiguous: bool = Field(default=False)
+
+
+@router.post(
+    "/sign-ds/stream/frame",
+    summary="Push one webcam JPEG frame into the sliding-window sign_ds continuous recognizer",
+)
+async def sign_ds_stream_frame_endpoint(
+    payload: SignDSStreamFrameRequest,
+    container: AppContainer = Depends(get_container),
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    import base64
+    import time
+    import numpy as np
+
+    mp_model = container.landmark_processor._model_path  # noqa: SLF001
+    if not container.landmark_processor.is_mediapipe_ready or mp_model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="MediaPipe HolisticLandmarker model bundle is not available on server.",
+        )
+
+    try:
+        raw_b64 = payload.image_b64.split(",", 1)[-1]
+        img_bytes = base64.b64decode(raw_b64)
+        arr = np.frombuffer(img_bytes, dtype=np.uint8)
+        bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if bgr is None or bgr.size == 0:
+            raise ValueError("Decoded frame is empty.")
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail=f"Invalid JPEG frame payload: {exc}") from exc
+
+    extractor, ext_lock = _get_sign_ds_extractor(mp_model)
+    t_mp = time.perf_counter()
+    with ext_lock:
+        frame = extractor.process_bgr_frame(
+            bgr,
+            frame_index=payload.frame_index,
+            timestamp_ms=payload.timestamp_ms,
+        )
+    mediapipe_ms = round((time.perf_counter() - t_mp) * 1000.0, 2)
+
+    stream = _get_sign_ds_stream(payload.session_id)
+    stream.update_config(threshold=payload.threshold, cooldown_ms=payload.cooldown_ms)
+    step = stream.push_frame(frame, timestamp_ms=payload.timestamp_ms, mediapipe_ms=mediapipe_ms)
+    return step.to_dict()
+
+
+@router.post(
+    "/sign-ds/stream/reset",
+    summary="Reset sliding-window buffer and boundary state for a sign_ds continuous session",
+)
+async def sign_ds_stream_reset_endpoint(
+    payload: SignDSStreamResetRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    stream = _get_sign_ds_stream(payload.session_id)
+    stream.reset()
+    return {"reset": True, "state": stream.get_state_snapshot()}
+
+
+@router.get(
+    "/sign-ds/stream/state",
+    summary="Inspect current sliding-window boundary state for a sign_ds session",
+)
+async def sign_ds_stream_state_endpoint(
+    session_id: str = "cedalion-demo-01",
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _get_sign_ds_stream(session_id).get_state_snapshot()
+
+
+@router.post(
+    "/sign-ds/compose",
+    summary="Compose ordered confirmed sign_ds keywords into context-aware clinical English",
+)
+async def sign_ds_compose_endpoint(
+    payload: SignDSComposeRequest,
+    _: AuthContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    from cedalion.language.context_sentence_composer import (
+        UNSUPPORTED_PATTERNS,
+        compose_with_context,
+        refine_sentence_optional_async,
+    )
+
+    result = compose_with_context(
+        payload.keywords,
+        confidences=payload.confidences,
+        doctor_question=payload.doctor_question,
+        context_override=payload.context_override or None,
+        min_confidence=payload.min_confidence,
+    )
+    if payload.use_llm_if_ambiguous and result.ambiguous:
+        result = await refine_sentence_optional_async(result)
+    out = result.to_dict()
+    out["unsupported_patterns"] = UNSUPPORTED_PATTERNS
+    return out

@@ -135,6 +135,30 @@ class SignDSAdapter:
             "error": self._load_error,
         }
 
+    @property
+    def labels(self) -> list[str]:
+        return list(self._labels)
+
+    @torch.no_grad()
+    def predict_features_probs(
+        self,
+        feats: np.ndarray,
+    ) -> tuple[np.ndarray, list[str], float]:
+        """Run forward pass on (T, 654) features and return (probs_np, labels, inference_ms)."""
+        if feats.ndim != 2 or feats.shape[1] != EXPECTED_FEATURE_DIM:
+            raise ValueError(f"Expected feature shape (T, {EXPECTED_FEATURE_DIM}), got {tuple(feats.shape)}.")
+        if feats.shape[0] < MIN_SIGN_DS_FRAMES:
+            raise ValueError(f"Need at least {MIN_SIGN_DS_FRAMES} frames (got {feats.shape[0]}).")
+        self.load()
+        assert self._model is not None
+        t0 = time.perf_counter()
+        x = torch.from_numpy(feats.astype(np.float32)).unsqueeze(0).to(self.device)
+        lens = torch.tensor([feats.shape[0]], dtype=torch.long, device=self.device)
+        logits = self._model(x, lens)["isolated_logits"][0]
+        probs = torch.softmax(logits, dim=-1).detach().cpu().numpy().astype(np.float32)
+        inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return probs, list(self._labels), inference_ms
+
     @torch.no_grad()
     def predict_features(
         self,

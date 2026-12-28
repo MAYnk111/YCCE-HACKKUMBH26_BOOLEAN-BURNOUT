@@ -99,9 +99,15 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;">
           <span class="badge" id="sign-ds-status-badge">Checking sign_ds...</span>
-          <label class="meta" for="sign-ds-threshold">Confidence threshold:
-            <input id="sign-ds-threshold" type="number" min="0" max="1" step="0.05" value="0.45" style="width:64px;padding:3px 6px;" />
+          <label class="meta" for="sign-ds-threshold">Threshold:
+            <input id="sign-ds-threshold" type="number" min="0.05" max="0.99" step="0.05" value="0.45" style="width:58px;padding:3px 5px;" />
           </label>
+          <label class="meta" for="sign-ds-cooldown">Cooldown (ms):
+            <input id="sign-ds-cooldown" type="number" min="0" max="5000" step="100" value="600" style="width:66px;padding:3px 5px;" />
+          </label>
+        </div>
+        <div class="meta" id="sign-ds-latency-bar" style="margin-top:4px;font-family:ui-monospace,monospace;font-size:0.74rem;color:#94a3b8;">
+          Latency: MP — ms | Feat — ms | Inf — ms | E2E — ms | State: idle
         </div>
         <div class="meta" id="active-model-label" style="margin-top:4px;font-weight:600;color:#7dd3fc;">Selected Model: sign_ds_isolated_p1_to_p2 (24 keywords, Experimental)</div>
       </div>
@@ -137,14 +143,26 @@
 
       <div class="result-box" id="sign-ds-confirmed-box" style="display:block;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <strong style="font-size:0.86rem;color:#86efac;">Confirmed Keywords (Patient → Doctor)</strong>
-          <span class="badge" id="sign-ds-confirmed-count">0 confirmed</span>
+          <strong style="font-size:0.86rem;color:#86efac;">Patient Keyword Buffer (Editable &amp; Ordered)</strong>
+          <span class="badge" id="sign-ds-confirmed-count">0 keywords</span>
         </div>
-        <div id="sign-ds-confirmed-strip" class="gloss-strip" style="margin-top:6px;min-height:24px;">
-          <span class="meta">No keywords confirmed yet. Perform a sign and click Confirm.</span>
+        <div id="sign-ds-confirmed-strip" class="gloss-strip" style="margin-top:6px;min-height:26px;">
+          <span class="meta">No keywords yet. Use Start Live Stream for continuous signing or Stop &amp; Recognize for a single sign.</span>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button id="btn-sign-ds-send" style="flex:1;" disabled>Send Confirmed to Doctor</button>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <label class="meta" for="sign-ds-doctor-ctx" style="font-weight:600;">Doctor Question Context:</label>
+            <span class="badge" id="sign-ds-ctx-badge">general</span>
+          </div>
+          <input id="sign-ds-doctor-ctx" type="text" placeholder="Updates automatically from Doctor (e.g. Since when have you had these symptoms?)" style="width:100%;" />
+          <div id="sign-ds-composed-box" class="dbg-kv" style="font-size:0.84rem;">
+            <div><strong>Composed Sentence:</strong> <span id="sign-ds-composed-text">—</span></div>
+            <div class="meta" id="sign-ds-composed-note" style="margin-top:3px;">Source keywords are always preserved for the Doctor.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button id="btn-sign-ds-send" style="flex:1;" disabled>Finish &amp; Send to Doctor</button>
+          <button id="btn-sign-ds-llm" class="secondary" disabled title="Only invoked asynchronously when the local rule engine marks a sequence ambiguous">Refine (LLM)</button>
           <button id="btn-sign-ds-clear" class="secondary" disabled>Clear</button>
         </div>
       </div>
@@ -434,6 +452,13 @@
     const recogBackendSelectEl = document.getElementById("recog-backend-select");
     const signDsStatusBadgeEl = document.getElementById("sign-ds-status-badge");
     const signDsThresholdEl = document.getElementById("sign-ds-threshold");
+    const signDsCooldownEl = document.getElementById("sign-ds-cooldown");
+    const signDsLatencyBarEl = document.getElementById("sign-ds-latency-bar");
+    const signDsDoctorCtxEl = document.getElementById("sign-ds-doctor-ctx");
+    const signDsCtxBadgeEl = document.getElementById("sign-ds-ctx-badge");
+    const signDsComposedTextEl = document.getElementById("sign-ds-composed-text");
+    const signDsComposedNoteEl = document.getElementById("sign-ds-composed-note");
+    const btnSignDsLlm = document.getElementById("btn-sign-ds-llm");
     const activeModelLabelEl = document.getElementById("active-model-label");
     const signDsConfirmBarEl = document.getElementById("sign-ds-confirm-bar");
     const btnSignDsConfirm = document.getElementById("btn-sign-ds-confirm");
@@ -444,6 +469,13 @@
     const btnSignDsClear = document.getElementById("btn-sign-ds-clear");
     let pendingSignDsResult = null;
     let confirmedSignDsKeywords = [];
+    let confirmedSignDsConfs = [];
+    let lastComposedResult = null;
+    const SIGN_DS_VOCAB = [
+      "cold", "cough", "doctor", "fever", "food", "head", "headache", "hello",
+      "high", "low", "no", "pain", "repeat", "sleep", "sorry", "stomach_ache",
+      "stop", "thank_you", "today", "tomorrow", "vomiting", "water", "yes", "yesterday",
+    ];
     const resConfEl = document.getElementById("res-conf");
     const resEnglishEl = document.getElementById("res-english");
     const resTopkEl = document.getElementById("res-topk");
@@ -910,12 +942,20 @@
         if (seenMessageIds.has(msg.message_id)) return;
         seenMessageIds.add(msg.message_id);
         if (msg.event_kind === "doctor_signed_response") {
+          if (msg.payload && msg.payload.transcript && signDsDoctorCtxEl) {
+            signDsDoctorCtxEl.value = msg.payload.transcript;
+            refreshComposedSentence(false);
+          }
           playDoctorSignedPayload(msg.payload, msg.is_prepared_sample, msg.sample_label);
         } else if (msg.event_kind === "patient_recognition") {
           renderPatientRecognitionCard(msg.payload, msg.is_prepared_sample, msg.sample_label);
         }
       } else if (evt.type === "doctor_transcript" && evt.transcript) {
         const tag = evt.interrupted ? "INTERRUPTED" : (evt.phase || "partial");
+        if (tag === "final" && signDsDoctorCtxEl) {
+          signDsDoctorCtxEl.value = evt.transcript;
+          refreshComposedSentence(false);
+        }
         doctorOrigEl.textContent = `Doctor (${tag}): "${evt.transcript}"`;
         captionEl.textContent = evt.transcript;
       } else if (evt.type === "subtitle_update" && evt.caption_text) {
@@ -1280,7 +1320,8 @@
 
     btnLiveStart.addEventListener("click", async () => {
       camErrEl.style.display = "none";
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
+      const isSignDs = recogBackendSelectEl && recogBackendSelectEl.value === "sign_ds";
+      if (!isSignDs && (!ws || ws.readyState !== WebSocket.OPEN)) {
         showBackendError("WebSocket is not connected yet.");
         return;
       }
@@ -1297,7 +1338,55 @@
         btnLiveStart.disabled = true;
         btnLiveStop.disabled = false;
         btnCamStart.disabled = true;
-        const cb = document.getElementById("cam-badge"); if (cb) { cb.textContent = "Cam: live WS"; cb.className = "badge ok"; }
+        const cb = document.getElementById("cam-badge");
+        if (cb) { cb.textContent = isSignDs ? "Cam: sign_ds live" : "Cam: live WS"; cb.className = "badge ok"; }
+
+        if (isSignDs) {
+          await fetch("/api/v1/ai/recognize/sign-ds/stream/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: getSessionId() }),
+          }).catch(() => {});
+          loadingEl.textContent = "Continuous sign_ds streaming (sliding window + boundary detection)...";
+          resBadgeEl.textContent = "Listening";
+          resBadgeEl.className = "badge warn";
+          const ctx = offscreenCanvas.getContext("2d");
+          liveTimer = setInterval(async () => {
+            if (!liveStreamActive || liveInFlight || webcamEl.readyState < 2) return;
+            const tSend = performance.now();
+            ctx.drawImage(webcamEl, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
+            const dataUrl = offscreenCanvas.toDataURL("image/jpeg", 0.65);
+            const b64 = dataUrl.split(",")[1];
+            if (!b64) return;
+            liveInFlight = true;
+            try {
+              const resp = await fetch("/api/v1/ai/recognize/sign-ds/stream/frame", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  session_id: getSessionId(),
+                  image_b64: b64,
+                  frame_index: liveFrameIdx++,
+                  timestamp_ms: Math.round(tSend - liveStartMs),
+                  threshold: Number(signDsThresholdEl.value || 0.45),
+                  cooldown_ms: Number(signDsCooldownEl.value || 600),
+                }),
+              });
+              const step = await resp.json();
+              if (!resp.ok) throw new Error(step.detail || `HTTP ${resp.status}`);
+              const e2eMs = Math.round(performance.now() - tSend);
+              const lat = step.latency_ms || {};
+              signDsLatencyBarEl.textContent = `Latency: MP ${lat.mediapipe_ms ?? "—"} ms | Feat ${lat.feature_ms ?? "—"} ms | Inf ${lat.inference_ms ?? "—"} ms | E2E ${e2eMs} ms | State: ${step.state || "idle"}`;
+              handleSignDsStreamStep(step);
+            } catch (err) {
+              signDsLatencyBarEl.textContent = `Stream error: ${err.message || err}`;
+            } finally {
+              liveInFlight = false;
+            }
+          }, 160);
+          return;
+        }
+
         loadingEl.textContent = "Streaming live webcam frames -> MediaPipe -> OpenHands SL-GCN...";
         const ctx = offscreenCanvas.getContext("2d");
         liveTimer = setInterval(() => {
@@ -1453,9 +1542,9 @@
     function updateBackendSelectionUI() {
       const isSignDs = recogBackendSelectEl.value === "sign_ds";
       activeModelLabelEl.textContent = `Selected Model: ${getSelectedBackendLabel()}`;
-      btnLiveStart.disabled = isSignDs;
+      btnLiveStart.disabled = false;
       loadingEl.textContent = isSignDs
-        ? "Ready for isolated ISL sign input (sign_ds demo backend; use Start Webcam Sign or Upload Video Clip)."
+        ? "Ready (sign_ds): Click 'Start Live Stream' for continuous multi-keyword signing, or 'Start Webcam Sign' for a single clip."
         : "Ready for isolated ISL sign input (OpenHands SL-GCN baseline).";
       if (!isSignDs) {
         signDsConfirmBarEl.style.display = "none";
@@ -1463,43 +1552,123 @@
       }
     }
 
-    async function refreshSignDsStatus() {
+    function handleSignDsStreamStep(step) {
+      if (step.window_evaluated) {
+        resConfEl.textContent = `${Math.round((step.smoothed_confidence || 0) * 100)}% smoothed (${Math.round((step.raw_confidence || 0) * 100)}% raw)`;
+        const top = (step.top_predictions || [])
+          .map((p) => `${p.keyword}: ${Math.round((p.confidence || 0) * 100)}%`)
+          .join(" | ");
+        resTopkEl.textContent = top ? `Top predictions: ${top}` : "Top predictions: —";
+      }
+      if (step.status === "recognised") {
+        resSignEl.textContent = step.top_keyword || step.message || "—";
+        resBadgeEl.textContent = "Recognised";
+        resBadgeEl.className = "badge ok";
+        resClarifyEl.style.display = "none";
+      } else if (step.status === "uncertain") {
+        resSignEl.textContent = step.message || "Uncertain — please repeat";
+        resBadgeEl.textContent = "Uncertain";
+        resBadgeEl.className = "badge warn";
+      } else if (step.status === "released") {
+        resBadgeEl.textContent = "Boundary";
+        resBadgeEl.className = "badge";
+      } else {
+        resBadgeEl.textContent = "Listening";
+        resBadgeEl.className = "badge warn";
+      }
+      if (step.accepted_event && step.accepted_event.keyword) {
+        confirmedSignDsKeywords.push(step.accepted_event.keyword);
+        confirmedSignDsConfs.push(step.accepted_event.confidence || 1.0);
+        renderConfirmedSignDsKeywords();
+        refreshComposedSentence(false);
+        loadingEl.textContent = `Accepted "${step.accepted_event.keyword}" (${step.accepted_event.trigger_reason}). Keep signing or click Finish & Send.`;
+      }
+    }
+
+    async function refreshComposedSentence(useLlmIfAmbiguous) {
+      if (confirmedSignDsKeywords.length === 0) {
+        lastComposedResult = null;
+        signDsCtxBadgeEl.textContent = "general";
+        signDsComposedTextEl.textContent = "—";
+        signDsComposedNoteEl.textContent = "Source keywords are always preserved for the Doctor.";
+        btnSignDsLlm.disabled = true;
+        return;
+      }
       try {
-        const resp = await fetch("/api/v1/ai/recognize/sign-ds/status");
-        const st = await resp.json();
-        if (!resp.ok) throw new Error(st.detail || `HTTP ${resp.status}`);
-        if (st.available) {
-          signDsStatusBadgeEl.textContent = st.loaded
-            ? `sign_ds Ready (${st.num_classes} keywords, ${st.device})`
-            : `sign_ds Available (${st.num_classes} keywords, lazy load)`;
-          signDsStatusBadgeEl.className = "badge ok";
+        const resp = await fetch("/api/v1/ai/recognize/sign-ds/compose", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            keywords: confirmedSignDsKeywords,
+            confidences: confirmedSignDsConfs,
+            doctor_question: (signDsDoctorCtxEl.value || "").trim(),
+            min_confidence: Number(signDsThresholdEl.value || 0.45),
+            use_llm_if_ambiguous: Boolean(useLlmIfAmbiguous),
+          }),
+        });
+        const comp = await resp.json();
+        if (!resp.ok) throw new Error(comp.detail || `HTTP ${resp.status}`);
+        lastComposedResult = comp;
+        signDsCtxBadgeEl.textContent = comp.context || "general";
+        if (comp.sentence) {
+          signDsComposedTextEl.textContent = comp.sentence;
+          signDsComposedNoteEl.textContent = `Method: ${comp.method}${comp.llm_used ? ` (${comp.llm_provider})` : ""} | Rule latency: ${comp.latency_ms} ms | Source: [${comp.source_keywords.join(" → ")}]`;
         } else {
-          signDsStatusBadgeEl.textContent = "sign_ds Checkpoint Missing";
-          signDsStatusBadgeEl.className = "badge err";
+          signDsComposedTextEl.textContent = "(clarification needed)";
+          signDsComposedNoteEl.textContent = comp.clarification_prompt || "Please clarify or confirm your keywords.";
         }
+        btnSignDsLlm.disabled = !comp.ambiguous;
       } catch (err) {
-        signDsStatusBadgeEl.textContent = "sign_ds Status Unavailable";
-        signDsStatusBadgeEl.className = "badge err";
+        signDsComposedNoteEl.textContent = `Composer error: ${err.message || err}`;
       }
     }
 
     function renderConfirmedSignDsKeywords() {
-      signDsConfirmedCountEl.textContent = `${confirmedSignDsKeywords.length} confirmed`;
+      signDsConfirmedCountEl.textContent = `${confirmedSignDsKeywords.length} keyword${confirmedSignDsKeywords.length === 1 ? "" : "s"}`;
       signDsConfirmedStripEl.innerHTML = "";
       if (confirmedSignDsKeywords.length === 0) {
         const empty = document.createElement("span");
         empty.className = "meta";
-        empty.textContent = "No keywords confirmed yet. Perform a sign and click Confirm.";
+        empty.textContent = "No keywords yet. Use Start Live Stream for continuous signing or Stop & Recognize for a single sign.";
         signDsConfirmedStripEl.appendChild(empty);
         btnSignDsSend.disabled = true;
         btnSignDsClear.disabled = true;
+        btnSignDsLlm.disabled = true;
         return;
       }
-      confirmedSignDsKeywords.forEach((kw) => {
-        const pill = document.createElement("span");
-        pill.className = "gloss-pill active";
-        pill.textContent = kw;
-        signDsConfirmedStripEl.appendChild(pill);
+      confirmedSignDsKeywords.forEach((kw, idx) => {
+        const chip = document.createElement("span");
+        chip.className = "gloss-pill active";
+        chip.style.display = "inline-flex";
+        chip.style.alignItems = "center";
+        chip.style.gap = "4px";
+        const sel = document.createElement("select");
+        sel.style.cssText = "background:#0f172a;color:#fde047;border:1px solid #475569;border-radius:4px;font-size:0.75rem;padding:1px 3px;";
+        SIGN_DS_VOCAB.forEach((optKw) => {
+          const opt = document.createElement("option");
+          opt.value = optKw;
+          opt.textContent = optKw;
+          if (optKw.toLowerCase() === kw.toLowerCase()) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener("change", () => {
+          confirmedSignDsKeywords[idx] = sel.value;
+          confirmedSignDsConfs[idx] = 1.0;
+          refreshComposedSentence(false);
+        });
+        const rmBtn = document.createElement("button");
+        rmBtn.textContent = "×";
+        rmBtn.title = "Remove keyword";
+        rmBtn.style.cssText = "background:transparent;color:#000;padding:0 3px;font-size:0.85rem;font-weight:800;";
+        rmBtn.addEventListener("click", () => {
+          confirmedSignDsKeywords.splice(idx, 1);
+          confirmedSignDsConfs.splice(idx, 1);
+          renderConfirmedSignDsKeywords();
+          refreshComposedSentence(false);
+        });
+        chip.appendChild(sel);
+        chip.appendChild(rmBtn);
+        signDsConfirmedStripEl.appendChild(chip);
       });
       btnSignDsSend.disabled = false;
       btnSignDsClear.disabled = false;
@@ -1546,16 +1715,41 @@
       }
     }
 
+    async function refreshSignDsStatus() {
+      try {
+        const resp = await fetch("/api/v1/ai/recognize/sign-ds/status");
+        const st = await resp.json();
+        if (!resp.ok) throw new Error(st.detail || `HTTP ${resp.status}`);
+        if (st.available) {
+          signDsStatusBadgeEl.textContent = st.loaded
+            ? `sign_ds Ready (${st.num_classes} keywords, ${st.device})`
+            : `sign_ds Available (${st.num_classes} keywords, lazy load)`;
+          signDsStatusBadgeEl.className = "badge ok";
+        } else {
+          signDsStatusBadgeEl.textContent = "sign_ds Checkpoint Missing";
+          signDsStatusBadgeEl.className = "badge err";
+        }
+      } catch (err) {
+        signDsStatusBadgeEl.textContent = "sign_ds Status Unavailable";
+        signDsStatusBadgeEl.className = "badge err";
+      }
+    }
+
     btnSignDsConfirm.addEventListener("click", () => {
       if (!pendingSignDsResult || !pendingSignDsResult.recognized_keyword) return;
       confirmedSignDsKeywords.push(pendingSignDsResult.recognized_keyword);
+      confirmedSignDsConfs.push(pendingSignDsResult.confidence || 1.0);
       renderConfirmedSignDsKeywords();
+      refreshComposedSentence(false);
       const confirmed = pendingSignDsResult.recognized_keyword;
       pendingSignDsResult = null;
       signDsConfirmBarEl.style.display = "none";
       resEnglishEl.textContent = `Confirmed: ${confirmed}`;
-      loadingEl.textContent = `Added "${confirmed}". Record another sign or click "Send Confirmed to Doctor".`;
+      loadingEl.textContent = `Added "${confirmed}". Record another sign or click "Finish & Send to Doctor".`;
     });
+
+    btnSignDsLlm.addEventListener("click", () => refreshComposedSentence(true));
+    signDsDoctorCtxEl.addEventListener("change", () => refreshComposedSentence(false));
 
     btnSignDsReject.addEventListener("click", () => {
       pendingSignDsResult = null;
@@ -1569,12 +1763,15 @@
 
     btnSignDsClear.addEventListener("click", () => {
       confirmedSignDsKeywords = [];
+      confirmedSignDsConfs = [];
       renderConfirmedSignDsKeywords();
+      refreshComposedSentence(false);
     });
 
     btnSignDsSend.addEventListener("click", async () => {
       if (confirmedSignDsKeywords.length === 0) return;
       const orderedText = confirmedSignDsKeywords.join(" ");
+      const composedSentence = (lastComposedResult && lastComposedResult.sentence) ? lastComposedResult.sentence : orderedText;
       const lastKw = confirmedSignDsKeywords[confirmedSignDsKeywords.length - 1];
       const msgId = `pat-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
       const cid = encodeURIComponent(getSessionId());
@@ -1587,19 +1784,22 @@
             message_id: msgId,
             recognized_sign: lastKw,
             raw_label: orderedText,
-            confidence: 1.0,
+            confidence: Math.min(...confirmedSignDsConfs.filter((c) => Number.isFinite(c))),
             confidence_level: "high",
             clinical_mapping_status: "patient_confirmed_keywords",
-            top_predictions: confirmedSignDsKeywords.map((kw) => ({
+            top_predictions: confirmedSignDsKeywords.map((kw, i) => ({
               canonical_gloss: kw,
               raw_label: kw,
-              confidence: 1.0,
+              confidence: confirmedSignDsConfs[i] ?? 1.0,
               clinical_status: "patient_confirmed",
-              clinical_note: "Confirmed by patient via sign_ds isolated-sign demo",
+              clinical_note: `Source keyword #${i + 1} (context=${lastComposedResult?.context || "general"})`,
             })),
-            clinical_english: orderedText,
+            clinical_english: composedSentence,
             needs_confirmation: false,
-            warnings: ["Experimental sign_ds_isolated_p1_to_p2 model; keywords confirmed directly by patient."],
+            warnings: [
+              `Experimental sign_ds_isolated_p1_to_p2. Source keywords: ${orderedText}.`,
+              `Composer method: ${lastComposedResult?.method || "raw_keywords"}.`,
+            ],
             backend: "sign_ds_isolated",
             is_prepared_sample: false,
           }),
@@ -1608,9 +1808,11 @@
           const errBody = await resp.json().catch(() => ({}));
           throw new Error(errBody.detail || `HTTP ${resp.status}`);
         }
-        loadingEl.textContent = `Sent confirmed keywords to Doctor: "${orderedText}"`;
+        loadingEl.textContent = `Sent to Doctor: "${composedSentence}" (source: ${orderedText})`;
         confirmedSignDsKeywords = [];
+        confirmedSignDsConfs = [];
         renderConfirmedSignDsKeywords();
+        refreshComposedSentence(false);
       } catch (err) {
         camErrEl.style.display = "block";
         camErrEl.textContent = `Failed to send confirmed keywords: ${err.message || err}`;
