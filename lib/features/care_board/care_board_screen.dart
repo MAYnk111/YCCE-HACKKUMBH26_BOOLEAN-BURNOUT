@@ -430,9 +430,71 @@ class _CareBoardScreenState extends ConsumerState<CareBoardScreen> {
     );
   }
 
+  List<CareTask> _mapAgentItemsToCareTasks(List<CareTask> existing) {
+    final seenIds = existing.map((t) => t.id).toSet();
+    final seenKeys = <String>{};
+    final merged = <CareTask>[...existing];
+
+    for (final r in _agentReminders) {
+      final id = r['id']?.toString() ?? '';
+      final med = (r['medication_name'] ?? r['title'] ?? 'Medication').toString();
+      final dose = '${r['dose'] ?? ''}${r['unit'] ?? ''}'.trim();
+      final tod = r['time_of_day']?.toString();
+      final dedupeKey = 'med|${med.toLowerCase()}|${dose.toLowerCase()}|${tod ?? ''}';
+      if (id.isEmpty || seenIds.contains(id) || seenKeys.contains(dedupeKey)) continue;
+      seenIds.add(id);
+      seenKeys.add(dedupeKey);
+      final status = r['status']?.toString().toLowerCase() ?? '';
+      final col = status == 'completed'
+          ? CareColumn.completed
+          : (tod != null && tod.isNotEmpty ? CareColumn.scheduled : CareColumn.toDo);
+      merged.add(
+        CareTask(
+          id: id,
+          title: '$med${dose.isNotEmpty ? ' $dose' : ''}',
+          description: r['frequency']?.toString() ?? r['title']?.toString() ?? 'Doctor-prescribed medicine',
+          type: CareTaskType.medication,
+          column: col,
+          source: CareTaskSource.doctorApproved,
+          scheduledTimeLabel: tod,
+          isConfirmed: true,
+          isDemoData: false,
+        ),
+      );
+    }
+
+    for (final f in _agentFollowups) {
+      final id = f['id']?.toString() ?? '';
+      final dateStr = (f['resolved_date'] ?? f['target_date_expression'] ?? '').toString();
+      final prompt = (f['checkin_prompt'] ?? f['purpose'] ?? 'Follow-up consultation').toString();
+      final dedupeKey = 'fu|${dateStr.toLowerCase()}|${prompt.toLowerCase()}';
+      if (id.isEmpty || seenIds.contains(id) || seenKeys.contains(dedupeKey)) continue;
+      seenIds.add(id);
+      seenKeys.add(dedupeKey);
+      final status = f['status']?.toString().toLowerCase() ?? '';
+      final col = status == 'completed'
+          ? CareColumn.completed
+          : (dateStr.isNotEmpty ? CareColumn.scheduled : CareColumn.toDo);
+      merged.add(
+        CareTask(
+          id: id,
+          title: 'Follow-up: ${dateStr.isNotEmpty ? dateStr : 'TBD'}',
+          description: prompt,
+          type: CareTaskType.followUp,
+          column: col,
+          source: CareTaskSource.doctorApproved,
+          dueDateLabel: dateStr.isNotEmpty ? dateStr : null,
+          isConfirmed: true,
+          isDemoData: false,
+        ),
+      );
+    }
+    return merged;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tasks = ref.watch(careBoardProvider);
+    final tasks = _mapAgentItemsToCareTasks(ref.watch(careBoardProvider));
     final total = tasks.length;
     final doneCount =
         tasks.where((t) => t.column == CareColumn.completed).length;
@@ -617,65 +679,6 @@ class _CareBoardScreenState extends ConsumerState<CareBoardScreen> {
                 ),
 
                 const SizedBox(height: 12),
-
-                if (_agentReminders.isNotEmpty || _agentFollowups.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: CedalionColors.darkSurfaceElevated,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: CedalionColors.goldAccent),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Doctor-Approved Schedule',
-                                  style: TextStyle(
-                                    color: CedalionColors.goldAccent,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              InkWell(
-                                onTap: _syncBackendAgentTasks,
-                                child: const Icon(
-                                  Icons.refresh_rounded,
-                                  size: 16,
-                                  color: CedalionColors.goldAccent,
-                                ),
-                              ),
-                            ],
-                          ),
-                          for (final r in _agentReminders) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '• Med: ${r['medication_name'] ?? r['title'] ?? 'Medication'} '
-                              '${r['dose'] ?? ''}${r['unit'] ?? ''} '
-                              '(${r['frequency'] ?? ''}) @ ${r['time_of_day'] ?? 'TBD'}',
-                              style: const TextStyle(color: CedalionColors.cream, fontSize: 12),
-                            ),
-                          ],
-                          for (final f in _agentFollowups) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '• Follow-up: ${f['resolved_date'] ?? f['target_date_expression'] ?? 'TBD'} '
-                              '— ${f['checkin_prompt'] ?? f['purpose'] ?? ''}',
-                              style: const TextStyle(color: CedalionColors.cream, fontSize: 12),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
 
                 // Swipeable Kanban Columns
                 Expanded(
