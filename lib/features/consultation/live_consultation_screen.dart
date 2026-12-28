@@ -674,7 +674,7 @@ class _LiveConsultationScreenState
     final auth = ref.read(authControllerProvider);
     final gw = ref.read(fastApiGatewayProvider);
     final patientId = auth.user?.id ?? '';
-    if (patientId.isEmpty || !gw.isConfigured || widget.isDoctor) return;
+    if (patientId.isEmpty || !gw.isConfigured || auth.role == UserRole.doctor) return;
     try {
       final token =
           ref.read(supabaseClientProvider).auth.currentSession?.accessToken;

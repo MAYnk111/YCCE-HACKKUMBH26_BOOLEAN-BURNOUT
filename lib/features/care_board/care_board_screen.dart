@@ -618,6 +618,65 @@ class _CareBoardScreenState extends ConsumerState<CareBoardScreen> {
 
                 const SizedBox(height: 12),
 
+                if (_agentReminders.isNotEmpty || _agentFollowups.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: CedalionColors.darkSurfaceElevated,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: CedalionColors.goldAccent),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Doctor-Approved Schedule',
+                                  style: TextStyle(
+                                    color: CedalionColors.goldAccent,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              InkWell(
+                                onTap: _syncBackendAgentTasks,
+                                child: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 16,
+                                  color: CedalionColors.goldAccent,
+                                ),
+                              ),
+                            ],
+                          ),
+                          for (final r in _agentReminders) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '• Med: ${r['medication_name'] ?? r['title'] ?? 'Medication'} '
+                              '${r['dose'] ?? ''}${r['unit'] ?? ''} '
+                              '(${r['frequency'] ?? ''}) @ ${r['time_of_day'] ?? 'TBD'}',
+                              style: const TextStyle(color: CedalionColors.cream, fontSize: 12),
+                            ),
+                          ],
+                          for (final f in _agentFollowups) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '• Follow-up: ${f['resolved_date'] ?? f['target_date_expression'] ?? 'TBD'} '
+                              '— ${f['checkin_prompt'] ?? f['purpose'] ?? ''}',
+                              style: const TextStyle(color: CedalionColors.cream, fontSize: 12),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+
                 // Swipeable Kanban Columns
                 Expanded(
                   child: PageView.builder(
