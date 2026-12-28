@@ -7,6 +7,7 @@ class CedalionNotificationService {
   CedalionNotificationService._();
 
   static const String channelKey = 'cedalion_reminders';
+  static const String aiCallChannelKey = 'cedalion_ai_calls';
   static bool _initialized = false;
 
   static int stableId(String recordId) => recordId.hashCode & 0x7FFFFFFF;
@@ -25,6 +26,21 @@ class CedalionNotificationService {
           ledColor: const Color(0xFFD4AF37),
           importance: NotificationImportance.High,
           channelShowBadge: true,
+        ),
+        NotificationChannel(
+          channelKey: aiCallChannelKey,
+          channelName: 'Cedalion AI Check-in Calls',
+          channelDescription:
+              'Patient-approved incoming AI assistant video check-in calls.',
+          defaultColor: const Color(0xFF059669),
+          ledColor: const Color(0xFF34D399),
+          importance: NotificationImportance.Max,
+          playSound: true,
+          defaultRingtoneType: DefaultRingtoneType.Ringtone,
+          enableVibration: true,
+          locked: true,
+          channelShowBadge: true,
+          criticalAlerts: true,
         ),
       ],
       debug: false,
@@ -89,5 +105,79 @@ class CedalionNotificationService {
     if (kIsWeb) return;
     await initialize();
     await AwesomeNotifications().cancel(stableId(recordId));
+  }
+
+  /// Trigger a native Android CallStyle incoming call notification for a patient-approved AI check-in.
+  /// Privacy invariant: lock-screen text NEVER includes medical symptoms, diagnoses, or medications.
+  static Future<void> showIncomingAiCallNotification({
+    required String callId,
+    DateTime? scheduledAtLocal,
+  }) async {
+    if (kIsWeb) return;
+    await initialize();
+    await AwesomeNotifications().createNotification(
+      content: NotificationContent(
+        id: stableId('aicall_$callId'),
+        channelKey: aiCallChannelKey,
+        title: 'Cedalion AI Check-in Call',
+        body: 'Incoming patient-approved wellness check-in.',
+        category: NotificationCategory.Call,
+        fullScreenIntent: true,
+        wakeUpScreen: true,
+        autoDismissible: false,
+        locked: true,
+        privacy: NotificationPrivacy.Private,
+        payload: {'type': 'ai_incoming_call', 'call_id': callId},
+      ),
+      actionButtons: [
+        NotificationActionButton(
+          key: 'ANSWER_AI_CALL',
+          label: 'Answer',
+          actionType: ActionType.Default,
+          color: const Color(0xFF16A34A),
+        ),
+        NotificationActionButton(
+          key: 'DECLINE_AI_CALL',
+          label: 'Decline',
+          actionType: ActionType.DismissAction,
+          isDangerousOption: true,
+        ),
+      ],
+      schedule: scheduledAtLocal != null
+          ? NotificationCalendar.fromDate(
+              date: scheduledAtLocal,
+              allowWhileIdle: true,
+              preciseAlarm: true,
+            )
+          : null,
+    );
+  }
+
+  /// Show ongoing call notification while the AI check-in video call is active.
+  static Future<void> showOngoingAiCallNotification({
+    required String callId,
+  }) async {
+    if (kIsWeb) return;
+    await initialize();
+    await AwesomeNotifications().createNotification(
+      content: NotificationContent(
+        id: stableId('aicall_ongoing_$callId'),
+        channelKey: aiCallChannelKey,
+        title: 'Ongoing AI Check-in Call',
+        body: 'Tap to return to your Cedalion AI Assistant call.',
+        category: NotificationCategory.Call,
+        locked: true,
+        autoDismissible: false,
+        privacy: NotificationPrivacy.Private,
+        payload: {'type': 'ai_ongoing_call', 'call_id': callId},
+      ),
+    );
+  }
+
+  static Future<void> cancelAiCall(String callId) async {
+    if (kIsWeb) return;
+    await initialize();
+    await AwesomeNotifications().cancel(stableId('aicall_$callId'));
+    await AwesomeNotifications().cancel(stableId('aicall_ongoing_$callId'));
   }
 }
