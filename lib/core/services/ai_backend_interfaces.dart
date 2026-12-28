@@ -764,6 +764,46 @@ class FastApiAiGateway
     }
   }
 
+  Future<List<Map<String, dynamic>>> fetchPatientReminders({
+    required String patientId,
+    bool approvedOnly = true,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty || patientId.isEmpty) return const [];
+    final res = await _dio.get<List<dynamic>>(
+      '/api/v1/agents/reminders',
+      queryParameters: {
+        'patient_id': patientId,
+        'approved_only': approvedOnly,
+      },
+      options: Options(headers: _authHeaders(authJwt)),
+    );
+    return (res.data ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPatientFollowups({
+    required String patientId,
+    bool approvedOnly = true,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty || patientId.isEmpty) return const [];
+    final res = await _dio.get<List<dynamic>>(
+      '/api/v1/agents/followups',
+      queryParameters: {
+        'patient_id': patientId,
+        'approved_only': approvedOnly,
+      },
+      options: Options(headers: _authHeaders(authJwt)),
+    );
+    return (res.data ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+  }
+
   Future<Map<String, dynamic>?> approveAgentRun({
     required String runId,
     required String doctorId,
