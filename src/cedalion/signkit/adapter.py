@@ -87,6 +87,7 @@ class SignKitAdapter:
         non_manual_cues: list[str] | None = None,
         speed: float = DEFAULT_PLAYBACK_SPEED,
         pause_ms: int = DEFAULT_PAUSE_MS,
+        include_provisional_words: bool = False,
     ) -> tuple[list[SignKitAnimationStep], float]:
         safe_speed, safe_pause = normalize_playback_timing(speed, pause_ms)
         steps: list[SignKitAnimationStep] = []
@@ -136,7 +137,7 @@ class SignKitAdapter:
                     )
                 )
             else:
-                gen_phases = self._load_generated_word_phases(key)
+                gen_phases = self._load_generated_word_phases(key) if include_provisional_words else None
                 if gen_phases:
                     mapped_count += 1
                     dur = max(600, len(gen_phases) * 320) + safe_pause
@@ -307,7 +308,7 @@ class SignKitAdapter:
                     )
                 )
             else:
-                gen_phases = self._load_generated_word_phases(key)
+                gen_phases = self._load_generated_word_phases(key) if include_provisional_words else None
                 if gen_phases:
                     mapped_count += 1
                     dur = max(600, len(gen_phases) * 320) + safe_pause
@@ -428,7 +429,7 @@ class SignKitAdapter:
         speed: float = DEFAULT_PLAYBACK_SPEED,
         word_pause_ms: int = 650,
         letter_pause_ms: int = 220,
-        include_provisional_words: bool = True,
+        include_provisional_words: bool = False,
     ) -> dict[str, object]:
         """Hybrid renderer: verified/available word sign first, otherwise A-Z ISL fingerspelling.
 

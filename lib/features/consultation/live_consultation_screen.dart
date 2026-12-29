@@ -27,6 +27,7 @@ import 'widgets/doctor_mic_recorder_stub.dart'
     if (dart.library.io) 'widgets/doctor_mic_recorder_io.dart';
 import 'widgets/demo_recognition_panel.dart';
 import 'widgets/recognition_metrics_dashboard.dart';
+import 'widgets/isl_keyword_buffer_panel.dart';
 import 'widgets/signkit_avatar_panel.dart';
 
 class LiveConsultationScreen extends ConsumerStatefulWidget {
@@ -1471,7 +1472,7 @@ class _LiveConsultationScreenState
           if (m.failureReason == 'hands_out_of_frame_pose_only') {
             return 'Upper body pose detected (${m.poseLandmarks ?? 0}/33 pts), but hands are outside frame. Ask patient to raise hands into view.';
           }
-          return 'No hands detected in patient video yet. Ask patient to keep their face, upper body, and both hands visible.';
+          return 'No hands detected in patient video yet. Ask patient to keep their face, upper body, and signing hand(s) visible.';
         }
         if (m.stage == 'collecting_window') {
           return 'Hands visible (${m.handsDetected ?? 0}/2). Collecting signing frames (${m.bufferDepth ?? 0}/${m.windowSize ?? 16})...';
@@ -1579,7 +1580,7 @@ class _LiveConsultationScreenState
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'Keep your face, upper body and both hands visible.',
+                          'Keep your face, upper body and signing hand(s) visible.',
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -1811,8 +1812,41 @@ class _LiveConsultationScreenState
       );
     }
 
+    Widget buildSharedIslKeywordPanel({required bool isDoctor}) {
+      final sid = _activeSession?.id ?? widget.callSession?.id ?? 'cedalion-demo-01';
+      return IslKeywordBufferPanel(
+        sessionId: sid,
+        isDoctor: isDoctor,
+        onSendComposedToDoctor: isDoctor
+            ? null
+            : (sentence, keywords) async {
+                final label = keywords.join(' ');
+                final finalMsg =
+                    sentence.isNotEmpty ? '$sentence ($label)' : label;
+                if (mounted) {
+                  setState(() {
+                    _transcripts.add(
+                      TranscriptEntry(
+                        id: 'isl-${DateTime.now().millisecondsSinceEpoch}',
+                        isDoctor: false,
+                        speakerLabel: 'Patient (ISL)',
+                        timestampLabel: TimeOfDay.now().format(context),
+                        text: finalMsg,
+                        translationLabel: 'Confirmed Keywords: $label',
+                        isConfirmedByPatient: true,
+                      ),
+                    );
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Sent to doctor: $finalMsg')),
+                  );
+                }
+              },
+      );
+    }
+
     Widget buildPatientPainActionBar() {
-      return Padding(
+      final painBtn = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: SizedBox(
           width: double.infinity,
@@ -1837,6 +1871,16 @@ class _LiveConsultationScreenState
             ),
           ),
         ),
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          painBtn,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: buildSharedIslKeywordPanel(isDoctor: false),
+          ),
+        ],
       );
     }
 
@@ -2327,6 +2371,11 @@ class _LiveConsultationScreenState
                                         Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 14),
                                           child: _buildDoctorAgentCard(),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                                          child: buildSharedIslKeywordPanel(isDoctor: true),
                                         ),
                                         const SizedBox(height: 8),
                                         buildDoctorTranscriptPanel(inScrollView: true),
