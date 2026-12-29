@@ -37,7 +37,7 @@ class _IslKeywordBufferPanelState extends State<IslKeywordBufferPanel> {
   late final AiAssistantApiService _api;
   final TextEditingController _searchCtrl = TextEditingController();
 
-  bool _expanded = false;
+  bool _expanded = true; // Visible by default on BOTH patient and doctor consultation screens!
   bool _busy = false;
   String _selectedKw = kSignDsVocab.first;
   List<AiBufferItem> _buffer = const [];
@@ -103,6 +103,11 @@ class _IslKeywordBufferPanelState extends State<IslKeywordBufferPanel> {
     }
   }
 
+  String get _shortSessionId {
+    final s = widget.sessionId;
+    return s.length <= 10 ? s : '${s.substring(0, 8)}…';
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _searchCtrl.text.trim().toLowerCase();
@@ -117,7 +122,9 @@ class _IslKeywordBufferPanelState extends State<IslKeywordBufferPanel> {
       decoration: BoxDecoration(
         color: CedalionColors.darkSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CedalionColors.darkBorder),
+        border: Border.all(
+          color: CedalionColors.goldAccent.withValues(alpha: 0.45),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,8 +145,8 @@ class _IslKeywordBufferPanelState extends State<IslKeywordBufferPanel> {
                   Expanded(
                     child: Text(
                       widget.isDoctor
-                          ? 'Patient ISL Keyword Buffer (${_buffer.length})'
-                          : 'ISL Keywords & Manual Selector (${_buffer.length})',
+                          ? 'Patient ISL Keyword Buffer (${_buffer.length}) • ${_shortSessionId}'
+                          : 'ISL Keywords & Manual Selector (${_buffer.length}) • ${_shortSessionId}',
                       style: const TextStyle(
                         color: CedalionColors.cream,
                         fontSize: 12.5,

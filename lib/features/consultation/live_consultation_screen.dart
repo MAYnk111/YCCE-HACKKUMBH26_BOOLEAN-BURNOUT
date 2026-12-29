@@ -1470,15 +1470,15 @@ class _LiveConsultationScreenState
             return 'Patient camera frame appears blurry/moving. Ask patient to hold steady.';
           }
           if (m.failureReason == 'hands_out_of_frame_pose_only') {
-            return 'Upper body pose detected (${m.poseLandmarks ?? 0}/33 pts), but hands are outside frame. Ask patient to raise hands into view.';
+            return 'Upper body pose detected (${m.poseLandmarks ?? 0}/33 pts). Keep your signing hand(s) visible in frame (1 hand for one-hand signs, 2 hands for two-hand signs).';
           }
           return 'No hands detected in patient video yet. Ask patient to keep their face, upper body, and signing hand(s) visible.';
         }
         if (m.stage == 'collecting_window') {
-          return 'Hands visible (${m.handsDetected ?? 0}/2). Collecting signing frames (${m.bufferDepth ?? 0}/${m.windowSize ?? 16})...';
+          return 'Signing hand(s) visible (${m.handsDetected ?? 0}/2). Collecting frames (${m.bufferDepth ?? 0}/${m.windowSize ?? 16})...';
         }
         if (m.stage == 'uncertain_low_confidence') {
-          return 'Hands visible, but sign confidence is low (${((m.confidence ?? 0.0) * 100).round()}%). Ask patient to repeat clearly.';
+          return 'Signing hand(s) visible, but sign confidence is low (${((m.confidence ?? 0.0) * 100).round()}%). Ask patient to repeat clearly.';
         }
         if (m.stage == 'isolated_candidate' && m.lastRawGloss != null) {
           return 'Patient: ${m.lastRawGloss}\nConfidence: ${((m.confidence ?? 0.0) * 100).round()}% · Status: Candidate (${m.stabilityProgress ?? "0/2"})';
@@ -2315,7 +2315,17 @@ class _LiveConsultationScreenState
                                       ),
                                       const SizedBox(height: 8),
                                       Expanded(
-                                        child: buildDoctorTranscriptPanel(inScrollView: false),
+                                        child: Column(
+                                          children: [
+                                            Padding(
+                                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                                              child: buildSharedIslKeywordPanel(isDoctor: true),
+                                            ),
+                                            Expanded(
+                                              child: buildDoctorTranscriptPanel(inScrollView: false),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       const SizedBox(height: 8),
                                       Padding(
