@@ -341,6 +341,17 @@
       </div>
       <div id="avatar-warn" class="warn-box" style="display:none;"></div>
       <div class="meta" id="playback-meta">Idle | Latency: —</div>
+      <details class="result-box" style="margin-top:6px;border-color:#0284c7;">
+        <summary style="cursor:pointer;font-weight:700;color:#7dd3fc;font-size:0.84rem;">
+          Developer 24-Keyword ISL Animation Tester (Actual 3D Playback)
+        </summary>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+          <select id="pat-dev-kw-select" style="flex:1;"></select>
+          <button id="btn-pat-dev-play-one" class="secondary" style="padding:5px 10px;font-size:0.8rem;">Play Selected</button>
+          <button id="btn-pat-dev-play-all" class="secondary" style="padding:5px 10px;font-size:0.8rem;">Play All 24</button>
+        </div>
+        <div class="meta" id="pat-dev-kw-meta" style="margin-top:4px;">Select any of the 24 retargeted sign_ds clips to test live on ybot.glb.</div>
+      </details>
     </section>
   </div>
 
@@ -2092,6 +2103,42 @@
     updateBackendSelectionUI();
     refreshSignDsStatus();
     renderConfirmedSignDsKeywords();
+
+    // --- Developer 24-Keyword Animation Tester (Patient Demo) ---
+    const patDevKwSelect = document.getElementById("pat-dev-kw-select");
+    const patDevKwMeta = document.getElementById("pat-dev-kw-meta");
+    if (patDevKwSelect && patDevKwMeta) {
+      SIGN_DS_VOCAB.forEach((kw) => {
+        const o = document.createElement("option");
+        o.value = kw; o.textContent = kw;
+        patDevKwSelect.appendChild(o);
+      });
+      const playPatDevKeyword = async (kw) => {
+        const r = await fetch("/api/v1/ai/assistant/isl-24-test-clip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ keyword: kw, avatar_id: document.getElementById("avatar-select").value || "ybot" }),
+        });
+        if (!r.ok) { patDevKwMeta.textContent = `Failed to load clip for '${kw}'.`; return; }
+        const d = await r.json();
+        const e = d.manifest_entry || {};
+        patDevKwMeta.textContent = `${kw.toUpperCase()} | file=${e.asset_filename || "—"} | src=${e.source_video || "—"} | status=${e.isl_verified ? "VERIFIED" : "PROVISIONAL (needs signer review)"}`;
+        playDoctorSignedPayload({
+          playback_plan: d.isl_plan.playback_plan,
+          transcript: kw.toUpperCase(),
+          source_mode: "dev_24_tester",
+          warnings: [d.isl_plan.honest_notice || "Provisional retargeted clip."],
+        }, false, null);
+      };
+      document.getElementById("btn-pat-dev-play-one").addEventListener("click", () => playPatDevKeyword(patDevKwSelect.value));
+      document.getElementById("btn-pat-dev-play-all").addEventListener("click", async () => {
+        for (const kw of SIGN_DS_VOCAB) {
+          patDevKwSelect.value = kw;
+          await playPatDevKeyword(kw);
+          await new Promise((res) => setTimeout(res, 2200));
+        }
+      });
+    }
 
     // --- Phase 4K: Recognition Debug Mode Helpers ---
     async function ensureDebugSchema() {

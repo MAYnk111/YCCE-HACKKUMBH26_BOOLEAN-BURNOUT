@@ -132,6 +132,40 @@ async def get_isl_24_manifest(
     }
 
 
+class Isl24TestClipRequest(BaseModel):
+    keyword: str = Field(min_length=1, max_length=64)
+    avatar_id: str = Field(default="ybot", pattern="^(ybot|xbot)$")
+    speed: float = Field(default=0.12, ge=0.05, le=0.50)
+    pause_ms: int = Field(default=600, ge=0, le=2000)
+
+
+@router.post("/isl-24-test-clip", summary="Return real 3D playback plan + source metadata for any of the 24 sign_ds keywords")
+async def isl_24_test_clip(
+    payload: Isl24TestClipRequest,
+    container: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    import json
+
+    kw = payload.keyword.strip().lower().replace(" ", "_")
+    manifest_path = Path(__file__).resolve().parents[2] / "signkit" / "sign_ds_24_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entry = next((e for e in (manifest.get("keywords") or []) if e.get("keyword") == kw), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"Keyword '{kw}' not found in 24-keyword manifest.")
+    isl = container.signkit_adapter.build_hybrid_isl_plan(
+        kw.upper(),
+        avatar_id=payload.avatar_id,
+        speed=payload.speed,
+        word_pause_ms=payload.pause_ms,
+        include_provisional_words=True,
+    )
+    return {
+        "keyword": kw,
+        "manifest_entry": entry,
+        "isl_plan": isl,
+    }
+
+
 @router.post("/response-to-isl", summary="Convert an AI assistant English response into a Sign-Kit ISL playback plan")
 async def response_to_isl_endpoint(
     payload: ResponseToISLRequest,

@@ -172,6 +172,18 @@
         <div class="chip-strip" id="isl-gloss-strip"></div>
         <div class="meta" id="isl-coverage-note" style="margin-top:4px;">Hybrid mode: word sign if available, otherwise A–Z Sign-Kit fingerspelling.</div>
       </div>
+      <!-- Developer 24-Keyword Animation Tester Panel -->
+      <details class="box" style="border-color:#0284c7;">
+        <summary style="cursor:pointer;font-weight:700;color:#7dd3fc;font-size:0.82rem;">
+          Developer 24-Keyword ISL Animation Tester (Actual 3D Playback)
+        </summary>
+        <div class="row" style="margin-top:6px;">
+          <select id="dev-kw-select" style="flex:1;"></select>
+          <button id="btn-dev-play-one" class="secondary">Play Selected</button>
+          <button id="btn-dev-play-all" class="secondary">Play All 24</button>
+        </div>
+        <div class="meta" id="dev-kw-meta" style="margin-top:4px;">Select any of the 24 retargeted sign_ds clips to test live on ybot.glb.</div>
+      </details>
       <div id="chat-log" class="chat-log" style="max-height:170px;">
         <div class="meta">Start an AI call or accept an incoming call to begin.</div>
       </div>
@@ -486,6 +498,34 @@
     });
     btnIslReplay.addEventListener("click", () => {
       if (islState.lastIsl) playIslResponse(islState.lastIsl);
+    });
+
+    // --- Developer 24-Keyword Animation Tester ---
+    const devKwSelect = document.getElementById("dev-kw-select");
+    const devKwMeta = document.getElementById("dev-kw-meta");
+    VOCAB.forEach((kw) => {
+      const o = document.createElement("option");
+      o.value = kw; o.textContent = kw;
+      devKwSelect.appendChild(o);
+    });
+    async function playDevKeyword(kw) {
+      const r = await fetch("/api/v1/ai/assistant/isl-24-test-clip", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keyword: kw, avatar_id: "ybot" }),
+      });
+      if (!r.ok) { devKwMeta.textContent = `Failed to load clip for '${kw}'.`; return; }
+      const d = await r.json();
+      const e = d.manifest_entry || {};
+      devKwMeta.textContent = `${kw.toUpperCase()} | file=${e.asset_filename || "—"} | src=${e.source_video || "—"} | status=${e.isl_verified ? "VERIFIED" : "PROVISIONAL (needs signer review)"}`;
+      playIslResponse(d.isl_plan);
+    }
+    document.getElementById("btn-dev-play-one").addEventListener("click", () => playDevKeyword(devKwSelect.value));
+    document.getElementById("btn-dev-play-all").addEventListener("click", async () => {
+      for (const kw of VOCAB) {
+        devKwSelect.value = kw;
+        await playDevKeyword(kw);
+        await new Promise((res) => setTimeout(res, 2200));
+      }
     });
 
     function speak(text) {
