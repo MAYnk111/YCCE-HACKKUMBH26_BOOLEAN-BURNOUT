@@ -394,7 +394,15 @@ class SignKitAdapter:
         """Load provisional retargeted `.js` word animation from `src/cedalion/signkit/generated_words/`."""
         import re
 
-        js_path = Path(__file__).resolve().parent / "generated_words" / f"{word.upper()}.js"
+        gen_dir = Path(__file__).resolve().parent / "generated_words"
+        target = word.upper()
+        js_path = gen_dir / f"{target}.js"
+        if not js_path.is_file() and gen_dir.is_dir():
+            compact = target.replace("_", "")
+            for cand in gen_dir.glob("*.js"):
+                if cand.stem.upper().replace("_", "") == compact:
+                    js_path = cand
+                    break
         if not js_path.is_file():
             return None
         text = js_path.read_text(encoding="utf-8", errors="ignore")
