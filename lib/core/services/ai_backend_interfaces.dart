@@ -380,8 +380,8 @@ class FastApiAiGateway
         _dio = Dio(
           BaseOptions(
             baseUrl: _trimTrailingSlash(httpBaseUrl.trim()),
-            connectTimeout: const Duration(seconds: 8),
-            receiveTimeout: const Duration(seconds: 15),
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 30),
           ),
         );
 
@@ -830,6 +830,73 @@ class FastApiAiGateway
     return res.data;
   }
 
+  /// Formats FastAPI validation (422) and Dio timeout/network errors cleanly
+  /// without exposing raw exception URLs or internal stack details.
+  static String formatApiError(Object error) {
+    if (error is ArgumentError) {
+      return 'Invalid request: ${error.message}';
+    }
+    if (error is DioException) {
+      if (error.type == DioExceptionType.connectionTimeout) {
+        return 'Connection to AI backend timed out. Verify the backend is running and reachable.';
+      }
+      if (error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        return 'AI assistant took too long to respond. Please retry in a moment.';
+      }
+      if (error.type == DioExceptionType.connectionError) {
+        return 'Cannot reach AI backend. Check network connectivity and server status.';
+      }
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      if (status == 422 && data is Map) {
+        final errors = <String>[];
+        final details = data['details'];
+        if (details is Map && details['errors'] is List) {
+          for (final item in details['errors'] as List) {
+            if (item is Map) {
+              final loc = item['loc'] is List
+                  ? (item['loc'] as List).join('.')
+                  : '';
+              final msg = (item['msg'] ?? '').toString().trim();
+              if (msg.isNotEmpty) {
+                errors.add(loc.isNotEmpty ? '$loc: $msg' : msg);
+              }
+            }
+          }
+        } else if (data['detail'] is List) {
+          for (final item in data['detail'] as List) {
+            if (item is Map) {
+              final loc = item['loc'] is List
+                  ? (item['loc'] as List).join('.')
+                  : '';
+              final msg = (item['msg'] ?? '').toString().trim();
+              if (msg.isNotEmpty) {
+                errors.add(loc.isNotEmpty ? '$loc: $msg' : msg);
+              }
+            }
+          }
+        }
+        if (errors.isNotEmpty) {
+          return 'Validation error (422): ${errors.join('; ')}';
+        }
+        final topMsg = (data['message'] ?? '').toString().trim();
+        if (topMsg.isNotEmpty) return 'Validation error (422): $topMsg';
+      }
+      if (status != null) {
+        if (data is Map) {
+          final topMsg = (data['message'] ?? data['detail'] ?? '')
+              .toString()
+              .trim();
+          if (topMsg.isNotEmpty) return 'AI backend error ($status): $topMsg';
+        }
+        return 'AI backend returned HTTP $status.';
+      }
+      return 'AI backend request failed.';
+    }
+    return error.toString();
+  }
+
   Future<Map<String, dynamic>?> processConsultationWithAgent({
     required String consultationId,
     required String patientId,
@@ -837,19 +904,31 @@ class FastApiAiGateway
     required List<Map<String, dynamic>> transcriptSegments,
     String? authJwt,
   }) async {
-    if (_httpBaseUrl.isEmpty || consultationId.isEmpty) return null;
+    if (_httpBaseUrl.isEmpty) return null;
+    if (consultationId.trim().isEmpty) {
+      throw ArgumentError('consultation_id is required.');
+    }
+    if (patientId.trim().isEmpty) {
+      throw ArgumentError('patient_id is required.');
+    }
+    if (doctorId.trim().isEmpty) {
+      throw ArgumentError('doctor_id is required.');
+    }
+    if (transcriptSegments.isEmpty) {
+      throw ArgumentError('At least one transcript segment is required.');
+    }
     final res = await _dio.post<Map<String, dynamic>>(
       '/api/v1/agents/process-consultation',
       data: {
-        'consultation_id': consultationId,
-        'patient_id': patientId,
-        'doctor_id': doctorId,
+        'consultation_id': consultationId.trim(),
+        'patient_id': patientId.trim(),
+        'doctor_id': doctorId.trim(),
         'segments': transcriptSegments,
       },
       options: Options(
         headers: _authHeaders(authJwt),
         sendTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 60),
       ),
     );
     return res.data;

@@ -858,25 +858,35 @@ class _LiveConsultationScreenState
       final segments = <Map<String, dynamic>>[];
       for (var i = 0; i < _transcripts.length; i++) {
         final t = _transcripts[i];
-        if (t.text.trim().isEmpty) continue;
+        final cleanText = t.text.trim();
+        if (cleanText.isEmpty) continue;
+        final rawId = t.id.trim().isNotEmpty ? t.id.trim() : 'seg-$i';
+        final segId = rawId.length > 128 ? rawId.substring(0, 128) : rawId;
+        final boundedText =
+            cleanText.length > 4000 ? cleanText.substring(0, 4000) : cleanText;
         segments.add({
-          'segment_id': t.id.isNotEmpty ? t.id : 'seg-$i',
+          'segment_id': segId,
           'speaker': t.isDoctor ? 'doctor' : 'patient',
-          'text': t.text.trim(),
+          'text': boundedText,
           'confirmed': true,
         });
       }
       if (latestDoctorText != null &&
           latestDoctorText.trim().isNotEmpty &&
           !segments.any((s) => s['text'] == latestDoctorText.trim())) {
+        final cleanLatest = latestDoctorText.trim();
         segments.add({
           'segment_id': 'doc-${DateTime.now().millisecondsSinceEpoch}',
           'speaker': 'doctor',
-          'text': latestDoctorText.trim(),
+          'text': cleanLatest.length > 4000
+              ? cleanLatest.substring(0, 4000)
+              : cleanLatest,
           'confirmed': true,
         });
       }
-      if (segments.isEmpty) {
+      if (segments.isEmpty ||
+          session.patientId.trim().isEmpty ||
+          session.doctorId.trim().isEmpty) {
         if (mounted) setState(() => _agentLoading = false);
         return;
       }
@@ -898,7 +908,7 @@ class _LiveConsultationScreenState
       if (!mounted) return;
       setState(() {
         _agentLoading = false;
-        _agentError = 'Agent unavailable: $e';
+        _agentError = 'Agent unavailable: ${FastApiAiGateway.formatApiError(e)}';
       });
     }
   }

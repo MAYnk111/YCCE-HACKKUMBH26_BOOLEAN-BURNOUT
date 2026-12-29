@@ -156,12 +156,20 @@ class AuthController extends StateNotifier<AuthSessionState> {
       .trim()
       .toLowerCase();
 
-  String _formatAuthError(AuthException e, String email) {
+  String _formatAuthError(AuthException e, String email) =>
+      formatAuthErrorMessage(e, email);
+
+  /// Formats Supabase Auth exceptions cleanly without leaking API keys, tokens,
+  /// or credentials in logs or UI messages.
+  static String formatAuthErrorMessage(AuthException e, String email) {
     debugPrint(
       'Supabase AuthException: code=${e.code}, status=${e.statusCode}, message=${e.message}',
     );
     final code = (e.code ?? '').toLowerCase();
     final msg = e.message.toLowerCase();
+    if (e.statusCode == '404' || msg.contains('status code 404')) {
+      return 'Authentication endpoint returned HTTP 404. Verify SUPABASE_URL is the project root URL (without /auth/v1) and that the project is active.';
+    }
     if (code == 'email_address_invalid' || msg.contains('is invalid')) {
       return 'Supabase rejected "$email" (${e.code ?? 'invalid_email'}). Use a valid real email domain (avoid reserved/test domains like example.com or test.com).';
     }

@@ -65,6 +65,29 @@ class AppEnv {
         fastApiWsUrl: _defineFastApiWs,
       );
 
+  /// Normalizes a Supabase project URL to its root origin (no trailing slash,
+  /// no surrounding quotes, and no accidental `/auth/v1` or `/rest/v1` suffix
+  /// that would cause double-path HTTP 404 responses in GoTrue).
+  static String normalizeSupabaseUrl(String raw) {
+    var cleaned = raw.trim();
+    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+        (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
+      cleaned = cleaned.substring(1, cleaned.length - 1).trim();
+    }
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    for (final suffix in const ['/auth/v1', '/rest/v1', '/storage/v1']) {
+      if (cleaned.toLowerCase().endsWith(suffix)) {
+        cleaned = cleaned.substring(0, cleaned.length - suffix.length);
+      }
+    }
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    return cleaned;
+  }
+
   static Future<AppEnv> load() async {
     String url = _defineSupabaseUrl;
     String key = _defineSupabaseKey;
@@ -120,7 +143,7 @@ class AppEnv {
     }
 
     _instance = AppEnv._(
-      supabaseUrl: url.trim(),
+      supabaseUrl: normalizeSupabaseUrl(url),
       supabasePublishableKey: key.trim(),
       hackathonDemoMode: demoRaw.trim().toLowerCase() == 'true',
       demoRecognition: demoRecogRaw.trim().toLowerCase() == 'true',
@@ -144,7 +167,7 @@ class AppEnv {
     String turnCredential = '',
   }) {
     _instance = AppEnv._(
-      supabaseUrl: supabaseUrl.trim(),
+      supabaseUrl: normalizeSupabaseUrl(supabaseUrl),
       supabasePublishableKey: supabasePublishableKey.trim(),
       hackathonDemoMode: hackathonDemoMode,
       demoRecognition: demoRecognition,

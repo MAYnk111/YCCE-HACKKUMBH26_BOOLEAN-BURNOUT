@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 class TranscriptSegment(BaseModel):
     """Single confirmed consultation transcript segment."""
 
-    segment_id: str = Field(min_length=1, max_length=64)
+    segment_id: str = Field(min_length=1, max_length=128)
     speaker: Literal["doctor", "patient"]
     text: str = Field(min_length=1, max_length=4000)
     timestamp_iso: str | None = None

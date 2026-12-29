@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +70,7 @@ async def process_consultation(
     orch: AgentOrchestrator = Depends(get_orchestrator),
     user: AuthContext = Depends(get_current_user),
 ) -> AgentRunRecord:
-    return orch.process_consultation(payload, user=user)
+    return await asyncio.to_thread(orch.process_consultation, payload, user=user)
 
 
 @router.get("/runs/{run_id}", response_model=AgentRunRecord)
@@ -92,7 +93,7 @@ async def approve_run(
     orch: AgentOrchestrator = Depends(get_orchestrator),
     user: AuthContext = Depends(get_current_user),
 ) -> AgentRunRecord:
-    return orch.approve_run(run_id, payload, user=user)
+    return await asyncio.to_thread(orch.approve_run, run_id, payload, user=user)
 
 
 @router.get("/reminders", response_model=list[ReminderRecord])
