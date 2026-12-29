@@ -541,6 +541,17 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                                         _frame_idx,
                                     )
                                     return None
+                                # Preserve aspect ratio and cap oversized Android captures
+                                # (90-150 KB full-res frames) to 640px max side so MediaPipe
+                                # Holistic stays fast (~50-70 ms instead of 2-3 s/frame).
+                                _h, _w = _bgr.shape[:2]
+                                if max(_h, _w) > 640:
+                                    _scale = 640.0 / float(max(_h, _w))
+                                    _bgr = _cv2.resize(
+                                        _bgr,
+                                        (max(1, int(round(_w * _scale))), max(1, int(round(_h * _scale)))),
+                                        interpolation=_cv2.INTER_AREA,
+                                    )
                                 _ext, _lock = _get_sign_ds_extractor(mp_model)
                                 _t_mp = _time.perf_counter()
                                 with _lock:
