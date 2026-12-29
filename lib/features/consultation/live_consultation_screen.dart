@@ -372,6 +372,8 @@ class _LiveConsultationScreenState
     int sent = 0;
     int dropped = 0;
     int errors = 0;
+    final streamStartMs = DateTime.now().millisecondsSinceEpoch;
+    int lastRelativeTsMs = -1;
     _frameCaptureTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
       if (!mounted || !_signRecognitionEnabled || _frameInFlight) {
         return;
@@ -416,10 +418,18 @@ class _LiveConsultationScreenState
               }
             }
             _lastFrameSentAt = now;
+            // Use relative monotonic ms (matching the working demo) instead of
+            // Unix epoch ms, which overflows 32-bit C `long` on Windows Python
+            // inside MediaPipe (`Python int too large to convert to C long`).
+            var relativeTsMs = now.millisecondsSinceEpoch - streamStartMs;
+            if (relativeTsMs <= lastRelativeTsMs) {
+              relativeTsMs = lastRelativeTsMs + 1;
+            }
+            lastRelativeTsMs = relativeTsMs;
             final b64 = base64Encode(bytes);
             final ok = await gw.sendVideoFrameB64(
               imageB64: b64,
-              timestampMs: now.millisecondsSinceEpoch,
+              timestampMs: relativeTsMs,
               frameIndex: _frameIndex++,
               captureFps: capFps,
               mirroredPreview: rtc.state.isFrontCamera,
