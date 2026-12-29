@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'ws_transport.dart';
 import 'ws_transport_stub.dart'
@@ -1114,6 +1115,58 @@ class FastApiAiGateway
           res.statusCode! >= 200 &&
           res.statusCode! < 300;
     } catch (_) {
+      return false;
+    }
+  }
+
+  /// Immediately triggers a high-priority FCM incoming-call push on the
+  /// backend so the patient's phone rings without waiting for WebRTC setup.
+  Future<bool> sendIncomingCallPush({
+    required String targetUserId,
+    required String callId,
+    String? consultationId,
+    String callType = 'incoming_call',
+    String callerLabel = 'Cedalion Doctor Call',
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty ||
+        targetUserId.trim().isEmpty ||
+        callId.trim().isEmpty) {
+      return false;
+    }
+    final sw = Stopwatch()..start();
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/ai/notifications/fcm/send-incoming-call',
+        data: {
+          'target_user_id': targetUserId.trim(),
+          'call_id': callId.trim(),
+          'consultation_id': (consultationId ?? callId).trim(),
+          'call_type': callType,
+          'caller_label': callerLabel.trim().isNotEmpty
+              ? callerLabel.trim()
+              : 'Cedalion Doctor Call',
+        },
+        options: Options(
+          headers: _authHeaders(authJwt),
+          sendTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 8),
+        ),
+      );
+      sw.stop();
+      debugPrint(
+        '[CedalionFCM] sendIncomingCallPush call_id=$callId '
+        'status=${res.statusCode} elapsed_ms=${sw.elapsedMilliseconds}',
+      );
+      return res.statusCode != null &&
+          res.statusCode! >= 200 &&
+          res.statusCode! < 300;
+    } catch (e) {
+      sw.stop();
+      debugPrint(
+        '[CedalionFCM] sendIncomingCallPush failed call_id=$callId '
+        'elapsed_ms=${sw.elapsedMilliseconds}: $e',
+      );
       return false;
     }
   }

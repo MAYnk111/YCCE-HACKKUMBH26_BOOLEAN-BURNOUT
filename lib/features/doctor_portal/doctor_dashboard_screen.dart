@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +33,22 @@ class DoctorDashboardScreen extends ConsumerWidget {
             initiatorId: auth.user!.id,
             doctorName: auth.fullName,
           );
+      // Fire high-priority FCM push immediately in parallel with navigation
+      // so the patient rings right away without waiting for WebRTC setup.
+      final token =
+          ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
+      unawaited(
+        ref.read(fastApiGatewayProvider).sendIncomingCallPush(
+              targetUserId: apt.patientId,
+              callId: call.id,
+              consultationId: call.id,
+              callType: 'incoming_call',
+              callerLabel: auth.fullName.isNotEmpty
+                  ? 'Dr. ${auth.fullName}'
+                  : 'Cedalion Doctor Call',
+              authJwt: token,
+            ),
+      );
       if (context.mounted) {
         context.push('/live-consultation', extra: call);
       }

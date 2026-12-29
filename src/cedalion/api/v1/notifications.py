@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +23,8 @@ router = APIRouter(prefix="/notifications/fcm", tags=["notifications"])
 
 _REGISTRY_LOCK = threading.Lock()
 _FIREBASE_LOCK = threading.Lock()
+_DEDUPE_LOCK = threading.Lock()
+_RECENT_CALL_PUSHES: dict[tuple[str, str], float] = {}
 _FIREBASE_READY = False
 
 
@@ -166,14 +170,40 @@ async def send_incoming_call_push(
     settings: Settings = Depends(get_settings),
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
+    t0 = time.perf_counter()
     ready, err = _ensure_firebase_initialized(settings)
     if not ready:
         raise HTTPException(status_code=503, detail=err)
+
+    dedupe_key = (payload.target_user_id, payload.call_id)
+    now_mono = time.monotonic()
+    with _DEDUPE_LOCK:
+        # Evict entries older than 60s
+        stale = [k for k, ts in _RECENT_CALL_PUSHES.items() if now_mono - ts > 60.0]
+        for k in stale:
+            _RECENT_CALL_PUSHES.pop(k, None)
+        last_ts = _RECENT_CALL_PUSHES.get(dedupe_key)
+        if last_ts is not None and (now_mono - last_ts) < 15.0:
+            logger.info(
+                "Suppressed duplicate FCM push user=%s call_id=%s",
+                payload.target_user_id,
+                payload.call_id,
+            )
+            return {
+                "sent": False,
+                "duplicate_suppressed": True,
+                "target_user_id": payload.target_user_id,
+                "call_id": payload.call_id,
+                "fcm_send_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        _RECENT_CALL_PUSHES[dedupe_key] = now_mono
 
     reg_path = _registry_path(settings)
     with _REGISTRY_LOCK:
         entry = _load_registry(reg_path).get(payload.target_user_id)
     if not entry or not entry.get("fcm_token"):
+        with _DEDUPE_LOCK:
+            _RECENT_CALL_PUSHES.pop(dedupe_key, None)
         raise HTTPException(
             status_code=404,
             detail=f"No registered FCM token found for user '{payload.target_user_id}'.",
@@ -196,14 +226,26 @@ async def send_incoming_call_push(
         ),
     )
     try:
-        message_id = messaging.send(msg)
+        message_id = await asyncio.to_thread(messaging.send, msg)
     except Exception as exc:  # noqa: BLE001
+        with _DEDUPE_LOCK:
+            _RECENT_CALL_PUSHES.pop(dedupe_key, None)
         logger.warning("FCM send failed for user=%s: %s", payload.target_user_id, exc)
         raise HTTPException(status_code=502, detail=f"FCM send failed: {exc}") from exc
 
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    logger.info(
+        "FCM incoming call sent user=%s call_id=%s type=%s ms=%.1f msg_id=%s",
+        payload.target_user_id,
+        payload.call_id,
+        payload.call_type,
+        elapsed_ms,
+        message_id,
+    )
     return {
         "sent": True,
         "target_user_id": payload.target_user_id,
         "call_id": payload.call_id,
         "fcm_message_id": message_id,
+        "fcm_send_ms": elapsed_ms,
     }
