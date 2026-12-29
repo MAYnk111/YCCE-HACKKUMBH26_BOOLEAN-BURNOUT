@@ -2494,48 +2494,57 @@ class _LiveConsultationScreenState
                                   flex: 5,
                                   child: Column(
                                     children: [
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 7, right: 14),
-                                        child: buildRoleAiPanel(compactHeader: false),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 7, right: 14),
-                                        child: DoctorPainReportCard(reports: _painReports),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 7, right: 14),
-                                        child: _buildDoctorAgentCard(),
-                                      ),
-                                      const SizedBox(height: 8),
+                                      if (roleSubtitleText != null &&
+                                          roleSubtitleText.trim().isNotEmpty) ...[
+                                        Padding(
+                                          padding: const EdgeInsets.only(left: 7, right: 14),
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: CedalionColors.darkSurface,
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: CedalionColors.darkBorder,
+                                              ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'Live Subtitles',
+                                                  style: TextStyle(
+                                                    color: CedalionColors.goldAccent,
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  roleSubtitleText.trim(),
+                                                  style: const TextStyle(
+                                                    color: CedalionColors.cream,
+                                                    fontSize: 15,
+                                                    height: 1.35,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                      ],
                                       Expanded(
-                                        child: Column(
-                                          children: [
-                                            Padding(
-                                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-                                              child: buildSharedIslKeywordPanel(isDoctor: true),
-                                            ),
-                                            Expanded(
-                                              child: buildDoctorTranscriptPanel(inScrollView: false),
-                                            ),
-                                          ],
+                                        child: buildDoctorTranscriptPanel(
+                                          inScrollView: false,
                                         ),
                                       ),
-                                      const SizedBox(height: 8),
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 7, right: 14, bottom: 10),
-                                        child: RecognitionMetricsDashboard(
-                                          metrics: _metrics,
-                                          wsConnected: aiGateway.isConnected,
-                                          expanded: _showMetricsDashboard,
-                                          onToggleExpanded: () {
-                                            final next = !_showMetricsDashboard;
-                                            setState(() => _showMetricsDashboard = next);
-                                            aiGateway.sendDeveloperDebugMode(next);
-                                          },
-                                        ),
-                                      ),
+                                      const SizedBox(height: 10),
                                     ],
                                   ),
                                 ),
@@ -2563,43 +2572,54 @@ class _LiveConsultationScreenState
                                           ),
                                         ),
                                         const SizedBox(height: 10),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          child: buildRoleAiPanel(compactHeader: false),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          child: DoctorPainReportCard(reports: _painReports),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          child: _buildDoctorAgentCard(),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          child: buildSharedIslKeywordPanel(isDoctor: true),
-                                        ),
-                                        const SizedBox(height: 8),
+                                        if (roleSubtitleText != null &&
+                                            roleSubtitleText.trim().isNotEmpty) ...[
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                                            child: Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 10,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: CedalionColors.darkSurface,
+                                                borderRadius: BorderRadius.circular(14),
+                                                border: Border.all(
+                                                  color: CedalionColors.darkBorder,
+                                                ),
+                                              ),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  const Text(
+                                                    'Live Subtitles',
+                                                    style: TextStyle(
+                                                      color: CedalionColors.goldAccent,
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    roleSubtitleText.trim(),
+                                                    style: const TextStyle(
+                                                      color: CedalionColors.cream,
+                                                      fontSize: 15,
+                                                      height: 1.35,
+                                                      fontWeight: FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
                                         buildDoctorTranscriptPanel(inScrollView: true),
                                         const SizedBox(height: 8),
                                         buildDoctorClinicalTools(),
-                                        const SizedBox(height: 8),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                                          child: RecognitionMetricsDashboard(
-                                            metrics: _metrics,
-                                            wsConnected: aiGateway.isConnected,
-                                            expanded: _showMetricsDashboard,
-                                            onToggleExpanded: () {
-                                              final next = !_showMetricsDashboard;
-                                              setState(() => _showMetricsDashboard = next);
-                                              aiGateway.sendDeveloperDebugMode(next);
-                                            },
-                                          ),
-                                        ),
                                         const SizedBox(height: 10),
                                       ],
                                     ),
