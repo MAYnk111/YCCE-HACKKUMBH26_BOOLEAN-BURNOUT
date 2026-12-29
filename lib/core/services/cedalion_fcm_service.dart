@@ -53,13 +53,20 @@ class CedalionFcmService {
   static Future<void> handleIncomingCallMessage(RemoteMessage message) async {
     final data = message.data;
     final type = (data['type'] ?? '').toString().trim().toLowerCase();
+    debugPrint(
+      '[CedalionFCM] Incoming message received msg_id=${message.messageId ?? "none"} type=$type',
+    );
     if (type != 'ai_incoming_call' && type != 'incoming_call') return;
 
     final callId =
         (data['call_id'] ?? data['consultation_id'] ?? '').toString().trim();
     if (callId.isEmpty) return;
-    if (!markCallSeen(callId)) return;
+    if (!markCallSeen(callId)) {
+      debugPrint('[CedalionFCM] Duplicate incoming call suppressed call_id=$callId');
+      return;
+    }
 
+    debugPrint('[CedalionFCM] Triggering native notification call_id=$callId');
     await CedalionNotificationService.showIncomingAiCallNotification(
       callId: callId,
     );
@@ -182,9 +189,13 @@ class CedalionFcmService {
               : null,
         ),
       );
-      return res.statusCode != null &&
+      final ok = res.statusCode != null &&
           res.statusCode! >= 200 &&
           res.statusCode! < 300;
+      debugPrint(
+        '[CedalionFCM] Backend token register user=$userId status=${res.statusCode} ok=$ok',
+      );
+      return ok;
     } catch (e) {
       debugPrint('[CedalionFCM] Backend token register skipped: $e');
       return false;

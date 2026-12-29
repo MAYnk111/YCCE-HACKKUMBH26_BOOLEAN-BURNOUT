@@ -23,13 +23,15 @@ class CedalionNotificationService {
   static Future<void> onActionReceivedMethod(ReceivedAction action) async {
     final callId = action.payload?['call_id'] ?? '';
     if (callId.isEmpty) return;
-    if (action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
-        action.payload?['type'] == 'ai_incoming_call') {
-      await cancelAiCall(callId);
-      onAnswerAiCall?.call(callId);
-    } else if (action.buttonKeyPressed == 'DECLINE_AI_CALL') {
+    if (action.buttonKeyPressed == 'DECLINE_AI_CALL') {
+      debugPrint('[CedalionNotify] DECLINE pressed call_id=$callId');
       await cancelAiCall(callId);
       onDeclineAiCall?.call(callId);
+    } else if (action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
+        action.payload?['type'] == 'ai_incoming_call') {
+      debugPrint('[CedalionNotify] ANSWER/TAP call_id=$callId');
+      await cancelAiCall(callId);
+      onAnswerAiCall?.call(callId);
     }
   }
 
@@ -145,6 +147,7 @@ class CedalionNotificationService {
   }) async {
     if (kIsWeb) return;
     await initialize();
+    debugPrint('[CedalionNotify] Showing incoming call notification call_id=$callId channel=$aiCallChannelKey');
     await HapticFeedback.vibrate();
     await AwesomeNotifications().createNotification(
       content: NotificationContent(

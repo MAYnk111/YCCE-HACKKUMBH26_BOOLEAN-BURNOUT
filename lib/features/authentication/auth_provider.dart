@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_env.dart';
+import '../../core/services/cedalion_fcm_service.dart';
 import '../../core/services/supabase_storage_service.dart';
 import '../../shared/models/backend_models.dart';
 
@@ -275,6 +277,13 @@ class AuthController extends StateNotifier<AuthSessionState> {
       }
 
       final role = UserRole.fromDb(profileRow['role'] as String?);
+      // Register device FCM token against authenticated user for incoming calls (Android no-op on Web).
+      unawaited(
+        CedalionFcmService.registerForUser(
+          userId: user.id,
+          authJwt: _client.auth.currentSession?.accessToken,
+        ),
+      );
       final avatarPath = profileRow['avatar_path'] as String?;
       String? signedAvatar;
       if (avatarPath != null && avatarPath.isNotEmpty) {
