@@ -27,6 +27,7 @@ import 'widgets/doctor_mic_recorder_stub.dart'
     if (dart.library.io) 'widgets/doctor_mic_recorder_io.dart';
 import 'widgets/demo_recognition_panel.dart';
 import 'widgets/recognition_metrics_dashboard.dart';
+import 'widgets/doctor_tts_speaker.dart';
 import 'widgets/isl_keyword_buffer_panel.dart';
 import 'widgets/signkit_avatar_panel.dart';
 
@@ -59,6 +60,8 @@ class _LiveConsultationScreenState
   AvatarPlaybackProgress _avatarProgress = const AvatarPlaybackProgress();
   String? _lastSyncedDoctorTranscriptId;
   DoctorMicRecorder? _micRecorder;
+  final DoctorTtsSpeaker _doctorTts = DoctorTtsSpeaker();
+  final Set<String> _spokenPatientMessageIds = <String>{};
   bool _isRecordingDoctorVoice = false;
   bool _isTranscribingDoctorVoice = false;
   String _doctorInputSourceMode = 'typed';
@@ -447,6 +450,17 @@ class _LiveConsultationScreenState
               });
             }
           }
+        }
+      } else {
+        // Doctor side: speak each newly arriving confirmed patient sentence EXACTLY ONCE.
+        final patientMsgs = list.where((t) => !t.isDoctor && t.isConfirmedByPatient).toList();
+        if (_spokenPatientMessageIds.isEmpty && patientMsgs.length > 1) {
+          for (final old in patientMsgs.take(patientMsgs.length - 1)) {
+            _spokenPatientMessageIds.add(old.id);
+          }
+        }
+        for (final pm in patientMsgs) {
+          _speakPatientMessageOnce(pm.id, pm.text);
         }
       }
     } catch (_) {}
@@ -889,9 +903,30 @@ class _LiveConsultationScreenState
     }
   }
 
+  void _speakPatientMessageOnce(String messageId, String text) {
+    final auth = ref.read(authControllerProvider);
+    if (auth.role != UserRole.doctor) return;
+    final id = messageId.trim();
+    final clean = text.trim();
+    if (id.isEmpty || clean.isEmpty) return;
+    if (!_spokenPatientMessageIds.add(id)) return;
+    _doctorTts.speak(clean);
+  }
+
   Future<void> _toggleDoctorVoiceInput() async {
     final rec = _micRecorder;
-    if (rec == null || !rec.isSupported) return;
+    if (rec == null || !rec.isSupported) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Voice dictation is unavailable on this platform. Please type your reply.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     if (_isRecordingDoctorVoice) {
       setState(() {
         _isRecordingDoctorVoice = false;
@@ -907,18 +942,51 @@ class _LiveConsultationScreenState
           filename: 'doctor_speech.webm',
           authJwt: token,
         );
-        if (mounted && transcript != null && transcript.trim().isNotEmpty) {
-          setState(() {
-            _msgCtrl.text = transcript.trim();
-            _doctorInputSourceMode = 'mic_edited';
-          });
+        if (mounted) {
+          if (transcript != null && transcript.trim().isNotEmpty) {
+            setState(() {
+              _msgCtrl.text = transcript.trim();
+              _doctorInputSourceMode = 'mic_edited';
+            });
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'No speech detected or Whisper transcription failed. You can type your reply.',
+                ),
+              ),
+            );
+          }
         }
       }
       if (mounted) setState(() => _isTranscribingDoctorVoice = false);
     } else {
+      final micEnabled = _rtcController?.state.micEnabled ?? true;
+      if (!micEnabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Microphone is muted. Unmute to speak, or type your message.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
       final started = await rec.startRecording();
-      if (mounted && started) {
-        setState(() => _isRecordingDoctorVoice = true);
+      if (mounted) {
+        if (started) {
+          setState(() => _isRecordingDoctorVoice = true);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Microphone permission denied or unavailable. Please type your reply.',
+              ),
+            ),
+          );
+        }
       }
     }
   }
@@ -1821,8 +1889,23 @@ class _LiveConsultationScreenState
             ? null
             : (sentence, keywords) async {
                 final label = keywords.join(' ');
-                final finalMsg =
-                    sentence.isNotEmpty ? '$sentence ($label)' : label;
+                final auth = ref.read(authControllerProvider);
+                final finalMsg = sentence.isNotEmpty ? sentence : label;
+                final nowLabel = TimeOfDay.now().format(context);
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  if (auth.user != null) {
+                    await ref.read(clinicalRepoProvider).insertTranscript(
+                          callSessionId: sid,
+                          speakerId: auth.user!.id,
+                          speakerRole: 'patient',
+                          text: finalMsg,
+                          translationLabel: 'Confirmed ISL: $label',
+                          confidence: 1.0,
+                          isConfirmedByPatient: true,
+                        );
+                  }
+                } catch (_) {}
                 if (mounted) {
                   setState(() {
                     _transcripts.add(
@@ -1830,14 +1913,14 @@ class _LiveConsultationScreenState
                         id: 'isl-${DateTime.now().millisecondsSinceEpoch}',
                         isDoctor: false,
                         speakerLabel: 'Patient (ISL)',
-                        timestampLabel: TimeOfDay.now().format(context),
+                        timestampLabel: nowLabel,
                         text: finalMsg,
                         translationLabel: 'Confirmed Keywords: $label',
                         isConfirmedByPatient: true,
                       ),
                     );
                   });
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     SnackBar(content: Text('Sent to doctor: $finalMsg')),
                   );
                 }
