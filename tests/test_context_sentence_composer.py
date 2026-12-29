@@ -11,6 +11,10 @@ from cedalion.language.context_sentence_composer import (
 
 def test_single_and_multi_symptom_sentences() -> None:
     assert compose_with_context(["FEVER"]).sentence == "I have a fever."
+    assert compose_with_context(["FEVER", "TODAY"]).sentence == "I have a fever today."
+    assert compose_with_context(["HEADACHE", "TODAY"]).sentence == "I have a headache today."
+    assert compose_with_context(["STOMACH_ACHE", "YESTERDAY"]).sentence == "I have a stomach ache since yesterday."
+    assert compose_with_context(["COUGH", "TODAY"]).sentence == "I have a cough today."
     assert compose_with_context(["FEVER", "HEADACHE"]).sentence == "I have a fever and a headache."
     assert compose_with_context(["FEVER", "HEADACHE", "TODAY"]).sentence == "I have a fever and a headache today."
     assert (
@@ -18,6 +22,35 @@ def test_single_and_multi_symptom_sentences() -> None:
         == "I have a fever and a headache since yesterday."
     )
     assert compose_with_context(["NO", "FEVER"]).sentence == "I do not have a fever."
+    assert compose_with_context(["NO", "HEADACHE", "TODAY"]).sentence == "I do not have a headache today."
+    assert compose_with_context(["YES", "FEVER", "YESTERDAY"]).sentence == "Yes, I have a fever since yesterday."
+
+
+def test_severity_repeated_and_polite_sequences() -> None:
+    assert compose_with_context(["PAIN", "HIGH"]).sentence == "I have severe pain."
+    assert compose_with_context(["HIGH", "PAIN"]).sentence == "I have severe pain."
+    assert compose_with_context(["PAIN", "LOW"]).sentence == "I have mild pain."
+    assert compose_with_context(["HIGH", "FEVER"]).sentence == "I have a high fever."
+    assert compose_with_context(["FEVER", "LOW"]).sentence == "I have a low fever."
+    assert compose_with_context(["HEADACHE", "HIGH", "YESTERDAY"]).sentence == "I have a severe headache since yesterday."
+
+    # Repeated keywords collapse cleanly for composition while preserving source_keywords
+    dup_fever = compose_with_context(["FEVER", "FEVER", "TODAY"])
+    assert dup_fever.sentence == "I have a fever today."
+    assert dup_fever.source_keywords == ["FEVER", "FEVER", "TODAY"]
+    assert dup_fever.composition_method == "rule"
+
+    dup_yes = compose_with_context(["YES", "YES"])
+    assert dup_yes.sentence == "Yes."
+    assert dup_yes.source_keywords == ["YES", "YES"]
+
+    assert compose_with_context(["NO", "WATER"]).sentence == "I do not need water."
+    assert compose_with_context(["YES", "DOCTOR"]).sentence == "Yes, I need a doctor."
+
+    assert compose_with_context(["HELLO", "FEVER", "TODAY"]).sentence == "Hello. I have a fever today."
+    assert compose_with_context(["COUGH", "TODAY", "THANK_YOU"]).sentence == "I have a cough today. Thank you."
+    assert compose_with_context(["FEVER", "TOMORROW"]).ambiguous is True
+    assert compose_with_context(["PAIN", "HIGH", "TOMORROW"]).ambiguous is True
 
 
 def test_head_is_never_assumed_to_be_headache() -> None:

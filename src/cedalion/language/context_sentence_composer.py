@@ -66,6 +66,41 @@ _TIME_TOKENS: dict[str, str] = {
     "TOMORROW": "tomorrow",
 }
 
+_SEVERITY_ADJECTIVES: dict[str, dict[str, str]] = {
+    "HIGH": {
+        "FEVER": "a high fever",
+        "HEADACHE": "a severe headache",
+        "COLD": "a bad cold",
+        "COUGH": "a severe cough",
+        "PAIN": "severe pain",
+        "STOMACH_ACHE": "a severe stomach ache",
+    },
+    "LOW": {
+        "FEVER": "a low fever",
+        "HEADACHE": "a mild headache",
+        "COLD": "a mild cold",
+        "COUGH": "a mild cough",
+        "PAIN": "mild pain",
+        "STOMACH_ACHE": "a mild stomach ache",
+    },
+}
+
+_NEED_PHRASES: dict[str, str] = {
+    "WATER": "water",
+    "FOOD": "food",
+    "DOCTOR": "a doctor",
+    "SLEEP": "to sleep",
+}
+
+
+def _collapse_consecutive_duplicates(keywords: list[str]) -> list[str]:
+    """Collapse repeated consecutive signs (e.g. FEVER + FEVER -> FEVER) while preserving order."""
+    out: list[str] = []
+    for kw in keywords:
+        if not out or out[-1] != kw:
+            out.append(kw)
+    return out
+
 # Modular doctor-question context detector patterns (order matters)
 _CONTEXT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -365,9 +400,13 @@ def _apply_general_rules(
     confs: list[float],
     doctor_question: str,
     context: str,
+    *,
+    deduped: list[str] | None = None,
 ) -> ContextCompositionResult:
+    work = deduped if deduped is not None else _collapse_consecutive_duplicates(keywords)
+
     # Safety check: never silently assume HEAD means HEADACHE
-    if "HEAD" in keywords and context != "symptom_location":
+    if "HEAD" in work and context != "symptom_location":
         return ContextCompositionResult(
             source_keywords=keywords,
             confidences=confs,
@@ -384,40 +423,107 @@ def _apply_general_rules(
             warnings=["HEAD is not automatically converted to headache without context or confirmation."],
         )
 
+    # Extract optional leading HELLO and trailing THANK_YOU so greetings never break symptom rules
+    lead_greeting = ""
+    trail_thanks = ""
+    core = list(work)
+    if len(core) > 1 and core[0] == "HELLO":
+        lead_greeting = "Hello. "
+        core = core[1:]
+    if len(core) > 1 and core[-1] == "THANK_YOU":
+        trail_thanks = " Thank you."
+        core = core[:-1]
+
+    def _wrap(sentence: str) -> str:
+        return f"{lead_greeting}{sentence}{trail_thanks}"
+
     # Single keyword rule
-    if len(keywords) == 1 and keywords[0] in _SINGLE_GENERAL_RULES:
+    if len(core) == 1 and core[0] in _SINGLE_GENERAL_RULES:
         return ContextCompositionResult(
             source_keywords=keywords,
             confidences=confs,
             doctor_question=doctor_question,
             context=context,
-            sentence=_SINGLE_GENERAL_RULES[keywords[0]],
+            sentence=_wrap(_SINGLE_GENERAL_RULES[core[0]]),
+            ambiguous=False,
+            needs_confirmation=core[0] not in {"HELLO", "THANK_YOU", "SORRY"} or bool(lead_greeting),
+            method="rule",
+        )
+
+    # Negation/confirmation + need (e.g. NO + WATER, NO + FOOD, YES + DOCTOR)
+    if len(core) == 2 and core[0] in {"YES", "NO"} and core[1] in _NEED_PHRASES:
+        phrase = _NEED_PHRASES[core[1]]
+        if core[0] == "NO":
+            sent = f"I do not need {phrase}."
+        else:
+            sent = f"Yes, I need {phrase}."
+        return ContextCompositionResult(
+            source_keywords=keywords,
+            confidences=confs,
+            doctor_question=doctor_question,
+            context=context,
+            sentence=_wrap(sent),
             ambiguous=False,
             needs_confirmation=True,
             method="rule",
         )
 
-    # Negation + symptom (e.g. NO + FEVER)
-    if len(keywords) == 2 and keywords[0] == "NO" and keywords[1] in _SYMPTOM_NOUN_PHRASES:
+    # Negation/confirmation + symptom (+ optional TODAY/YESTERDAY)
+    if (
+        len(core) in {2, 3}
+        and core[0] in {"YES", "NO"}
+        and core[1] in _SYMPTOM_NOUN_PHRASES
+        and (len(core) == 2 or core[2] in {"TODAY", "YESTERDAY"})
+    ):
+        prefix = "Yes, I have" if core[0] == "YES" else "I do not have"
+        time_suffix = ""
+        if len(core) == 3:
+            time_suffix = " today" if core[2] == "TODAY" else " since yesterday"
         return ContextCompositionResult(
             source_keywords=keywords,
             confidences=confs,
             doctor_question=doctor_question,
             context=context,
-            sentence=f"I do not have {_SYMPTOM_NOUN_PHRASES[keywords[1]]}.",
+            sentence=_wrap(f"{prefix} {_SYMPTOM_NOUN_PHRASES[core[1]]}{time_suffix}."),
             ambiguous=False,
             needs_confirmation=True,
             method="rule",
         )
 
-    # Severity + symptom (e.g. HIGH + FEVER or FEVER + HIGH)
-    if len(keywords) == 2 and set(keywords) == {"HIGH", "FEVER"}:
+    # Severity + symptom (+ optional TODAY/YESTERDAY) in any order
+    # e.g. PAIN + HIGH, HIGH + FEVER, HEADACHE + HIGH + YESTERDAY
+    sev_tokens = [k for k in core if k in _SEVERITY_ADJECTIVES]
+    time_in_core = [k for k in core if k in _TIME_TOKENS]
+    rest_core = [k for k in core if k not in _SEVERITY_ADJECTIVES and k not in _TIME_TOKENS]
+    if len(sev_tokens) == 1 and len(rest_core) == 1 and rest_core[0] in _SYMPTOM_NOUN_PHRASES and len(time_in_core) <= 1:
+        sev = sev_tokens[0]
+        sym = rest_core[0]
+        phrase = _SEVERITY_ADJECTIVES[sev][sym]
+        if len(time_in_core) == 1:
+            t_kw = time_in_core[0]
+            if t_kw == "TOMORROW":
+                return ContextCompositionResult(
+                    source_keywords=keywords,
+                    confidences=confs,
+                    doctor_question=doctor_question,
+                    context=context,
+                    sentence="",
+                    ambiguous=True,
+                    needs_confirmation=True,
+                    method="clarification_required",
+                    clarification_prompt=(
+                        f"Unclear combination of symptoms with TOMORROW: {' + '.join(keywords)}. Please clarify."
+                    ),
+                )
+            t_suffix = " today" if t_kw == "TODAY" else " since yesterday"
+        else:
+            t_suffix = ""
         return ContextCompositionResult(
             source_keywords=keywords,
             confidences=confs,
             doctor_question=doctor_question,
             context=context,
-            sentence="I have a high fever.",
+            sentence=_wrap(f"I have {phrase}{t_suffix}."),
             ambiguous=False,
             needs_confirmation=True,
             method="rule",
@@ -428,11 +534,16 @@ def _apply_general_rules(
     symptom_verbs: list[str] = []
     time_tokens: list[str] = []
     unmatched: list[str] = []
-    for kw in keywords:
+    seen_sym: set[str] = set()
+    for kw in core:
         if kw in _SYMPTOM_NOUN_PHRASES:
-            symptom_nouns.append(_SYMPTOM_NOUN_PHRASES[kw])
+            if kw not in seen_sym:
+                symptom_nouns.append(_SYMPTOM_NOUN_PHRASES[kw])
+                seen_sym.add(kw)
         elif kw in _SYMPTOM_VERB_CLAUSES:
-            symptom_verbs.append(_SYMPTOM_VERB_CLAUSES[kw])
+            if kw not in seen_sym:
+                symptom_verbs.append(_SYMPTOM_VERB_CLAUSES[kw])
+                seen_sym.add(kw)
         elif kw in _TIME_TOKENS:
             time_tokens.append(kw)
         else:
@@ -443,10 +554,7 @@ def _apply_general_rules(
         if symptom_nouns:
             parts.append(f"I have {_join_natural(symptom_nouns)}")
         if symptom_verbs:
-            if parts:
-                parts.append(f"I am {_join_natural(symptom_verbs)}")
-            else:
-                parts.append(f"I am {_join_natural(symptom_verbs)}")
+            parts.append(f"I am {_join_natural(symptom_verbs)}")
         base = " and ".join(parts)
 
         if len(time_tokens) == 1:
@@ -477,7 +585,7 @@ def _apply_general_rules(
             confidences=confs,
             doctor_question=doctor_question,
             context=context,
-            sentence=sentence,
+            sentence=_wrap(sentence),
             ambiguous=False,
             needs_confirmation=True,
             method="rule",
@@ -545,14 +653,16 @@ def compose_with_context(
             latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
         )
 
+    deduped = _collapse_consecutive_duplicates(clean)
     handler = CONTEXT_RULES.get(ctx)
     if handler is not None:
-        matched = handler(clean, confs, dq)
+        matched = handler(deduped, confs, dq)
         if matched is not None:
+            matched.source_keywords = clean
             matched.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             return matched
 
-    res = _apply_general_rules(clean, confs, dq, ctx)
+    res = _apply_general_rules(clean, confs, dq, ctx, deduped=deduped)
     res.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return res
 
