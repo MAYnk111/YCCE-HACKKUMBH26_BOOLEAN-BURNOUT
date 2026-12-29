@@ -6,6 +6,7 @@ import '../../core/widgets/cedalion_bottom_nav.dart';
 import '../../features/authentication/auth_provider.dart';
 import '../../features/authentication/auth_screen.dart';
 import '../../features/care_board/care_board_screen.dart';
+import '../../features/ai_assistant/ai_assistant_screen.dart';
 import '../../features/consultation/consult_screen.dart';
 import '../../features/consultation/incoming_call_overlay.dart';
 import '../../features/consultation/live_consultation_screen.dart';
@@ -214,6 +215,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return buildCedalionTransitionPage(
             key: state.pageKey,
             child: ConsultationWaitingRoomScreen(appointment: apt),
+            reducedMotion: reducedMotion,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/ai-assistant',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) {
+          final sid = state.uri.queryParameters['session'];
+          return buildCedalionTransitionPage(
+            key: state.pageKey,
+            child: AiAssistantScreen(sessionId: sid),
             reducedMotion: reducedMotion,
           );
         },

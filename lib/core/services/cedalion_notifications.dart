@@ -9,6 +9,22 @@ class CedalionNotificationService {
   static const String channelKey = 'cedalion_reminders';
   static const String aiCallChannelKey = 'cedalion_ai_calls';
   static bool _initialized = false;
+  static void Function(String callId)? onAnswerAiCall;
+  static void Function(String callId)? onDeclineAiCall;
+
+  @pragma('vm:entry-point')
+  static Future<void> onActionReceivedMethod(ReceivedAction action) async {
+    final callId = action.payload?['call_id'] ?? '';
+    if (callId.isEmpty) return;
+    if (action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
+        action.payload?['type'] == 'ai_incoming_call') {
+      await cancelAiCall(callId);
+      onAnswerAiCall?.call(callId);
+    } else if (action.buttonKeyPressed == 'DECLINE_AI_CALL') {
+      await cancelAiCall(callId);
+      onDeclineAiCall?.call(callId);
+    }
+  }
 
   static int stableId(String recordId) => recordId.hashCode & 0x7FFFFFFF;
 
@@ -49,6 +65,9 @@ class CedalionNotificationService {
     if (!allowed) {
       await AwesomeNotifications().requestPermissionToSendNotifications();
     }
+    AwesomeNotifications().setListeners(
+      onActionReceivedMethod: onActionReceivedMethod,
+    );
     _initialized = true;
   }
 
@@ -126,7 +145,6 @@ class CedalionNotificationService {
         wakeUpScreen: true,
         autoDismissible: false,
         locked: true,
-        privacy: NotificationPrivacy.Private,
         payload: {'type': 'ai_incoming_call', 'call_id': callId},
       ),
       actionButtons: [
@@ -168,7 +186,6 @@ class CedalionNotificationService {
         category: NotificationCategory.Call,
         locked: true,
         autoDismissible: false,
-        privacy: NotificationPrivacy.Private,
         payload: {'type': 'ai_ongoing_call', 'call_id': callId},
       ),
     );

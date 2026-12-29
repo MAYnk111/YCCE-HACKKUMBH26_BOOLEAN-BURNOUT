@@ -47,6 +47,9 @@ class CedalionApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a11y = ref.watch(accessibilityProvider);
     final router = ref.watch(appRouterProvider);
+    CedalionNotificationService.onAnswerAiCall = (callId) {
+      router.push('/ai-assistant?session=${Uri.encodeComponent(callId)}');
+    };
 
     return MaterialApp.router(
       title: 'Cedalion — Healthcare Without Barriers',

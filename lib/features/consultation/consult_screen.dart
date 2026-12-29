@@ -266,13 +266,79 @@ class _ConsultScreenState extends ConsumerState<ConsultScreen>
                     ),
                   ),
                   const Text(
-                    'Verified doctors & live Supabase consultations',
+                    'Verified doctors, AI intake & live consultations',
                     style: TextStyle(
                       color: CedalionColors.textOnDarkMuted,
                       fontSize: 13,
                     ),
                   ),
                 ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Material(
+                color: CedalionColors.darkSurface,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => context.push('/ai-assistant'),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: CedalionColors.primary,
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: CedalionColors.primary
+                                .withValues(alpha: 0.35),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.sign_language_rounded,
+                            color: CedalionColors.goldAccent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'AI Patient Assistant (ISL Intake)',
+                                style: TextStyle(
+                                  color: CedalionColors.cream,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                '24-keyword sign input • ISL avatar replies • AI memo',
+                                style: TextStyle(
+                                  color: CedalionColors.textOnDarkMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: CedalionColors.goldAccent,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             Padding(
