@@ -767,6 +767,7 @@ class FastApiAiGateway
 
   Future<List<Map<String, dynamic>>> fetchPatientReminders({
     required String patientId,
+    String? consultationId,
     bool approvedOnly = true,
     String? authJwt,
   }) async {
@@ -775,6 +776,8 @@ class FastApiAiGateway
       '/api/v1/agents/reminders',
       queryParameters: {
         'patient_id': patientId,
+        if (consultationId != null && consultationId.trim().isNotEmpty)
+          'consultation_id': consultationId.trim(),
         'approved_only': approvedOnly,
       },
       options: Options(headers: _authHeaders(authJwt)),
@@ -787,6 +790,7 @@ class FastApiAiGateway
 
   Future<List<Map<String, dynamic>>> fetchPatientFollowups({
     required String patientId,
+    String? consultationId,
     bool approvedOnly = true,
     String? authJwt,
   }) async {
@@ -795,6 +799,8 @@ class FastApiAiGateway
       '/api/v1/agents/followups',
       queryParameters: {
         'patient_id': patientId,
+        if (consultationId != null && consultationId.trim().isNotEmpty)
+          'consultation_id': consultationId.trim(),
         'approved_only': approvedOnly,
       },
       options: Options(headers: _authHeaders(authJwt)),

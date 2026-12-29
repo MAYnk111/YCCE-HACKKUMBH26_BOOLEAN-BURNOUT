@@ -313,6 +313,7 @@ class AgentsSQLiteStore:
         self,
         *,
         patient_id: str | None = None,
+        consultation_id: str | None = None,
         status: str | None = None,
         approved_only: bool = False,
     ) -> list[ReminderRecord]:
@@ -321,6 +322,9 @@ class AgentsSQLiteStore:
         if patient_id:
             sql += " AND patient_id = ?"
             params.append(patient_id)
+        if consultation_id:
+            sql += " AND consultation_id = ?"
+            params.append(consultation_id)
         if status:
             sql += " AND status = ?"
             params.append(status)
@@ -371,6 +375,7 @@ class AgentsSQLiteStore:
         self,
         *,
         patient_id: str | None = None,
+        consultation_id: str | None = None,
         status: str | None = None,
         approved_only: bool = False,
     ) -> list[FollowupRecord]:
@@ -379,6 +384,9 @@ class AgentsSQLiteStore:
         if patient_id:
             sql += " AND patient_id = ?"
             params.append(patient_id)
+        if consultation_id:
+            sql += " AND consultation_id = ?"
+            params.append(consultation_id)
         if status:
             sql += " AND status = ?"
             params.append(status)

@@ -99,6 +99,7 @@ async def approve_run(
 @router.get("/reminders", response_model=list[ReminderRecord])
 async def list_reminders(
     patient_id: str | None = Query(default=None),
+    consultation_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
     approved_only: bool = Query(default=False),
     orch: AgentOrchestrator = Depends(get_orchestrator),
@@ -111,6 +112,7 @@ async def list_reminders(
         effective_patient = user.uid
     return orch.store.list_reminders(
         patient_id=effective_patient,
+        consultation_id=consultation_id,
         status=status,
         approved_only=approved_only,
     )
@@ -179,6 +181,7 @@ async def cancel_reminder(
 @router.get("/followups", response_model=list[FollowupRecord])
 async def list_followups(
     patient_id: str | None = Query(default=None),
+    consultation_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
     approved_only: bool = Query(default=False),
     orch: AgentOrchestrator = Depends(get_orchestrator),
@@ -191,6 +194,7 @@ async def list_followups(
         effective_patient = user.uid
     return orch.store.list_followups(
         patient_id=effective_patient,
+        consultation_id=consultation_id,
         status=status,
         approved_only=approved_only,
     )

@@ -768,22 +768,32 @@ class _LiveConsultationScreenState
     final auth = ref.read(authControllerProvider);
     final gw = ref.read(fastApiGatewayProvider);
     final patientId = auth.user?.id ?? '';
-    if (patientId.isEmpty || !gw.isConfigured || auth.role == UserRole.doctor) return;
+    final activeCallId = (_activeSession?.id ?? widget.callSession?.id ?? '').trim();
+    if (patientId.isEmpty ||
+        activeCallId.isEmpty ||
+        !gw.isConfigured ||
+        auth.role == UserRole.doctor) {
+      return;
+    }
     try {
       final token =
           ref.read(supabaseClientProvider).auth.currentSession?.accessToken;
       final reminders = await gw.fetchPatientReminders(
         patientId: patientId,
+        consultationId: activeCallId,
         approvedOnly: true,
         authJwt: token,
       );
       final followups = await gw.fetchPatientFollowups(
         patientId: patientId,
+        consultationId: activeCallId,
         approvedOnly: true,
         authJwt: token,
       );
       if (!mounted) return;
       for (final r in reminders) {
+        final cid = r['consultation_id']?.toString().trim() ?? '';
+        if (cid != activeCallId) continue;
         final id = r['id']?.toString() ?? '';
         if (id.isEmpty || _seenInCallApprovedIds.contains(id) || !mounted) continue;
         _seenInCallApprovedIds.add(id);
@@ -817,6 +827,8 @@ class _LiveConsultationScreenState
         );
       }
       for (final f in followups) {
+        final cid = f['consultation_id']?.toString().trim() ?? '';
+        if (cid != activeCallId) continue;
         final id = f['id']?.toString() ?? '';
         if (id.isEmpty || _seenInCallApprovedIds.contains(id) || !mounted) continue;
         _seenInCallApprovedIds.add(id);
@@ -854,6 +866,7 @@ class _LiveConsultationScreenState
   void dispose() {
     _timer?.cancel();
     _approvedItemsTimer?.cancel();
+    _seenInCallApprovedIds.clear();
     _frameCaptureTimer?.cancel();
     _micRecorder?.dispose();
     _msgCtrl.dispose();

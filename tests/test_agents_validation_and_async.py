@@ -158,3 +158,57 @@ def test_process_consultation_runs_in_threadpool(monkeypatch: pytest.MonkeyPatch
     )
     assert resp.status_code == 200
     assert calls == ["process_consultation"]
+
+
+def test_reminders_and_followups_filter_by_consultation_id(tmp_path) -> None:
+    from cedalion.agents.schemas import FollowupRecord, ReminderRecord
+    from cedalion.agents.storage import AgentsSQLiteStore
+
+    store = AgentsSQLiteStore(tmp_path / "agents.db")
+    now = "2026-12-29T06:00:00Z"
+    for cid in ("call-old", "call-new"):
+        store.upsert_reminder(
+            ReminderRecord(
+                id=f"rem-{cid}",
+                run_id=f"run-{cid}",
+                consultation_id=cid,
+                patient_id="pat-1",
+                doctor_id="doc-1",
+                category="medication",
+                title=f"Paracetamol ({cid})",
+                dedupe_key=f"dedupe-{cid}",
+                approved_by_doctor=True,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        store.upsert_followup(
+            FollowupRecord(
+                id=f"fu-{cid}",
+                run_id=f"run-{cid}",
+                consultation_id=cid,
+                patient_id="pat-1",
+                doctor_id="doc-1",
+                purpose=f"Checkup ({cid})",
+                approved_by_doctor=True,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    mock_orch = MagicMock()
+    mock_orch.store = store
+    client = TestClient(_build_test_app(mock_orch))
+
+    # Scoped to current call returns ONLY call-new
+    r_new = client.get("/api/v1/agents/reminders?patient_id=pat-1&consultation_id=call-new&approved_only=true")
+    assert r_new.status_code == 200
+    assert [x["id"] for x in r_new.json()] == ["rem-call-new"]
+
+    f_new = client.get("/api/v1/agents/followups?patient_id=pat-1&consultation_id=call-new&approved_only=true")
+    assert f_new.status_code == 200
+    assert [x["id"] for x in f_new.json()] == ["fu-call-new"]
+
+    # Historical unfiltered query (Care Board) preserves BOTH consultations
+    r_all = client.get("/api/v1/agents/reminders?patient_id=pat-1&approved_only=true")
+    assert {x["id"] for x in r_all.json()} == {"rem-call-old", "rem-call-new"}
