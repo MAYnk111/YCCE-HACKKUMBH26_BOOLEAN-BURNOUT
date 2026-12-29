@@ -516,38 +516,71 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                     )
                     # Continuous 24-keyword sign_ds live bridge: feed every incoming Flutter WS
                     # camera frame into the per-session sliding-window SignDSContinuousRecognizer
-                    # so keywords appear automatically in the shared buffer with NO stop-recording needed.
+                    # inside a worker thread so the WS event loop never stalls.
                     mp_model = container.landmark_processor._model_path  # noqa: SLF001
                     if container.landmark_processor.is_mediapipe_ready and mp_model is not None:
                         try:
+                            import asyncio as _asyncio
                             import base64 as _b64
                             import time as _time
                             import cv2 as _cv2
                             import numpy as _np
                             from cedalion.api.v1.recognition import _get_sign_ds_extractor, _get_sign_ds_stream
 
-                            _raw_b64 = img_b64.split(",", 1)[-1]
-                            _arr = _np.frombuffer(_b64.b64decode(_raw_b64), dtype=_np.uint8)
-                            _bgr = _cv2.imdecode(_arr, _cv2.IMREAD_COLOR)
-                            if _bgr is not None and _bgr.size > 0:
+                            _frame_idx = int(msg.get("frame_index", 0))
+                            _ts_ms = int(msg.get("timestamp_ms", 0))
+
+                            def _run_sign_ds_step() -> dict[str, Any] | None:
+                                _raw_b64 = img_b64.split(",", 1)[-1]
+                                _arr = _np.frombuffer(_b64.b64decode(_raw_b64), dtype=_np.uint8)
+                                _bgr = _cv2.imdecode(_arr, _cv2.IMREAD_COLOR)
+                                if _bgr is None or _bgr.size == 0:
+                                    logger.warning(
+                                        "WS sign_ds decode_fail room=%s frame=%d",
+                                        cid,
+                                        _frame_idx,
+                                    )
+                                    return None
                                 _ext, _lock = _get_sign_ds_extractor(mp_model)
                                 _t_mp = _time.perf_counter()
                                 with _lock:
                                     _fr = _ext.process_bgr_frame(
                                         _bgr,
-                                        frame_index=int(msg.get("frame_index", 0)),
-                                        timestamp_ms=int(msg.get("timestamp_ms", 0)),
+                                        frame_index=_frame_idx,
+                                        timestamp_ms=_ts_ms,
                                     )
                                 _mp_ms = round((_time.perf_counter() - _t_mp) * 1000.0, 2)
                                 _stream = _get_sign_ds_stream(cid)
                                 _step = _stream.push_frame(
                                     _fr,
-                                    timestamp_ms=int(msg.get("timestamp_ms", 0)),
+                                    timestamp_ms=_ts_ms,
                                     mediapipe_ms=_mp_ms,
                                 )
-                                ack["sign_ds"] = _step.to_dict()
+                                return _step.to_dict()
+
+                            _sds_dict = await _asyncio.to_thread(_run_sign_ds_step)
+                            if _sds_dict is not None:
+                                ack["sign_ds"] = _sds_dict
+                                _accepted = _sds_dict.get("accepted_event")
+                                _accepted_kw = _accepted.get("keyword") if isinstance(_accepted, dict) else None
+                                if _accepted_kw or _frame_idx == 0 or _frame_idx % 10 == 0:
+                                    logger.info(
+                                        "WS sign_ds room=%s frame=%d status=%s hands=%s pred=%s "
+                                        "raw_conf=%s ema_conf=%s accepted=%s buf=%s mp_ms=%s inf_ms=%s",
+                                        cid,
+                                        _frame_idx,
+                                        _sds_dict.get("status"),
+                                        _sds_dict.get("valid_hand_frames"),
+                                        _sds_dict.get("top_keyword"),
+                                        _sds_dict.get("raw_confidence"),
+                                        _sds_dict.get("smoothed_confidence"),
+                                        _accepted_kw,
+                                        _sds_dict.get("buffer_size"),
+                                        (_sds_dict.get("latency_ms") or {}).get("mediapipe_ms"),
+                                        (_sds_dict.get("latency_ms") or {}).get("inference_ms"),
+                                    )
                         except Exception as _sds_exc:  # noqa: BLE001
-                            logger.debug("WS sign_ds bridge skipped frame cleanly: %s", _sds_exc)
+                            logger.warning("WS sign_ds bridge skipped frame cleanly: %s", _sds_exc)
                     await websocket.send_json(ack)
                 except Exception as exc:  # noqa: BLE001
                     try:

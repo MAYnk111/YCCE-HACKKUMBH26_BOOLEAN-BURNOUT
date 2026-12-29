@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_env.dart';
 import '../../shared/models/backend_models.dart';
 import 'ai_backend_interfaces.dart';
+import 'webrtc_frame_capture.dart';
 
 enum WebRtcConnectionPhase {
   initializingPermissions,
@@ -183,12 +184,7 @@ class WebRtcCallController extends ChangeNotifier {
     }
     final tracks = _localStream?.getVideoTracks();
     if (tracks == null || tracks.isEmpty) return null;
-    try {
-      final buf = await tracks.first.captureFrame();
-      return buf.asUint8List();
-    } catch (_) {
-      return null;
-    }
+    return captureFrameFromWebRtcTrack(tracks.first);
   }
 
   void _updateState(WebRtcCallState next) {

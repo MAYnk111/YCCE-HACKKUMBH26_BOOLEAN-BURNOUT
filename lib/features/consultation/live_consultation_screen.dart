@@ -368,13 +368,24 @@ class _LiveConsultationScreenState
     _frameCaptureTimer?.cancel();
     _frameInFlight = false;
     _lastFrameSentAt = null;
+    int captured = 0;
+    int sent = 0;
+    int dropped = 0;
+    int errors = 0;
     _frameCaptureTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
-      if (!mounted ||
-          !_signRecognitionEnabled ||
-          _frameInFlight ||
-          !gw.isConnected ||
+      if (!mounted || !_signRecognitionEnabled || _frameInFlight) {
+        return;
+      }
+      if (!gw.isConnected ||
           !rtc.state.cameraEnabled ||
           !rtc.state.localVideoReady) {
+        dropped++;
+        if (dropped == 1 || dropped % 25 == 0) {
+          debugPrint(
+            '[SignDS-Frame] waiting dropped=$dropped ws=${gw.isConnected} '
+            'cam=${rtc.state.cameraEnabled} localReady=${rtc.state.localVideoReady}',
+          );
+        }
         return;
       }
       _frameInFlight = true;
@@ -386,8 +397,15 @@ class _LiveConsultationScreenState
                 bytes == null ||
                 bytes.isEmpty ||
                 !gw.isConnected) {
+              dropped++;
+              if (dropped == 1 || dropped % 25 == 0) {
+                debugPrint(
+                  '[SignDS-Frame] empty_or_disconnected captured=$captured sent=$sent dropped=$dropped',
+                );
+              }
               return;
             }
+            captured++;
             final now = DateTime.now();
             double? capFps;
             final prev = _lastFrameSentAt;
@@ -399,15 +417,28 @@ class _LiveConsultationScreenState
             }
             _lastFrameSentAt = now;
             final b64 = base64Encode(bytes);
-            await gw.sendVideoFrameB64(
+            final ok = await gw.sendVideoFrameB64(
               imageB64: b64,
               timestampMs: now.millisecondsSinceEpoch,
               frameIndex: _frameIndex++,
               captureFps: capFps,
               mirroredPreview: rtc.state.isFrontCamera,
             );
-          } catch (_) {
-            // Keep UI responsive across occasional frame capture drops.
+            if (ok) {
+              sent++;
+            } else {
+              dropped++;
+            }
+            if (sent == 1 || sent % 15 == 0) {
+              debugPrint(
+                '[SignDS-Frame] captured=$captured sent=$sent dropped=$dropped errors=$errors bytes=${bytes.length}',
+              );
+            }
+          } catch (e) {
+            errors++;
+            if (errors <= 3 || errors % 15 == 0) {
+              debugPrint('[SignDS-Frame] stream error (#$errors): $e');
+            }
           } finally {
             _frameInFlight = false;
           }
