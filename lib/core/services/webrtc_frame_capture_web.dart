@@ -8,28 +8,54 @@ import 'package:web/web.dart' as web;
 web.HTMLCanvasElement? _canvas;
 int _webCaptureErrors = 0;
 
+/// Checks if a DOM `<video>` element's current `srcObject` MediaStream
+/// contains the exact active local `trackId` (prevents picking a blank/black
+/// placeholder or the remote doctor `<video>`).
+bool _videoMatchesTrackId(web.HTMLVideoElement el, String? trackId) {
+  if (trackId == null || trackId.isEmpty) return false;
+  try {
+    final src = el.srcObject;
+    if (src == null) return false;
+    final stream = src as web.MediaStream;
+    final tracks = stream.getVideoTracks().toDart;
+    for (final t in tracks) {
+      if (t.id == trackId) return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 /// Flutter Web frame capture reusing the ALREADY-ACTIVE local WebRTC `<video>`
-/// element in the DOM (muted local preview), matching the demo's canvas JPEG
-/// pipeline without opening a second camera stream or WebRTC connection.
+/// element matching `track.id` (no duplicate camera or WebRTC connection).
 Future<Uint8List?> captureFrameFromWebRtcTrack(MediaStreamTrack track) async {
   try {
+    final targetTrackId = track.id;
     final videos = web.document.querySelectorAll('video');
-    web.HTMLVideoElement? target;
+    web.HTMLVideoElement? exactMatch;
+    web.HTMLVideoElement? bestMuted;
+    int bestMutedArea = 0;
 
     for (var i = 0; i < videos.length; i++) {
       final node = videos.item(i);
       if (node == null) continue;
       final el = node as web.HTMLVideoElement;
-      if (el.readyState >= 2 && el.videoWidth > 0 && el.videoHeight > 0) {
-        // Local preview rendered by flutter_webrtc is muted; prefer it first.
-        if (el.muted) {
-          target = el;
-          break;
+      if (el.readyState < 2 || el.videoWidth <= 0 || el.videoHeight <= 0) {
+        continue;
+      }
+      if (_videoMatchesTrackId(el, targetTrackId)) {
+        exactMatch = el;
+        break;
+      }
+      if (el.muted) {
+        final area = el.videoWidth * el.videoHeight;
+        if (area >= bestMutedArea) {
+          bestMutedArea = area;
+          bestMuted = el;
         }
-        target ??= el;
       }
     }
 
+    final target = exactMatch ?? bestMuted;
     if (target == null) return null;
 
     final vw = target.videoWidth;
@@ -52,7 +78,9 @@ Future<Uint8List?> captureFrameFromWebRtcTrack(MediaStreamTrack track) async {
   } catch (e) {
     _webCaptureErrors++;
     if (_webCaptureErrors <= 3 || _webCaptureErrors % 20 == 0) {
-      debugPrint('[SignDS-Frame] Web canvas capture error (#$_webCaptureErrors): $e');
+      debugPrint(
+        '[SignDS-Frame] Web canvas capture error (#$_webCaptureErrors): $e',
+      );
     }
     return null;
   }

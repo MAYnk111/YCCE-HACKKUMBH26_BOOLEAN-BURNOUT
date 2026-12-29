@@ -374,13 +374,53 @@ class _LiveConsultationScreenState
     int errors = 0;
     final streamStartMs = DateTime.now().millisecondsSinceEpoch;
     int lastRelativeTsMs = -1;
+    DateTime? lastReconnectAttemptAt;
+    bool reconnectingWs = false;
     _frameCaptureTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
       if (!mounted || !_signRecognitionEnabled || _frameInFlight) {
         return;
       }
-      if (!gw.isConnected ||
-          !rtc.state.cameraEnabled ||
-          !rtc.state.localVideoReady) {
+      if (!gw.isConnected) {
+        dropped++;
+        final now = DateTime.now();
+        final shouldReconnect = !reconnectingWs &&
+            gw.isConfigured &&
+            (lastReconnectAttemptAt == null ||
+                now.difference(lastReconnectAttemptAt!).inSeconds >= 5);
+        if (shouldReconnect) {
+          final sid = (_activeSession?.id ?? widget.callSession?.id ?? '').trim();
+          if (sid.isNotEmpty) {
+            reconnectingWs = true;
+            lastReconnectAttemptAt = now;
+            final token =
+                ref.read(supabaseClientProvider).auth.currentSession?.accessToken ?? '';
+            final dialect = ref.read(accessibilityProvider).signLanguageDialect;
+            debugPrint('[SignDS-Frame] Reconnecting consultation WS session=$sid');
+            unawaited(
+              gw
+                  .connect(
+                    callSessionId: sid,
+                    dialect: dialect,
+                    authJwt: token,
+                    role: 'patient',
+                  )
+                  .catchError((Object err) {
+                debugPrint('[SignDS-Frame] WS reconnect failed: $err');
+              }).whenComplete(() {
+                reconnectingWs = false;
+              }),
+            );
+          }
+        }
+        if (dropped == 1 || dropped % 25 == 0) {
+          debugPrint(
+            '[SignDS-Frame] waiting dropped=$dropped ws=false '
+            'cam=${rtc.state.cameraEnabled} localReady=${rtc.state.localVideoReady}',
+          );
+        }
+        return;
+      }
+      if (!rtc.state.cameraEnabled || !rtc.state.localVideoReady) {
         dropped++;
         if (dropped == 1 || dropped % 25 == 0) {
           debugPrint(
