@@ -108,6 +108,30 @@ def _build_isl_response_payload(
     )
 
 
+@router.get("/isl-24-manifest", summary="Return honest 24-keyword sign_ds ISL animation validation manifest")
+async def get_isl_24_manifest(
+    container: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    import json
+
+    manifest_path = Path(__file__).resolve().parents[2] / "signkit" / "sign_ds_24_manifest.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    words_loaded = sorted(container.signkit_adapter.registry.word_animations.keys())
+    keywords = data.get("keywords") or []
+    verified_count = sum(1 for k in keywords if k.get("isl_verified") is True)
+    available_on_disk = sum(1 for k in keywords if str(k.get("keyword", "")).upper() in words_loaded)
+    return {
+        **data,
+        "summary": {
+            "total_keywords": len(keywords),
+            "signkit_words_loaded": words_loaded,
+            "available_word_animations_for_24": available_on_disk,
+            "verified_isl_count": verified_count,
+            "fingerspell_fallback_count": len(keywords) - available_on_disk,
+        },
+    }
+
+
 @router.post("/response-to-isl", summary="Convert an AI assistant English response into a Sign-Kit ISL playback plan")
 async def response_to_isl_endpoint(
     payload: ResponseToISLRequest,
