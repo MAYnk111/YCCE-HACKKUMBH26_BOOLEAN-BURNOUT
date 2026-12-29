@@ -26,30 +26,32 @@ class CedalionNotificationService {
     final callId = action.payload?['call_id'] ?? '';
     if (callId.isEmpty) return;
     final type = (action.payload?['type'] ?? '').toString().trim().toLowerCase();
-    final isDoctorCall = type == 'incoming_call';
+    // Strict direct WebRTC default: only an explicit 'ai_incoming_call' is treated
+    // as an AI call; every other/doctor call routes straight to /live-consultation.
+    final isExplicitAiCall = type == 'ai_incoming_call';
 
     if (action.buttonKeyPressed == 'DECLINE_CALL' ||
         action.buttonKeyPressed == 'DECLINE_AI_CALL') {
       debugPrint('[CedalionNotify] DECLINE pressed type=$type call_id=$callId');
       await cancelAiCall(callId);
-      if (isDoctorCall) {
-        onDeclineDoctorCall?.call(callId);
-      } else {
+      if (isExplicitAiCall) {
         onDeclineAiCall?.call(callId);
+      } else {
+        onDeclineDoctorCall?.call(callId);
       }
       return;
     }
 
     if (action.buttonKeyPressed == 'ANSWER_CALL' ||
         action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
-        isDoctorCall ||
-        type == 'ai_incoming_call') {
+        type == 'incoming_call' ||
+        isExplicitAiCall) {
       debugPrint('[CedalionNotify] ANSWER/TAP type=$type call_id=$callId');
       await cancelAiCall(callId);
-      if (isDoctorCall) {
-        onAnswerDoctorCall?.call(callId);
-      } else {
+      if (isExplicitAiCall) {
         onAnswerAiCall?.call(callId);
+      } else {
+        onAnswerDoctorCall?.call(callId);
       }
     }
   }

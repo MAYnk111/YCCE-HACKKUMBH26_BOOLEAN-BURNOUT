@@ -91,10 +91,9 @@ class CedalionApp extends ConsumerWidget {
       }
     };
 
-    // Separate AI check-in call callback (only triggered for type='ai_incoming_call').
-    CedalionNotificationService.onAnswerAiCall = (callId) {
-      router.push('/ai-assistant?session=${Uri.encodeComponent(callId)}');
-    };
+    // No incoming-call notification or Answer action may route to /ai-assistant.
+    CedalionNotificationService.onAnswerAiCall = null;
+    CedalionNotificationService.onDeclineAiCall = null;
 
     return MaterialApp.router(
       title: 'Cedalion — Healthcare Without Barriers',
