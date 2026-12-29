@@ -320,6 +320,28 @@ class SignKitAdapter:
             ],
         )
 
+    def _load_generated_word_phases(self, word: str) -> list[list[list[object]]] | None:
+        """Load provisional retargeted `.js` word animation from `src/cedalion/signkit/generated_words/`."""
+        import re
+
+        js_path = Path(__file__).resolve().parent / "generated_words" / f"{word.upper()}.js"
+        if not js_path.is_file():
+            return None
+        text = js_path.read_text(encoding="utf-8", errors="ignore")
+        phases: list[list[list[object]]] = []
+        cmd_re = re.compile(
+            r'animations\.push\(\["([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?),\s*"([+-])"\]\);'
+        )
+        for block in text.split("ref.animations.push(animations);")[:-1]:
+            if "animations = [];" in block:
+                block = block.split("animations = [];")[-1]
+            cmds: list[list[object]] = []
+            for m in cmd_re.finditer(block):
+                cmds.append([m.group(1), m.group(2), m.group(3), float(m.group(4)), m.group(5)])
+            if cmds:
+                phases.append(cmds)
+        return phases or None
+
     def build_hybrid_isl_plan(
         self,
         text: str,
@@ -328,6 +350,7 @@ class SignKitAdapter:
         speed: float = DEFAULT_PLAYBACK_SPEED,
         word_pause_ms: int = 650,
         letter_pause_ms: int = 220,
+        include_provisional_words: bool = True,
     ) -> dict[str, object]:
         """Hybrid renderer: verified/available word sign first, otherwise A-Z ISL fingerspelling.
 
@@ -339,7 +362,7 @@ class SignKitAdapter:
         safe_speed, safe_word_pause = normalize_playback_timing(speed, word_pause_ms)
         _, safe_letter_pause = normalize_playback_timing(speed, letter_pause_ms)
         cleaned_caption = " ".join((text or "").strip().split())
-        raw_words = re.findall(r"[A-Za-z]+", cleaned_caption.upper())
+        raw_words = [w.strip("_") for w in re.findall(r"[A-Za-z_]+", cleaned_caption.upper()) if w.strip("_")]
 
         steps: list[SignKitAnimationStep] = []
         cursor_ms = 0
@@ -384,6 +407,41 @@ class SignKitAdapter:
                 cursor_ms += dur
                 word_summary.append({"word": word, "mode": "word_anim", "letters": []})
                 continue
+
+            if include_provisional_words:
+                gen_phases = self._load_generated_word_phases(word)
+                if gen_phases:
+                    word_anim_count += 1
+                    dur = max(600, len(gen_phases) * 320) + safe_word_pause
+                    steps.append(
+                        SignKitAnimationStep(
+                            gloss=word,
+                            available=True,
+                            step_kind="word",
+                            source_word=word,
+                            start_ms=cursor_ms,
+                            end_ms=cursor_ms + dur,
+                            pause_after_ms=safe_word_pause,
+                            keyframes=gen_phases,
+                            reset_neutral_after=True,
+                            metadata=AnimationMetadataSchema(
+                                gloss=word,
+                                asset_path=f"src/cedalion/signkit/generated_words/{word}.js",
+                                asset_source="cedalion_retargeted_sign_ds",
+                                license_id="internal_project_data",
+                                permission_status="project_internal",
+                                supported_rigs=["ybot", "xbot"],
+                                duration_ms=dur,
+                                default_speed=safe_speed,
+                                pause_ms=safe_word_pause,
+                                validation_status="technical_only",
+                                isl_expert_validated=False,
+                            ),
+                        )
+                    )
+                    cursor_ms += dur
+                    word_summary.append({"word": word, "mode": "provisional_retargeted_word", "letters": []})
+                    continue
 
             # Fallback: fingerspell the complete word letter-by-letter using A-Z Sign-Kit assets
             fingerspelled_word_count += 1

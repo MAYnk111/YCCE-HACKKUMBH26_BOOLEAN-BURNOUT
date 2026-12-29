@@ -1,0 +1,148 @@
+// Auto-retargeted from authentic Cedalion ISL video: water/person 2/water_p2.mp4
+// STATUS: PROVISIONAL (requires fluent ISL signer validation before clinical use).
+export const WATER = (ref) => {
+    let animations = [];
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", -0.551, "-"]);
+    animations.push(["mixamorigLeftArm", "rotation", "z", -0.204, "-"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", -1.240, "-"]);
+    animations.push(["mixamorigLeftHandIndex1", "rotation", "z", 0.242, "+"]);
+    animations.push(["mixamorigLeftHandIndex2", "rotation", "z", 0.206, "+"]);
+    animations.push(["mixamorigLeftHandMiddle1", "rotation", "z", 0.212, "+"]);
+    animations.push(["mixamorigLeftHandMiddle2", "rotation", "z", 0.180, "+"]);
+    animations.push(["mixamorigLeftHandPinky1", "rotation", "z", 0.430, "+"]);
+    animations.push(["mixamorigLeftHandPinky2", "rotation", "z", 0.366, "+"]);
+    animations.push(["mixamorigLeftHandRing1", "rotation", "z", 0.412, "+"]);
+    animations.push(["mixamorigLeftHandRing2", "rotation", "z", 0.350, "+"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", -0.857, "-"]);
+    animations.push(["mixamorigRightArm", "rotation", "x", -0.609, "-"]);
+    animations.push(["mixamorigRightArm", "rotation", "z", 0.196, "+"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.221, "+"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "z", -0.143, "-"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", -0.691, "-"]);
+    animations.push(["mixamorigLeftArm", "rotation", "z", -0.360, "-"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "x", 0.307, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", -1.329, "-"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "z", -0.086, "-"]);
+    animations.push(["mixamorigLeftHandIndex1", "rotation", "z", 1.319, "+"]);
+    animations.push(["mixamorigLeftHandIndex2", "rotation", "z", 1.122, "+"]);
+    animations.push(["mixamorigLeftHandMiddle1", "rotation", "z", 1.319, "+"]);
+    animations.push(["mixamorigLeftHandMiddle2", "rotation", "z", 1.122, "+"]);
+    animations.push(["mixamorigLeftHandPinky1", "rotation", "z", 1.457, "+"]);
+    animations.push(["mixamorigLeftHandPinky2", "rotation", "z", 1.239, "+"]);
+    animations.push(["mixamorigLeftHandRing1", "rotation", "z", 1.319, "+"]);
+    animations.push(["mixamorigLeftHandRing2", "rotation", "z", 1.122, "+"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", -0.140, "+"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.178, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "z", -0.034, "+"]);
+    animations.push(["mixamorigRightHandIndex1", "rotation", "z", -1.319, "-"]);
+    animations.push(["mixamorigRightHandIndex2", "rotation", "z", -1.122, "-"]);
+    animations.push(["mixamorigRightHandMiddle1", "rotation", "z", -1.319, "-"]);
+    animations.push(["mixamorigRightHandMiddle2", "rotation", "z", -1.122, "-"]);
+    animations.push(["mixamorigRightHandPinky1", "rotation", "z", -1.349, "-"]);
+    animations.push(["mixamorigRightHandPinky2", "rotation", "z", -1.147, "-"]);
+    animations.push(["mixamorigRightHandRing1", "rotation", "z", -1.319, "-"]);
+    animations.push(["mixamorigRightHandRing2", "rotation", "z", -1.122, "-"]);
+    animations.push(["mixamorigRightHandThumb1", "rotation", "x", -0.117, "-"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", -0.545, "+"]);
+    animations.push(["mixamorigLeftArm", "rotation", "z", -0.401, "-"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", -1.218, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "z", -0.116, "-"]);
+    animations.push(["mixamorigLeftHandIndex1", "rotation", "z", 1.634, "+"]);
+    animations.push(["mixamorigLeftHandIndex2", "rotation", "z", 1.389, "+"]);
+    animations.push(["mixamorigLeftHandMiddle1", "rotation", "z", 1.634, "+"]);
+    animations.push(["mixamorigLeftHandMiddle2", "rotation", "z", 1.389, "+"]);
+    animations.push(["mixamorigLeftHandPinky1", "rotation", "z", 1.634, "+"]);
+    animations.push(["mixamorigLeftHandPinky2", "rotation", "z", 1.389, "+"]);
+    animations.push(["mixamorigLeftHandRing1", "rotation", "z", 1.634, "+"]);
+    animations.push(["mixamorigLeftHandRing2", "rotation", "z", 1.389, "+"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", -0.490, "-"]);
+    animations.push(["mixamorigRightArm", "rotation", "x", -0.519, "+"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.288, "+"]);
+    animations.push(["mixamorigRightHandIndex1", "rotation", "z", -1.634, "-"]);
+    animations.push(["mixamorigRightHandIndex2", "rotation", "z", -1.389, "-"]);
+    animations.push(["mixamorigRightHandMiddle1", "rotation", "z", -1.634, "-"]);
+    animations.push(["mixamorigRightHandMiddle2", "rotation", "z", -1.389, "-"]);
+    animations.push(["mixamorigRightHandPinky1", "rotation", "z", -1.634, "-"]);
+    animations.push(["mixamorigRightHandPinky2", "rotation", "z", -1.389, "-"]);
+    animations.push(["mixamorigRightHandRing1", "rotation", "z", -1.634, "-"]);
+    animations.push(["mixamorigRightHandRing2", "rotation", "z", -1.389, "-"]);
+    animations.push(["mixamorigRightHandThumb1", "rotation", "x", -0.514, "-"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", -1.170, "+"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", -0.690, "-"]);
+    animations.push(["mixamorigRightArm", "rotation", "x", -0.612, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "x", 0.071, "+"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.221, "-"]);
+    animations.push(["mixamorigRightHandThumb1", "rotation", "x", -0.691, "-"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", -0.578, "-"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", -0.765, "-"]);
+    animations.push(["mixamorigRightArm", "rotation", "z", 0.152, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "x", 0.013, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.074, "-"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", -0.684, "-"]);
+    animations.push(["mixamorigLeftArm", "rotation", "z", -0.260, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "x", -0.003, "-"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", -0.836, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "z", -0.015, "+"]);
+    animations.push(["mixamorigRightArm", "rotation", "x", -0.657, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 1.015, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "z", -0.173, "-"]);
+    animations.push(["mixamorigRightHandIndex1", "rotation", "z", -0.838, "+"]);
+    animations.push(["mixamorigRightHandIndex2", "rotation", "z", -0.713, "+"]);
+    animations.push(["mixamorigRightHandMiddle1", "rotation", "z", -0.999, "+"]);
+    animations.push(["mixamorigRightHandMiddle2", "rotation", "z", -0.849, "+"]);
+    animations.push(["mixamorigRightHandThumb1", "rotation", "x", -0.090, "+"]);
+    ref.animations.push(animations);
+
+    animations = [];
+    animations.push(["mixamorigLeftArm", "rotation", "x", 0.000, "+"]);
+    animations.push(["mixamorigLeftArm", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "x", 0.000, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "y", 0.000, "+"]);
+    animations.push(["mixamorigLeftForeArm", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigLeftHandIndex1", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandIndex2", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandMiddle1", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandMiddle2", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandPinky1", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandPinky2", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandRing1", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandRing2", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigLeftHandThumb1", "rotation", "x", 0.000, "+"]);
+    animations.push(["mixamorigRightArm", "rotation", "x", 0.000, "+"]);
+    animations.push(["mixamorigRightArm", "rotation", "z", 0.000, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "x", 0.000, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "y", 0.000, "-"]);
+    animations.push(["mixamorigRightForeArm", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandIndex1", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandIndex2", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandMiddle1", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandMiddle2", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandPinky1", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandPinky2", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandRing1", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandRing2", "rotation", "z", 0.000, "+"]);
+    animations.push(["mixamorigRightHandThumb1", "rotation", "x", 0.000, "+"]);
+    ref.animations.push(animations);
+
+    if (ref.pending === false) {
+        ref.pending = true;
+        ref.animate();
+    }
+};
