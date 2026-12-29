@@ -10,6 +10,7 @@ import 'core/routing/app_router.dart';
 import 'core/theme/cedalion_colors.dart';
 import 'core/theme/cedalion_theme.dart';
 import 'core/theme/cedalion_typography.dart';
+import 'shared/models/backend_models.dart';
 import 'shared/providers/app_providers.dart';
 
 Future<void> main() async {
@@ -49,6 +50,48 @@ class CedalionApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a11y = ref.watch(accessibilityProvider);
     final router = ref.watch(appRouterProvider);
+    // Direct doctor-to-patient incoming call -> join the EXACT existing WebRTC
+    // call_sessions record on /live-consultation (NEVER /ai-assistant).
+    CedalionNotificationService.onAnswerDoctorCall = (callId) async {
+      try {
+        final client = Supabase.instance.client;
+        final row = await client
+            .from('call_sessions')
+            .select()
+            .eq('id', callId)
+            .maybeSingle();
+        if (row == null) return;
+        final session = CallSessionModel.fromMap(
+          Map<String, dynamic>.from(row),
+        );
+        try {
+          await ref.read(clinicalRepoProvider).updateCallSessionStatus(
+                callSessionId: session.id,
+                status: 'accepted',
+              );
+        } catch (_) {}
+        ref.read(incomingCallProvider.notifier).dismiss();
+        router.push('/live-consultation', extra: session);
+      } catch (e) {
+        debugPrint('[CedalionCall] Failed to join doctor call $callId: $e');
+      }
+    };
+
+    CedalionNotificationService.onDeclineDoctorCall = (callId) async {
+      try {
+        final uid = Supabase.instance.client.auth.currentUser?.id;
+        await ref.read(clinicalRepoProvider).updateCallSessionStatus(
+              callSessionId: callId,
+              status: 'declined',
+              endedBy: uid,
+            );
+        ref.read(incomingCallProvider.notifier).dismiss();
+      } catch (e) {
+        debugPrint('[CedalionCall] Failed to decline doctor call $callId: $e');
+      }
+    };
+
+    // Separate AI check-in call callback (only triggered for type='ai_incoming_call').
     CedalionNotificationService.onAnswerAiCall = (callId) {
       router.push('/ai-assistant?session=${Uri.encodeComponent(callId)}');
     };

@@ -66,9 +66,18 @@ class CedalionFcmService {
       return;
     }
 
-    debugPrint('[CedalionFCM] Triggering native notification call_id=$callId');
+    final callerLabel = (data['caller_label'] ?? 'Cedalion Video Consultation')
+        .toString()
+        .trim();
+    debugPrint(
+      '[CedalionFCM] Triggering native notification call_id=$callId type=$type',
+    );
     await CedalionNotificationService.showIncomingAiCallNotification(
       callId: callId,
+      callType: type,
+      callerLabel: callerLabel.isNotEmpty
+          ? callerLabel
+          : 'Cedalion Video Consultation',
     );
   }
 
@@ -92,14 +101,20 @@ class CedalionFcmService {
         unawaited(handleIncomingCallMessage(message));
       });
 
-      // Background notification tap -> route to consultation/AI Assistant
+      // Background notification tap -> route doctor calls to /live-consultation,
+      // AI check-ins only to /ai-assistant.
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        final type =
+            (message.data['type'] ?? '').toString().trim().toLowerCase();
         final callId =
             (message.data['call_id'] ?? message.data['consultation_id'] ?? '')
                 .toString()
                 .trim();
-        if (callId.isNotEmpty) {
-          unawaited(CedalionNotificationService.cancelAiCall(callId));
+        if (callId.isEmpty) return;
+        unawaited(CedalionNotificationService.cancelAiCall(callId));
+        if (type == 'incoming_call') {
+          CedalionNotificationService.onAnswerDoctorCall?.call(callId);
+        } else if (type == 'ai_incoming_call') {
           CedalionNotificationService.onAnswerAiCall?.call(callId);
         }
       });
@@ -107,13 +122,19 @@ class CedalionFcmService {
       // Terminated-app launch from FCM notification
       final initial = await messaging.getInitialMessage();
       if (initial != null) {
+        final type =
+            (initial.data['type'] ?? '').toString().trim().toLowerCase();
         final callId =
             (initial.data['call_id'] ?? initial.data['consultation_id'] ?? '')
                 .toString()
                 .trim();
         if (callId.isNotEmpty) {
           unawaited(CedalionNotificationService.cancelAiCall(callId));
-          CedalionNotificationService.onAnswerAiCall?.call(callId);
+          if (type == 'incoming_call') {
+            CedalionNotificationService.onAnswerDoctorCall?.call(callId);
+          } else if (type == 'ai_incoming_call') {
+            CedalionNotificationService.onAnswerAiCall?.call(callId);
+          }
         }
       }
 

@@ -16,6 +16,8 @@ class CedalionNotificationService {
   static final Int64List incomingCallVibrationPattern =
       Int64List.fromList([0, 700, 400, 700, 400, 700, 400, 700]);
   static bool _initialized = false;
+  static void Function(String callId)? onAnswerDoctorCall;
+  static void Function(String callId)? onDeclineDoctorCall;
   static void Function(String callId)? onAnswerAiCall;
   static void Function(String callId)? onDeclineAiCall;
 
@@ -23,15 +25,32 @@ class CedalionNotificationService {
   static Future<void> onActionReceivedMethod(ReceivedAction action) async {
     final callId = action.payload?['call_id'] ?? '';
     if (callId.isEmpty) return;
-    if (action.buttonKeyPressed == 'DECLINE_AI_CALL') {
-      debugPrint('[CedalionNotify] DECLINE pressed call_id=$callId');
+    final type = (action.payload?['type'] ?? '').toString().trim().toLowerCase();
+    final isDoctorCall = type == 'incoming_call';
+
+    if (action.buttonKeyPressed == 'DECLINE_CALL' ||
+        action.buttonKeyPressed == 'DECLINE_AI_CALL') {
+      debugPrint('[CedalionNotify] DECLINE pressed type=$type call_id=$callId');
       await cancelAiCall(callId);
-      onDeclineAiCall?.call(callId);
-    } else if (action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
-        action.payload?['type'] == 'ai_incoming_call') {
-      debugPrint('[CedalionNotify] ANSWER/TAP call_id=$callId');
+      if (isDoctorCall) {
+        onDeclineDoctorCall?.call(callId);
+      } else {
+        onDeclineAiCall?.call(callId);
+      }
+      return;
+    }
+
+    if (action.buttonKeyPressed == 'ANSWER_CALL' ||
+        action.buttonKeyPressed == 'ANSWER_AI_CALL' ||
+        isDoctorCall ||
+        type == 'ai_incoming_call') {
+      debugPrint('[CedalionNotify] ANSWER/TAP type=$type call_id=$callId');
       await cancelAiCall(callId);
-      onAnswerAiCall?.call(callId);
+      if (isDoctorCall) {
+        onAnswerDoctorCall?.call(callId);
+      } else {
+        onAnswerAiCall?.call(callId);
+      }
     }
   }
 
@@ -139,38 +158,47 @@ class CedalionNotificationService {
     await AwesomeNotifications().cancel(stableId(recordId));
   }
 
-  /// Trigger a native Android CallStyle incoming call notification for a patient-approved AI check-in.
+  /// Trigger a native Android CallStyle incoming call notification.
+  /// Direct doctor calls carry `callType='incoming_call'` so Answer always
+  /// joins the existing `/live-consultation` WebRTC room (never `/ai-assistant`).
   /// Privacy invariant: lock-screen text NEVER includes medical symptoms, diagnoses, or medications.
   static Future<void> showIncomingAiCallNotification({
     required String callId,
+    String callType = 'incoming_call',
+    String callerLabel = 'Cedalion Video Consultation',
     DateTime? scheduledAtLocal,
   }) async {
     if (kIsWeb) return;
     await initialize();
-    debugPrint('[CedalionNotify] Showing incoming call notification call_id=$callId channel=$aiCallChannelKey');
+    final isDoctorCall = callType != 'ai_incoming_call';
+    debugPrint(
+      '[CedalionNotify] Showing incoming call notification call_id=$callId type=$callType channel=$aiCallChannelKey',
+    );
     await HapticFeedback.vibrate();
     await AwesomeNotifications().createNotification(
       content: NotificationContent(
         id: stableId('aicall_$callId'),
         channelKey: aiCallChannelKey,
-        title: 'Cedalion AI Check-in Call',
-        body: 'Incoming patient-approved wellness check-in.',
+        title: isDoctorCall ? callerLabel : 'Cedalion AI Check-in Call',
+        body: isDoctorCall
+            ? 'Incoming video consultation call.'
+            : 'Incoming patient-approved wellness check-in.',
         category: NotificationCategory.Call,
         fullScreenIntent: true,
         wakeUpScreen: true,
         autoDismissible: false,
         locked: true,
-        payload: {'type': 'ai_incoming_call', 'call_id': callId},
+        payload: {'type': callType, 'call_id': callId},
       ),
       actionButtons: [
         NotificationActionButton(
-          key: 'ANSWER_AI_CALL',
+          key: isDoctorCall ? 'ANSWER_CALL' : 'ANSWER_AI_CALL',
           label: 'Answer',
           actionType: ActionType.Default,
           color: const Color(0xFF16A34A),
         ),
         NotificationActionButton(
-          key: 'DECLINE_AI_CALL',
+          key: isDoctorCall ? 'DECLINE_CALL' : 'DECLINE_AI_CALL',
           label: 'Decline',
           actionType: ActionType.DismissAction,
           isDangerousOption: true,
