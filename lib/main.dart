@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_env.dart';
+import 'core/services/cedalion_fcm_service.dart';
 import 'core/services/cedalion_notifications.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/cedalion_colors.dart';
@@ -24,6 +25,7 @@ Future<void> main() async {
 
   final env = await AppEnv.load();
   await CedalionNotificationService.initialize();
+  await CedalionFcmService.initialize();
   if (env.isSupabaseConfigured) {
     await Supabase.initialize(
       url: env.supabaseUrl,
