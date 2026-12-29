@@ -98,39 +98,14 @@ def _build_isl_response_payload(
     speed: float = 0.12,
     pause_ms: int = 600,
 ) -> dict[str, Any]:
-    """Reusable response-to-ISL planner using existing TextToISLConverter + SignKitAdapter.
-
-    Honest fallback: only real Sign-Kit assets are animated; unsupported glosses are
-    marked `available=False` (caption-only) and never substituted with fake gestures.
-    """
-    conv = container.text_to_isl.convert(text)
-    plan = container.signkit_adapter.build_playback_plan(
-        conv.glosses,
-        caption_text=conv.high_contrast_caption or text,
-        non_manual_cues=conv.non_manual_cues,
+    """Reusable hybrid response-to-ISL planner: word sign when available, otherwise A-Z fingerspelling."""
+    return container.signkit_adapter.build_hybrid_isl_plan(
+        text,
         avatar_id=avatar_id,
         speed=speed,
-        pause_ms=pause_ms,
+        word_pause_ms=pause_ms,
+        letter_pause_ms=220,
     )
-    plan_dict = plan.model_dump(mode="json")
-    steps = plan_dict.get("steps") or []
-    animated = sum(1 for s in steps if s.get("available"))
-    caption_only = len(steps) - animated
-    return {
-        "glosses": list(conv.glosses),
-        "non_manual_cues": list(conv.non_manual_cues),
-        "caption_text": plan_dict.get("caption_text") or text,
-        "animated_count": animated,
-        "caption_only_count": caption_only,
-        "total_steps": len(steps),
-        "coverage_ratio": round(animated / len(steps), 4) if steps else 0.0,
-        "expert_validated_count": int(plan_dict.get("expert_validated_animated_count") or 0),
-        "honest_notice": (
-            f"Sign-Kit word animation available for {animated}/{len(steps)} gloss(es); "
-            "unsupported glosses render as captions only (no invented signs)."
-        ),
-        "playback_plan": plan_dict,
-    }
 
 
 @router.post("/response-to-isl", summary="Convert an AI assistant English response into a Sign-Kit ISL playback plan")

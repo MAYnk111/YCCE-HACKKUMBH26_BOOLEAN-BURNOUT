@@ -320,6 +320,191 @@ class SignKitAdapter:
             ],
         )
 
+    def build_hybrid_isl_plan(
+        self,
+        text: str,
+        *,
+        avatar_id: Literal["ybot", "xbot"] = "ybot",
+        speed: float = DEFAULT_PLAYBACK_SPEED,
+        word_pause_ms: int = 650,
+        letter_pause_ms: int = 220,
+    ) -> dict[str, object]:
+        """Hybrid renderer: verified/available word sign first, otherwise A-Z ISL fingerspelling.
+
+        Splits `text` into words and letters, preserves clear word boundaries, and never
+        invents missing handshapes (missing letters/symbols become honest caption-only steps).
+        """
+        import re
+
+        safe_speed, safe_word_pause = normalize_playback_timing(speed, word_pause_ms)
+        _, safe_letter_pause = normalize_playback_timing(speed, letter_pause_ms)
+        cleaned_caption = " ".join((text or "").strip().split())
+        raw_words = re.findall(r"[A-Za-z]+", cleaned_caption.upper())
+
+        steps: list[SignKitAnimationStep] = []
+        cursor_ms = 0
+        word_anim_count = 0
+        fingerspelled_word_count = 0
+        fingerspelled_letter_count = 0
+        unavailable_letter_count = 0
+        word_summary: list[dict[str, object]] = []
+
+        for word in raw_words:
+            word_asset = self._registry.word_animations.get(word)
+            if word_asset is not None:
+                word_anim_count += 1
+                dur = _estimate_asset_duration_ms(word_asset, speed=safe_speed, pause_ms=safe_word_pause)
+                step_meta = AnimationMetadataSchema(
+                    gloss=word_asset.metadata.gloss,
+                    asset_path=word_asset.metadata.asset_path,
+                    asset_source=word_asset.metadata.asset_source,
+                    license_id=word_asset.metadata.license_id,
+                    permission_status=word_asset.metadata.permission_status,
+                    supported_rigs=list(word_asset.metadata.supported_rigs),
+                    duration_ms=dur,
+                    default_speed=word_asset.metadata.default_speed,
+                    pause_ms=safe_word_pause,
+                    validation_status=word_asset.metadata.validation_status,
+                    isl_expert_validated=word_asset.metadata.isl_expert_validated,
+                )
+                steps.append(
+                    SignKitAnimationStep(
+                        gloss=word,
+                        available=True,
+                        step_kind="word",
+                        source_word=word,
+                        start_ms=cursor_ms,
+                        end_ms=cursor_ms + dur,
+                        pause_after_ms=safe_word_pause,
+                        keyframes=[[cmd.to_list() for cmd in ph] for ph in word_asset.phases],
+                        reset_neutral_after=True,
+                        metadata=step_meta,
+                    )
+                )
+                cursor_ms += dur
+                word_summary.append({"word": word, "mode": "word_anim", "letters": []})
+                continue
+
+            # Fallback: fingerspell the complete word letter-by-letter using A-Z Sign-Kit assets
+            fingerspelled_word_count += 1
+            letters_meta: list[dict[str, object]] = []
+            for li, ch in enumerate(word):
+                is_last = li == len(word) - 1
+                pause_after = safe_word_pause if is_last else safe_letter_pause
+                alpha_asset = self._registry.alphabet_animations.get(ch)
+                if alpha_asset is not None:
+                    fingerspelled_letter_count += 1
+                    dur = _estimate_asset_duration_ms(alpha_asset, speed=safe_speed, pause_ms=pause_after)
+                    step_meta = AnimationMetadataSchema(
+                        gloss=alpha_asset.metadata.gloss,
+                        asset_path=alpha_asset.metadata.asset_path,
+                        asset_source=alpha_asset.metadata.asset_source,
+                        license_id=alpha_asset.metadata.license_id,
+                        permission_status=alpha_asset.metadata.permission_status,
+                        supported_rigs=list(alpha_asset.metadata.supported_rigs),
+                        duration_ms=dur,
+                        default_speed=alpha_asset.metadata.default_speed,
+                        pause_ms=pause_after,
+                        validation_status=alpha_asset.metadata.validation_status,
+                        isl_expert_validated=alpha_asset.metadata.isl_expert_validated,
+                    )
+                    steps.append(
+                        SignKitAnimationStep(
+                            gloss=ch,
+                            available=True,
+                            step_kind="alphabet",
+                            source_word=word,
+                            letter=ch,
+                            letter_index=li,
+                            word_length=len(word),
+                            start_ms=cursor_ms,
+                            end_ms=cursor_ms + dur,
+                            pause_after_ms=pause_after,
+                            keyframes=[[cmd.to_list() for cmd in ph] for ph in alpha_asset.phases],
+                            reset_neutral_after=is_last,
+                            metadata=step_meta,
+                        )
+                    )
+                    cursor_ms += dur
+                    letters_meta.append({"letter": ch, "available": True})
+                else:
+                    unavailable_letter_count += 1
+                    dur = 450
+                    steps.append(
+                        SignKitAnimationStep(
+                            gloss=ch,
+                            available=False,
+                            step_kind="caption_only",
+                            source_word=word,
+                            letter=ch,
+                            letter_index=li,
+                            word_length=len(word),
+                            start_ms=cursor_ms,
+                            end_ms=cursor_ms + dur,
+                            pause_after_ms=pause_after,
+                            keyframes=[],
+                            reset_neutral_after=is_last,
+                        )
+                    )
+                    cursor_ms += dur
+                    letters_meta.append({"letter": ch, "available": False})
+            word_summary.append({"word": word, "mode": "fingerspell", "letters": letters_meta})
+
+        avail_letters = sorted(self._registry.alphabet_animations.keys())
+        missing_letters = [chr(c) for c in range(ord("A"), ord("Z") + 1) if chr(c) not in self._registry.alphabet_animations]
+        default_pose_frames = (
+            [[cmd.to_list() for cmd in ph] for ph in self._registry.default_pose.phases]
+            if self._registry.default_pose is not None
+            else []
+        )
+        total_steps = len(steps)
+        animated_steps = sum(1 for s in steps if s.available)
+        plan = SignKitPlaybackPlan(
+            avatar_id=avatar_id,
+            avatar_note=f"Hybrid Sign-Kit word + A-Z fingerspelling on '{avatar_id}.glb'.",
+            caption_text=cleaned_caption,
+            isl_glosses=raw_words,
+            playback_mode="english_fingerspelling_fallback",
+            mode_label="Hybrid Word + A-Z Fingerspelling (Sign-Kit Legacy Assets)",
+            speed=safe_speed,
+            pause_ms=safe_word_pause,
+            total_duration_ms=cursor_ms,
+            coverage_ratio=round(animated_steps / total_steps, 4) if total_steps else 0.0,
+            mapped_asset_count=animated_steps,
+            expert_validated_animated_count=sum(
+                1 for s in steps if s.available and s.metadata is not None and s.metadata.isl_expert_validated
+            ),
+            signkit_ready=self.is_ready,
+            missing_glosses=[],
+            default_pose=default_pose_frames,
+            steps=steps,
+            warnings=[
+                "Sign-Kit word & A-Z animations are legacy unverified assets — fluent ISL signer validation is still required.",
+            ],
+        )
+        return {
+            "glosses": raw_words,
+            "caption_text": cleaned_caption,
+            "word_anim_count": word_anim_count,
+            "fingerspelled_word_count": fingerspelled_word_count,
+            "fingerspelled_letter_count": fingerspelled_letter_count,
+            "unavailable_letter_count": unavailable_letter_count,
+            "animated_count": animated_steps,
+            "caption_only_count": total_steps - animated_steps,
+            "total_steps": total_steps,
+            "coverage_ratio": plan.coverage_ratio,
+            "expert_validated_count": plan.expert_validated_animated_count,
+            "alphabet_available_letters": avail_letters,
+            "alphabet_missing_letters": missing_letters,
+            "word_summary": word_summary,
+            "honest_notice": (
+                f"Hybrid ISL playback: {word_anim_count} word anim(s), "
+                f"{fingerspelled_word_count} fingerspelled word(s) ({fingerspelled_letter_count} A-Z letters). "
+                "Legacy Sign-Kit assets (unverified by a fluent ISL signer)."
+            ),
+            "playback_plan": plan.model_dump(mode="json"),
+        }
+
     def build_phrase_fingerspelling_plan(
         self,
         text: str,

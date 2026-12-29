@@ -167,9 +167,10 @@
         </div>
       </div>
       <div class="subtitle-box" aria-live="polite">
+        <div id="isl-word-letter" style="font-size:0.9rem;font-weight:800;color:#7dd3fc;margin-bottom:4px;">Word: — | Letter: —</div>
         <p class="subtitle-text" id="isl-subtitle">AI response subtitles and ISL signs will appear here.</p>
         <div class="chip-strip" id="isl-gloss-strip"></div>
-        <div class="meta" id="isl-coverage-note" style="margin-top:4px;">Honest coverage: only real Sign-Kit word animations play; unsupported words show as captions only.</div>
+        <div class="meta" id="isl-coverage-note" style="margin-top:4px;">Hybrid mode: word sign if available, otherwise A–Z Sign-Kit fingerspelling.</div>
       </div>
       <div id="chat-log" class="chat-log" style="max-height:170px;">
         <div class="meta">Start an AI call or accept an incoming call to begin.</div>
@@ -271,6 +272,7 @@
     const avatarWrap = document.getElementById("isl-avatar-wrap");
     const avatarStatusEl = document.getElementById("isl-avatar-status");
     const islSubtitleEl = document.getElementById("isl-subtitle");
+    const islWordLetterEl = document.getElementById("isl-word-letter");
     const islGlossStripEl = document.getElementById("isl-gloss-strip");
     const islCoverageEl = document.getElementById("isl-coverage-note");
     const btnIslPause = document.getElementById("btn-isl-pause");
@@ -355,9 +357,16 @@
       const item = islState.queue[0];
       if (item && item.type === "marker") {
         highlightIslGloss(item.index);
-        avatarStatusEl.textContent = item.available
-          ? `Signing: ${item.gloss} (Sign-Kit word anim)`
-          : `Caption only: ${item.gloss} (sign animation unavailable)`;
+        if (item.step_kind === "alphabet" && item.available) {
+          islWordLetterEl.textContent = `Word: ${item.source_word} | Letter: ${item.letter} (${(item.letter_index || 0) + 1}/${item.word_length || 1}) — Fingerspelling`;
+          avatarStatusEl.textContent = `Fingerspelling ${item.source_word}: ${item.letter}`;
+        } else if (item.available) {
+          islWordLetterEl.textContent = `Word: ${item.gloss} | Word Sign Animation`;
+          avatarStatusEl.textContent = `Signing word: ${item.gloss}`;
+        } else {
+          islWordLetterEl.textContent = `Word: ${item.source_word || item.gloss} | Letter: ${item.letter || "—"} (Unavailable)`;
+          avatarStatusEl.textContent = `Unavailable: ${item.gloss} (no invented handshape)`;
+        }
         islState.queue.shift();
         return;
       }
@@ -401,15 +410,26 @@
       (plan.steps || []).forEach((step, idx) => {
         const pill = document.createElement("span");
         pill.className = "gloss-pill" + (step.available ? "" : " missing");
-        pill.textContent = step.available ? `${step.gloss} (Anim)` : `${step.gloss} (Caption)`;
-        islGlossStripEl.appendChild(pill);
-        islState.queue.push({ type: "marker", index: idx, gloss: step.gloss, available: Boolean(step.available) });
-        if (step.available && step.keyframes && step.keyframes.length > 0) {
-          step.keyframes.forEach((ph) => { islState.queue.push(ph.map((c) => [...c])); islState.queue.push({ type: "pause", ms: 80 }); });
-          if (step.reset_neutral_after) islState.queue.push({ type: "neutral_reset" });
-          islState.queue.push({ type: "pause", ms: step.pause_after_ms ?? islState.pauseMs });
+        if (step.step_kind === "alphabet" && step.available) {
+          pill.textContent = `${step.source_word}:${step.gloss}`;
+        } else if (step.available) {
+          pill.textContent = `${step.gloss} (Word)`;
         } else {
-          islState.queue.push({ type: "pause", ms: 650 });
+          pill.textContent = `${step.gloss} (N/A)`;
+        }
+        islGlossStripEl.appendChild(pill);
+        islState.queue.push({
+          type: "marker", index: idx, gloss: step.gloss, available: Boolean(step.available),
+          step_kind: step.step_kind || "word",
+          source_word: step.source_word || step.gloss,
+          letter: step.letter, letter_index: step.letter_index, word_length: step.word_length,
+        });
+        if (step.available && step.keyframes && step.keyframes.length > 0) {
+          step.keyframes.forEach((ph) => { islState.queue.push(ph.map((c) => [...c])); islState.queue.push({ type: "pause", ms: 60 }); });
+          if (step.reset_neutral_after) islState.queue.push({ type: "neutral_reset" });
+          islState.queue.push({ type: "pause", ms: step.pause_after_ms ?? (step.step_kind === "alphabet" ? 220 : 650) });
+        } else {
+          islState.queue.push({ type: "pause", ms: 400 });
         }
       });
       islState.running = true;
