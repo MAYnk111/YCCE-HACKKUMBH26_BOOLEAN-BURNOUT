@@ -514,6 +514,40 @@ async def ws_consultation_room(websocket: WebSocket, consultation_id: str) -> No
                         if "mirrored_preview" in msg
                         else None,
                     )
+                    # Continuous 24-keyword sign_ds live bridge: feed every incoming Flutter WS
+                    # camera frame into the per-session sliding-window SignDSContinuousRecognizer
+                    # so keywords appear automatically in the shared buffer with NO stop-recording needed.
+                    mp_model = container.landmark_processor._model_path  # noqa: SLF001
+                    if container.landmark_processor.is_mediapipe_ready and mp_model is not None:
+                        try:
+                            import base64 as _b64
+                            import time as _time
+                            import cv2 as _cv2
+                            import numpy as _np
+                            from cedalion.api.v1.recognition import _get_sign_ds_extractor, _get_sign_ds_stream
+
+                            _raw_b64 = img_b64.split(",", 1)[-1]
+                            _arr = _np.frombuffer(_b64.b64decode(_raw_b64), dtype=_np.uint8)
+                            _bgr = _cv2.imdecode(_arr, _cv2.IMREAD_COLOR)
+                            if _bgr is not None and _bgr.size > 0:
+                                _ext, _lock = _get_sign_ds_extractor(mp_model)
+                                _t_mp = _time.perf_counter()
+                                with _lock:
+                                    _fr = _ext.process_bgr_frame(
+                                        _bgr,
+                                        frame_index=int(msg.get("frame_index", 0)),
+                                        timestamp_ms=int(msg.get("timestamp_ms", 0)),
+                                    )
+                                _mp_ms = round((_time.perf_counter() - _t_mp) * 1000.0, 2)
+                                _stream = _get_sign_ds_stream(cid)
+                                _step = _stream.push_frame(
+                                    _fr,
+                                    timestamp_ms=int(msg.get("timestamp_ms", 0)),
+                                    mediapipe_ms=_mp_ms,
+                                )
+                                ack["sign_ds"] = _step.to_dict()
+                        except Exception as _sds_exc:  # noqa: BLE001
+                            logger.debug("WS sign_ds bridge skipped frame cleanly: %s", _sds_exc)
                     await websocket.send_json(ack)
                 except Exception as exc:  # noqa: BLE001
                     try:
