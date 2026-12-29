@@ -565,13 +565,28 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                   ),
                   child: Column(
                     children: [
-                      SignKitAvatarPanel(
-                        embedUrl: _buildAvatarEmbedUrl(),
-                        latestCommand: _activeAvatarCmd,
-                        speedMultiplier: _avatarSpeed,
-                        dialectLabel: 'ISL',
-                        onCycleSpeed: _cycleAvatarSpeed,
-                        compactHeader: true,
+                      SizedBox(
+                        height: 290,
+                        width: double.infinity,
+                        child: _avatarBaseUrl.isNotEmpty
+                            ? SignKitAvatarPanel(
+                                embedUrl: _buildAvatarEmbedUrl(),
+                                latestCommand: _activeAvatarCmd,
+                                speedMultiplier: _avatarSpeed,
+                                dialectLabel: 'ISL',
+                                onCycleSpeed: _cycleAvatarSpeed,
+                                compactHeader: true,
+                              )
+                            : const Center(
+                                child: Text(
+                                  '3D signing avatar unavailable — captions remain active.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: CedalionColors.textOnDarkMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
                       ),
                       const SizedBox(height: 8),
                       Row(
