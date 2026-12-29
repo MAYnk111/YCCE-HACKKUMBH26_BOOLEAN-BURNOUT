@@ -194,7 +194,43 @@ class _LiveConsultationScreenState
     final a11y = ref.read(accessibilityProvider);
     if (aiGateway.isConfigured) {
       _recogSub = aiGateway.recognitionStream.listen((res) {
-        if (mounted) setState(() => _latestPatientSign = res);
+        if (!mounted) return;
+        setState(() => _latestPatientSign = res);
+        // Reuse the demo's real-time WS patient_recognition event on the Doctor side:
+        // append confirmed sentences once and speak via TTS (deduplicated).
+        if (isDoctor &&
+            !res.isPartial &&
+            res.text.trim().isNotEmpty &&
+            !res.needsConfirmation) {
+          final cleanText = res.text.trim();
+          final msgId = (res.messageId != null && res.messageId!.isNotEmpty)
+              ? res.messageId!
+              : 'ws-pat-${cleanText.hashCode}';
+          final alreadyListed = _transcripts.any(
+            (t) =>
+                t.id == msgId ||
+                (!t.isDoctor && t.text.trim() == cleanText),
+          );
+          if (!alreadyListed) {
+            final nowLabel = TimeOfDay.now().format(context);
+            setState(() {
+              _transcripts.add(
+                TranscriptEntry(
+                  id: msgId,
+                  isDoctor: false,
+                  speakerLabel: 'Patient (ISL)',
+                  timestampLabel: nowLabel,
+                  text: cleanText,
+                  translationLabel: res.glossSequence.isNotEmpty
+                      ? 'Confirmed Keywords: ${res.glossSequence.join(' ')}'
+                      : 'Confirmed ISL',
+                  isConfirmedByPatient: true,
+                ),
+              );
+            });
+          }
+          _speakPatientMessageOnce(msgId, cleanText);
+        }
       });
       _metricsSub = aiGateway.metricsStream.listen((m) {
         if (!mounted) return;
@@ -249,7 +285,9 @@ class _LiveConsultationScreenState
               authJwt: token,
               role: isDoctor ? 'doctor' : 'patient',
             )
-            .catchError((_) {}),
+            .catchError((Object err) {
+          debugPrint('Consultation WS connect failed (session=${session.id}): $err');
+        }),
       );
     }
 
@@ -1901,8 +1939,31 @@ class _LiveConsultationScreenState
                 final label = keywords.join(' ');
                 final auth = ref.read(authControllerProvider);
                 final finalMsg = sentence.isNotEmpty ? sentence : label;
+                final msgId = 'pat-${_uuid.v4().substring(0, 12)}';
                 final nowLabel = TimeOfDay.now().format(context);
                 final messenger = ScaffoldMessenger.of(context);
+                final gw = ref.read(fastApiGatewayProvider);
+                final token = ref
+                    .read(supabaseClientProvider)
+                    .auth
+                    .currentSession
+                    ?.accessToken;
+                // 1. Broadcast immediately over the demo's consultation WS room
+                //    so Doctor receives & speaks the sentence in real time.
+                if (gw.isConfigured) {
+                  unawaited(
+                    gw.broadcastPatientRecognition(
+                      consultationId: sid,
+                      messageId: msgId,
+                      clinicalEnglish: finalMsg,
+                      keywords: keywords,
+                      confidence: 1.0,
+                      needsConfirmation: false,
+                      authJwt: token,
+                    ),
+                  );
+                }
+                // 2. Persist to Supabase transcript history.
                 try {
                   if (auth.user != null) {
                     await ref.read(clinicalRepoProvider).insertTranscript(
@@ -1920,7 +1981,7 @@ class _LiveConsultationScreenState
                   setState(() {
                     _transcripts.add(
                       TranscriptEntry(
-                        id: 'isl-${DateTime.now().millisecondsSinceEpoch}',
+                        id: msgId,
                         isDoctor: false,
                         speakerLabel: 'Patient (ISL)',
                         timestampLabel: nowLabel,

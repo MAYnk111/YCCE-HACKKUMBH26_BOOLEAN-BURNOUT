@@ -1070,6 +1070,54 @@ class FastApiAiGateway
     }
   }
 
+  /// Reuses the working demo's patient-recognition broadcast endpoint so
+  /// confirmed patient ISL sentences are delivered in real time over the
+  /// consultation WebSocket room to the doctor.
+  Future<bool> broadcastPatientRecognition({
+    required String consultationId,
+    required String messageId,
+    required String clinicalEnglish,
+    List<String> keywords = const [],
+    double confidence = 1.0,
+    bool needsConfirmation = false,
+    String? authJwt,
+  }) async {
+    if (_httpBaseUrl.isEmpty ||
+        consultationId.trim().isEmpty ||
+        clinicalEnglish.trim().isEmpty) {
+      return false;
+    }
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/ai/demo/consultation/${Uri.encodeComponent(consultationId)}/patient-recognition',
+        data: {
+          'message_id': messageId.trim().length > 64
+              ? messageId.trim().substring(0, 64)
+              : messageId.trim(),
+          'recognized_sign': keywords.isNotEmpty ? keywords.join(' ') : null,
+          'confidence': confidence.clamp(0.0, 1.0),
+          'confidence_level': confidence >= 0.8
+              ? 'high'
+              : (confidence >= 0.55 ? 'medium' : 'low'),
+          'clinical_mapping_status': 'patient_confirmed',
+          'clinical_english': clinicalEnglish.trim(),
+          'needs_confirmation': needsConfirmation,
+          'backend': 'sign_ds_isolated_p1_to_p2',
+        },
+        options: Options(
+          headers: _authHeaders(authJwt),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
+        ),
+      );
+      return res.statusCode != null &&
+          res.statusCode! >= 200 &&
+          res.statusCode! < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> confirmAndBroadcastDoctorResponse({
     required String consultationId,
     required String text,
