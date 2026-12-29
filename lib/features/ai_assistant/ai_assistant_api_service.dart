@@ -162,6 +162,7 @@ class AiIslPlan {
     required this.coverageRatio,
     required this.honestNotice,
     required this.steps,
+    this.rawPlaybackPlan,
   });
 
   final String captionText;
@@ -171,11 +172,12 @@ class AiIslPlan {
   final double coverageRatio;
   final String honestNotice;
   final List<AiIslStep> steps;
+  final Map<String, dynamic>? rawPlaybackPlan;
 
   factory AiIslPlan.fromJson(Map<String, dynamic> json) {
     final planMap = json['playback_plan'] is Map
         ? Map<String, dynamic>.from(json['playback_plan'] as Map)
-        : const <String, dynamic>{};
+        : null;
     return AiIslPlan(
       captionText: (json['caption_text'] ?? '').toString(),
       wordAnimCount: (json['word_anim_count'] as num?)?.toInt() ?? 0,
@@ -185,11 +187,12 @@ class AiIslPlan {
           (json['fingerspelled_letter_count'] as num?)?.toInt() ?? 0,
       coverageRatio: (json['coverage_ratio'] as num?)?.toDouble() ?? 0.0,
       honestNotice: (json['honest_notice'] ?? '').toString(),
-      steps: (planMap['steps'] as List?)
+      steps: (planMap?['steps'] as List?)
               ?.whereType<Map>()
               .map((e) => AiIslStep.fromJson(Map<String, dynamic>.from(e)))
               .toList() ??
           const [],
+      rawPlaybackPlan: planMap,
     );
   }
 }

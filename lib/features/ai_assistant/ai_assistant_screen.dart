@@ -7,10 +7,12 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_env.dart';
+import '../../core/services/ai_backend_interfaces.dart';
 import '../../core/services/cedalion_notifications.dart';
 import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
 import '../authentication/auth_provider.dart';
+import '../consultation/widgets/signkit_avatar_panel.dart';
 import 'ai_assistant_api_service.dart';
 import 'ai_assistant_sign_capture.dart';
 
@@ -59,10 +61,14 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   // Conversation & ISL signing playback state
   final List<AiAssistantMessage> _messages = [];
   AiIslPlan? _activeIslPlan;
+  SigningAvatarCommand? _activeAvatarCmd;
+  double _avatarSpeed = 1.0;
+  int _avatarReplaySeq = 0;
   int _activeStepIdx = -1;
   bool _islPlaying = false;
   bool _islPaused = false;
   Timer? _islTimer;
+  late final String _avatarBaseUrl;
 
   Map<String, dynamic>? _generatedMemo;
   bool _memoSubmitted = false;
@@ -73,6 +79,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     final configuredUrl = AppEnv.instance.fastApiBaseUrl.trim();
     final baseUrl =
         configuredUrl.isNotEmpty ? configuredUrl : 'http://127.0.0.1:18769';
+    _avatarBaseUrl = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     _api = AiAssistantApiService(baseUrl: baseUrl);
     _sessionId = (widget.sessionId ?? '').trim().isNotEmpty
         ? widget.sessionId!.trim()
@@ -229,10 +238,59 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
     }
   }
 
+  String _buildAvatarEmbedUrl() {
+    return Uri.parse('$_avatarBaseUrl/api/v1/ai/signkit/avatar-embed')
+        .replace(
+          queryParameters: {
+            'consultation_id': _sessionId,
+            'speed': _avatarSpeed.toStringAsFixed(2),
+            'avatar': 'ybot',
+            'clean': '1',
+          },
+        )
+        .toString();
+  }
+
+  void _cycleAvatarSpeed() {
+    setState(() {
+      if (_avatarSpeed < 0.9) {
+        _avatarSpeed = 1.0;
+      } else if (_avatarSpeed < 1.1) {
+        _avatarSpeed = 1.25;
+      } else {
+        _avatarSpeed = 0.75;
+      }
+      if (_activeIslPlan != null) {
+        _activeAvatarCmd = SigningAvatarCommand(
+          messageId: 'ai-isl-${++_avatarReplaySeq}',
+          sourceText: _activeIslPlan!.captionText,
+          glossTokens: _activeIslPlan!.steps
+              .where((s) => s.available)
+              .map((s) => s.gloss)
+              .toList(),
+          dialect: 'ISL',
+          speedMultiplier: _avatarSpeed,
+          playbackPlanJson: _activeIslPlan!.rawPlaybackPlan,
+          hasFingerspelling: _activeIslPlan!.fingerspelledWordCount > 0,
+        );
+      }
+    });
+  }
+
   void _startIslPlayback(AiIslPlan plan) {
     _islTimer?.cancel();
     setState(() {
       _activeIslPlan = plan;
+      _activeAvatarCmd = SigningAvatarCommand(
+        messageId: 'ai-isl-${++_avatarReplaySeq}',
+        sourceText: plan.captionText,
+        glossTokens:
+            plan.steps.where((s) => s.available).map((s) => s.gloss).toList(),
+        dialect: 'ISL',
+        speedMultiplier: _avatarSpeed,
+        playbackPlanJson: plan.rawPlaybackPlan,
+        hasFingerspelling: plan.fingerspelledWordCount > 0,
+      );
       _activeStepIdx = plan.steps.isEmpty ? -1 : 0;
       _islPlaying = plan.steps.isNotEmpty;
       _islPaused = false;
@@ -497,9 +555,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                       ),
                     ),
                   ),
-                // AI Signing Avatar Stage (ISL Primary Response — NO default voice replies)
+                // Actual 3D Cedalion Signing Avatar (reuses existing SignKitAvatarPanel unmodified)
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: CedalionColors.darkSurface,
                     borderRadius: BorderRadius.circular(14),
@@ -507,16 +565,34 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                   ),
                   child: Column(
                     children: [
+                      SignKitAvatarPanel(
+                        embedUrl: _buildAvatarEmbedUrl(),
+                        latestCommand: _activeAvatarCmd,
+                        speedMultiplier: _avatarSpeed,
+                        dialectLabel: 'ISL',
+                        onCycleSpeed: _cycleAvatarSpeed,
+                        compactHeader: true,
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'AI Signing Avatar (ISL)',
-                            style: TextStyle(
-                              color: CedalionColors.cream,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              activeStep == null
+                                  ? 'Ready • Subtitles & A–Z fallback active'
+                                  : activeStep.stepKind == 'alphabet'
+                                      ? 'Word: ${activeStep.sourceWord} | Letter: ${activeStep.letter} (${(activeStep.letterIndex ?? 0) + 1}/${activeStep.wordLength ?? 1})'
+                                      : 'Word Sign: ${activeStep.gloss}',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.lightBlueAccent,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Flexible(
                             child: Text(
                               _llmBadge,
@@ -529,51 +605,6 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: 110,
-                        height: 110,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: _islPlaying && !_islPaused
-                                ? [Colors.tealAccent, CedalionColors.primary]
-                                : [CedalionColors.primary, CedalionColors.primaryDeep],
-                          ),
-                          border: Border.all(
-                            color: CedalionColors.goldAccent,
-                            width: 2,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            activeStep == null
-                                ? 'ISL'
-                                : (activeStep.stepKind == 'alphabet'
-                                    ? (activeStep.letter ?? activeStep.gloss)
-                                    : activeStep.gloss),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        activeStep == null
-                            ? 'Ready • Subtitles & A–Z fallback active'
-                            : activeStep.stepKind == 'alphabet'
-                                ? 'Word: ${activeStep.sourceWord} | Letter: ${activeStep.letter} (${(activeStep.letterIndex ?? 0) + 1}/${activeStep.wordLength ?? 1})'
-                                : 'Word Sign: ${activeStep.gloss}',
-                        style: const TextStyle(
-                          color: Colors.lightBlueAccent,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
                       const SizedBox(height: 6),
                       if (_activeIslPlan != null)
                         Text(
@@ -581,7 +612,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: CedalionColors.cream,
-                            fontSize: 15,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -656,45 +687,57 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                   ],
                 ),
                 if (_camEnabled && _signCapture?.hasVideo == true) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     child: Container(
-                      height: 150,
                       width: double.infinity,
-                      color: Colors.black,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          RTCVideoView(
-                            _signCapture!.renderer,
-                            mirror: true,
-                            objectFit: RTCVideoViewObjectFit
-                                .RTCVideoViewObjectFitCover,
-                          ),
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.72),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '$_signCamStatus • $_signFramesSent frames',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                      constraints: const BoxConstraints(
+                        minHeight: 260,
+                        maxHeight: 380,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        border: Border.all(
+                          color: CedalionColors.goldAccent.withValues(alpha: 0.45),
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: 4 / 3,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            RTCVideoView(
+                              _signCapture!.renderer,
+                              mirror: true,
+                              objectFit: RTCVideoViewObjectFit
+                                  .RTCVideoViewObjectFitContain,
+                            ),
+                            Positioned(
+                              left: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '$_signCamStatus • $_signFramesSent frames',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
