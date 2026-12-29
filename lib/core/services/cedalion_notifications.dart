@@ -1,13 +1,20 @@
+import 'dart:typed_data';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Local Android/iOS scheduled notifications for doctor-approved reminders & follow-ups.
 class CedalionNotificationService {
   CedalionNotificationService._();
 
   static const String channelKey = 'cedalion_reminders';
-  static const String aiCallChannelKey = 'cedalion_ai_calls';
+  // Versioned channel ID so Android re-registers ringtone + repeating vibration
+  // instead of reusing a stale cached channel configuration.
+  static const String legacyAiCallChannelKey = 'cedalion_ai_calls';
+  static const String aiCallChannelKey = 'cedalion_ai_calls_v2';
+  static final Int64List incomingCallVibrationPattern =
+      Int64List.fromList([0, 700, 400, 700, 400, 700, 400, 700]);
   static bool _initialized = false;
   static void Function(String callId)? onAnswerAiCall;
   static void Function(String callId)? onDeclineAiCall;
@@ -47,13 +54,14 @@ class CedalionNotificationService {
           channelKey: aiCallChannelKey,
           channelName: 'Cedalion AI Check-in Calls',
           channelDescription:
-              'Patient-approved incoming AI assistant video check-in calls.',
+              'Patient-approved incoming AI assistant video check-in calls with ringtone and vibration.',
           defaultColor: const Color(0xFF059669),
           ledColor: const Color(0xFF34D399),
           importance: NotificationImportance.Max,
           playSound: true,
           defaultRingtoneType: DefaultRingtoneType.Ringtone,
           enableVibration: true,
+          vibrationPattern: incomingCallVibrationPattern,
           locked: true,
           channelShowBadge: true,
           criticalAlerts: true,
@@ -61,6 +69,9 @@ class CedalionNotificationService {
       ],
       debug: false,
     );
+    try {
+      await AwesomeNotifications().removeChannel(legacyAiCallChannelKey);
+    } catch (_) {}
     final allowed = await AwesomeNotifications().isNotificationAllowed();
     if (!allowed) {
       await AwesomeNotifications().requestPermissionToSendNotifications();
@@ -134,6 +145,7 @@ class CedalionNotificationService {
   }) async {
     if (kIsWeb) return;
     await initialize();
+    await HapticFeedback.vibrate();
     await AwesomeNotifications().createNotification(
       content: NotificationContent(
         id: stableId('aicall_$callId'),
