@@ -442,19 +442,18 @@ async def sign_ds_video_endpoint(
     return result.to_dict()
 
 
+import threading
+
 _sign_ds_streams: dict[str, Any] = {}
 _sign_ds_extractor: Any = None
-_sign_ds_extractor_lock: Any = None
+_sign_ds_extractor_lock = threading.Lock()
 
 
 def _get_sign_ds_extractor(mp_model_path: Path) -> tuple[Any, Any]:
-    global _sign_ds_extractor, _sign_ds_extractor_lock
-    import threading
-
-    if _sign_ds_extractor_lock is None:
-        _sign_ds_extractor_lock = threading.Lock()
-    if _sign_ds_extractor is None:
-        _sign_ds_extractor = MediaPipeHolisticExtractor(mp_model_path, video_mode=False)
+    global _sign_ds_extractor
+    with _sign_ds_extractor_lock:
+        if _sign_ds_extractor is None:
+            _sign_ds_extractor = MediaPipeHolisticExtractor(mp_model_path, video_mode=False)
     return _sign_ds_extractor, _sign_ds_extractor_lock
 
 
@@ -499,6 +498,7 @@ async def sign_ds_stream_frame_endpoint(
     container: AppContainer = Depends(get_container),
     _: AuthContext = Depends(get_current_user),
 ) -> dict[str, Any]:
+    import asyncio
     import base64
     import time
     import numpy as np
@@ -510,30 +510,41 @@ async def sign_ds_stream_frame_endpoint(
             detail="MediaPipe HolisticLandmarker model bundle is not available on server.",
         )
 
-    try:
+    def _process_sync() -> dict[str, Any]:
         raw_b64 = payload.image_b64.split(",", 1)[-1]
         img_bytes = base64.b64decode(raw_b64)
         arr = np.frombuffer(img_bytes, dtype=np.uint8)
         bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if bgr is None or bgr.size == 0:
             raise ValueError("Decoded frame is empty.")
+        h, w = bgr.shape[:2]
+        if max(h, w) > 640:
+            scale = 640.0 / float(max(h, w))
+            bgr = cv2.resize(
+                bgr,
+                (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+                interpolation=cv2.INTER_AREA,
+            )
+
+        extractor, ext_lock = _get_sign_ds_extractor(mp_model)
+        t_mp = time.perf_counter()
+        with ext_lock:
+            frame = extractor.process_bgr_frame(
+                bgr,
+                frame_index=payload.frame_index,
+                timestamp_ms=payload.timestamp_ms,
+            )
+        mediapipe_ms = round((time.perf_counter() - t_mp) * 1000.0, 2)
+
+        stream = _get_sign_ds_stream(payload.session_id)
+        stream.update_config(threshold=payload.threshold, cooldown_ms=payload.cooldown_ms)
+        step = stream.push_frame(frame, timestamp_ms=payload.timestamp_ms, mediapipe_ms=mediapipe_ms)
+        return step.to_dict()
+
+    try:
+        return await asyncio.to_thread(_process_sync)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=422, detail=f"Invalid JPEG frame payload: {exc}") from exc
-
-    extractor, ext_lock = _get_sign_ds_extractor(mp_model)
-    t_mp = time.perf_counter()
-    with ext_lock:
-        frame = extractor.process_bgr_frame(
-            bgr,
-            frame_index=payload.frame_index,
-            timestamp_ms=payload.timestamp_ms,
-        )
-    mediapipe_ms = round((time.perf_counter() - t_mp) * 1000.0, 2)
-
-    stream = _get_sign_ds_stream(payload.session_id)
-    stream.update_config(threshold=payload.threshold, cooldown_ms=payload.cooldown_ms)
-    step = stream.push_frame(frame, timestamp_ms=payload.timestamp_ms, mediapipe_ms=mediapipe_ms)
-    return step.to_dict()
 
 
 @router.post(

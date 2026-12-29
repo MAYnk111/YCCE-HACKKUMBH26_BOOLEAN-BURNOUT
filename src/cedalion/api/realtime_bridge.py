@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import threading
@@ -357,7 +358,40 @@ class RealtimeBridgeManager:
                 + state.patient_pipeline.metrics.frames_dropped_backpressure,
             }
 
-        raw_bytes = base64.b64decode(image_b64, validate=True)
+        frame, applied_deg, extraction_details, quality_report, extraction_ms = await asyncio.to_thread(
+            self._decode_and_extract_patient_frame_sync,
+            state,
+            image_b64,
+            timestamp_ms=timestamp_ms,
+            frame_index=frame_index,
+        )
+
+        return await self.process_patient_landmark_frame(
+            consultation_id,
+            frame,
+            simulated_slow_ms=simulated_slow_ms,
+            debug=debug,
+            extraction_ms=extraction_ms,
+            captured_frame_number=state.frames_captured_total,
+            capture_fps=capture_fps,
+            orientation_deg=applied_deg,
+            preview_mirrored=mirrored_preview,
+            detection_source=str(extraction_details.get("detection_source", "none")),
+            pose_upper_body_ok=bool(extraction_details.get("pose_upper_body_ok", False)),
+            brightness=round(float(quality_report.mean_brightness), 1),
+            blur_score=round(float(quality_report.blur_laplacian_var), 1),
+        )
+
+    def _decode_and_extract_patient_frame_sync(
+        self,
+        state: _RoomBridgeState,
+        image_b64: str,
+        *,
+        timestamp_ms: int,
+        frame_index: int,
+    ) -> tuple[LandmarkFrame, int, dict[str, Any], Any, float]:
+        """Blocking decode + resize + single-pass MediaPipe extraction (run in worker thread)."""
+        raw_bytes = base64.b64decode(image_b64.split(",", 1)[-1], validate=True)
         arr = np.frombuffer(raw_bytes, dtype=np.uint8)
         bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if bgr is None:
@@ -389,7 +423,9 @@ class RealtimeBridgeManager:
             extraction_details = dict(getattr(extractor, "last_extraction_details", {}) or {})
             summary_primary = self._landmark_processor.validate_and_summarize(frame)
             if not summary_primary.has_left_hand and not summary_primary.has_right_hand:
-                should_probe = state.locked_rotation_deg is None or (state.frames_captured_total % 6 == 1)
+                # Auto-lock orientation quickly when unknown; once locked, re-probe infrequently
+                # so idle/no-hand frames don't multiply MediaPipe latency 4x.
+                should_probe = state.locked_rotation_deg is None or (state.frames_captured_total % 30 == 1)
                 if should_probe:
                     for probe_deg in (0, 90, 270, 180):
                         if probe_deg == applied_deg:
@@ -414,8 +450,50 @@ class RealtimeBridgeManager:
         state.last_frame_width = int(frame.image_width or work_bgr.shape[1])
         state.last_frame_height = int(frame.image_height or work_bgr.shape[0])
         extraction_ms = round((time.perf_counter() - t_mp0) * 1000.0, 2)
+        return frame, applied_deg, extraction_details, quality_report, extraction_ms
 
-        return await self.process_patient_landmark_frame(
+    async def process_patient_video_frame_with_landmarks_b64(
+        self,
+        consultation_id: str,
+        image_b64: str,
+        *,
+        timestamp_ms: int,
+        frame_index: int = 0,
+        simulated_slow_ms: float = 0.0,
+        debug: bool = False,
+        capture_fps: float | None = None,
+        mirrored_preview: bool | None = None,
+    ) -> tuple[dict[str, object], LandmarkFrame | None, float]:
+        """Single-pass decode + MediaPipe extraction returning both room ACK and extracted LandmarkFrame."""
+        state = self._get_room_state(consultation_id)
+        state.frames_captured_total += 1
+        state.preview_mirrored = mirrored_preview
+        if state.patient_busy:
+            state.frames_dropped_busy += 1
+            return (
+                {
+                    "type": "patient_frame_ack",
+                    "consultation_id": consultation_id,
+                    "accepted": False,
+                    "dropped_backpressure": True,
+                    "reason": "inference_busy",
+                    "frames_received": state.patient_pipeline.metrics.frames_received,
+                    "frames_dropped_backpressure": state.frames_dropped_busy
+                    + state.patient_pipeline.metrics.frames_dropped_backpressure,
+                },
+                None,
+                0.0,
+            )
+
+        frame, applied_deg, extraction_details, quality_report, extraction_ms = await asyncio.to_thread(
+            self._decode_and_extract_patient_frame_sync,
+            state,
+            image_b64,
+            timestamp_ms=timestamp_ms,
+            frame_index=frame_index,
+        )
+
+        ack = await self.process_patient_landmark_frame(
             consultation_id,
             frame,
             simulated_slow_ms=simulated_slow_ms,
@@ -430,6 +508,7 @@ class RealtimeBridgeManager:
             brightness=round(float(quality_report.mean_brightness), 1),
             blur_score=round(float(quality_report.blur_laplacian_var), 1),
         )
+        return ack, frame, extraction_ms
 
     async def process_patient_landmark_frame(
         self,
