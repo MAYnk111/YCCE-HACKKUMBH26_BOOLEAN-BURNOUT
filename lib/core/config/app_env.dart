@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'env_loader_stub.dart' if (dart.library.io) 'env_loader_io.dart';
 
@@ -90,6 +91,32 @@ class AppEnv {
       fastHttp =
           fastHttp.isEmpty ? (envMap['FASTAPI_BASE_URL'] ?? '') : fastHttp;
       fastWs = fastWs.isEmpty ? (envMap['FASTAPI_WS_URL'] ?? '') : fastWs;
+    }
+
+    // Safe runtime fallback for Chrome & Android when --dart-define-from-file=.env
+    // was omitted: fetch ONLY public Supabase URL + publishable/anon key from backend.
+    if (url.trim().isEmpty || key.trim().isEmpty) {
+      final candidateBase =
+          fastHttp.trim().isNotEmpty ? fastHttp.trim() : 'http://127.0.0.1:18769';
+      try {
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 4),
+            receiveTimeout: const Duration(seconds: 4),
+          ),
+        );
+        final res = await dio.get('$candidateBase/api/v1/ai/public-config');
+        if (res.data is Map) {
+          final map = Map<String, dynamic>.from(res.data as Map);
+          final pubUrl = (map['supabase_url'] ?? '').toString().trim();
+          final pubKey =
+              (map['supabase_publishable_key'] ?? '').toString().trim();
+          if (url.trim().isEmpty && pubUrl.isNotEmpty) url = pubUrl;
+          if (key.trim().isEmpty && pubKey.isNotEmpty) key = pubKey;
+        }
+      } catch (e) {
+        debugPrint('AppEnv public-config fallback unavailable: $e');
+      }
     }
 
     _instance = AppEnv._(
