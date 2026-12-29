@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_env.dart';
@@ -11,6 +12,7 @@ import '../../core/theme/cedalion_colors.dart';
 import '../../core/theme/cedalion_typography.dart';
 import '../authentication/auth_provider.dart';
 import 'ai_assistant_api_service.dart';
+import 'ai_assistant_sign_capture.dart';
 
 class AiAssistantScreen extends ConsumerStatefulWidget {
   const AiAssistantScreen({super.key, this.sessionId});
@@ -48,6 +50,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   AiComposedSentence? _composed;
   String _selectedManualKw = kSignDsVocab.first;
 
+  // Live sign-language camera capture (reuses existing working components)
+  AiAssistantSignCapture? _signCapture;
+  Timer? _bufferPollTimer;
+  String _signCamStatus = 'Camera off';
+  int _signFramesSent = 0;
+
   // Conversation & ISL signing playback state
   final List<AiAssistantMessage> _messages = [];
   AiIslPlan? _activeIslPlan;
@@ -76,6 +84,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   void dispose() {
     _callTimer?.cancel();
     _islTimer?.cancel();
+    _bufferPollTimer?.cancel();
+    final cap = _signCapture;
+    _signCapture = null;
+    if (cap != null) {
+      unawaited(cap.dispose());
+    }
     _textCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -134,6 +148,9 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           _connectionLabel = 'Connected';
         });
       }
+      if (_camEnabled) {
+        unawaited(_startSignCapture());
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -151,6 +168,65 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       _undoAvailable = sync.undoAvailable;
       _composed = sync.composed;
     });
+  }
+
+  Future<void> _startSignCapture() async {
+    final env = AppEnv.instance;
+    final configuredHttp = env.fastApiBaseUrl.trim();
+    final httpBase =
+        configuredHttp.isNotEmpty ? configuredHttp : 'http://127.0.0.1:18769';
+    final configuredWs = env.fastApiWsUrl.trim();
+    final wsBase = configuredWs.isNotEmpty
+        ? configuredWs
+        : '${httpBase.replaceFirst('https://', 'wss://').replaceFirst('http://', 'ws://')}/api/v1/ai/ws';
+    final token =
+        ref.read(supabaseClientProvider).auth.currentSession?.accessToken ?? '';
+
+    final cap = _signCapture ??= AiAssistantSignCapture(
+      httpBaseUrl: httpBase,
+      wsBaseUrl: wsBase,
+      sessionId: _sessionId,
+      authJwt: token,
+      onStatusChanged: (status, frames) {
+        if (!mounted) return;
+        setState(() {
+          _signCamStatus = status;
+          _signFramesSent = frames;
+        });
+      },
+    );
+
+    final started = await cap.start();
+    if (!mounted) return;
+    setState(() => _camEnabled = started);
+    if (started) {
+      _bufferPollTimer?.cancel();
+      _bufferPollTimer =
+          Timer.periodic(const Duration(milliseconds: 1200), (_) async {
+        if (!mounted || !_camEnabled) return;
+        try {
+          final buf = await _api.fetchBuffer(
+            sessionId: _sessionId,
+            doctorQuestion: _lastDoctorQuestion,
+          );
+          if (mounted) {
+            _applyBufferSync(buf);
+          }
+        } catch (_) {}
+      });
+    }
+  }
+
+  Future<void> _stopSignCapture() async {
+    _bufferPollTimer?.cancel();
+    _bufferPollTimer = null;
+    await _signCapture?.stop();
+    if (mounted) {
+      setState(() {
+        _camEnabled = false;
+        _signCamStatus = 'Camera off';
+      });
+    }
   }
 
   void _startIslPlayback(AiIslPlan plan) {
@@ -557,7 +633,13 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                     const SizedBox(width: 6),
                     IconButton.filledTonal(
                       icon: Icon(_camEnabled ? Icons.videocam : Icons.videocam_off),
-                      onPressed: () => setState(() => _camEnabled = !_camEnabled),
+                      onPressed: () {
+                        if (_camEnabled) {
+                          unawaited(_stopSignCapture());
+                        } else {
+                          unawaited(_startSignCapture());
+                        }
+                      },
                     ),
                     const Spacer(),
                     FilterChip(
@@ -573,6 +655,50 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                     ),
                   ],
                 ),
+                if (_camEnabled && _signCapture?.hasVideo == true) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      height: 150,
+                      width: double.infinity,
+                      color: Colors.black,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          RTCVideoView(
+                            _signCapture!.renderer,
+                            mirror: true,
+                            objectFit: RTCVideoViewObjectFit
+                                .RTCVideoViewObjectFitCover,
+                          ),
+                          Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '$_signCamStatus • $_signFramesSent frames',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 // Unified Backend-Authoritative Keyword Buffer + Manual Selector
                 Container(
