@@ -136,6 +136,41 @@ class SignKitAdapter:
                     )
                 )
             else:
+                gen_phases = self._load_generated_word_phases(key)
+                if gen_phases:
+                    mapped_count += 1
+                    dur = max(600, len(gen_phases) * 320) + safe_pause
+                    steps.append(
+                        SignKitAnimationStep(
+                            gloss=key,
+                            animation_id=f"generated_words/{key}.js",
+                            available=True,
+                            step_kind="word",
+                            source_word=key,
+                            start_ms=cursor_ms,
+                            end_ms=cursor_ms + dur,
+                            duration_ms=dur,
+                            pause_after_ms=safe_pause,
+                            reset_neutral_after=True,
+                            fallback_mode="none",
+                            keyframes=gen_phases,
+                            metadata=AnimationMetadataSchema(
+                                gloss=key,
+                                asset_path=f"src/cedalion/signkit/generated_words/{key}.js",
+                                asset_source="cedalion_retargeted_sign_ds",
+                                license_id="internal_project_data",
+                                permission_status="project_internal",
+                                supported_rigs=["ybot", "xbot"],
+                                duration_ms=dur,
+                                default_speed=safe_speed,
+                                pause_ms=safe_pause,
+                                validation_status="technical_only",
+                                isl_expert_validated=False,
+                            ),
+                        )
+                    )
+                    cursor_ms += dur
+                    continue
                 dur = 900
                 steps.append(
                     SignKitAnimationStep(
@@ -272,6 +307,41 @@ class SignKitAdapter:
                     )
                 )
             else:
+                gen_phases = self._load_generated_word_phases(key)
+                if gen_phases:
+                    mapped_count += 1
+                    dur = max(600, len(gen_phases) * 320) + safe_pause
+                    steps.append(
+                        SignKitAnimationStep(
+                            gloss=key,
+                            animation_id=f"generated_words/{key}.js",
+                            available=True,
+                            step_kind="word",
+                            source_word=key,
+                            start_ms=cursor_ms,
+                            end_ms=cursor_ms + dur,
+                            duration_ms=dur,
+                            pause_after_ms=safe_pause,
+                            reset_neutral_after=True,
+                            fallback_mode="none",
+                            keyframes=gen_phases,
+                            metadata=AnimationMetadataSchema(
+                                gloss=key,
+                                asset_path=f"src/cedalion/signkit/generated_words/{key}.js",
+                                asset_source="cedalion_retargeted_sign_ds",
+                                license_id="internal_project_data",
+                                permission_status="project_internal",
+                                supported_rigs=["ybot", "xbot"],
+                                duration_ms=dur,
+                                default_speed=safe_speed,
+                                pause_ms=safe_pause,
+                                validation_status="technical_only",
+                                isl_expert_validated=False,
+                            ),
+                        )
+                    )
+                    cursor_ms += dur
+                    continue
                 dur = 900
                 steps.append(
                     SignKitAnimationStep(
@@ -517,13 +587,22 @@ class SignKitAdapter:
         )
         total_steps = len(steps)
         animated_steps = sum(1 for s in steps if s.available)
+        if word_anim_count > 0 and fingerspelled_word_count == 0:
+            p_mode = "isl_word_animation"
+            m_label = "Generated ISL Word Animation (PROVISIONAL — needs signer review)"
+        elif word_anim_count > 0:
+            p_mode = "hybrid_word_and_fingerspelling"
+            m_label = "Hybrid ISL Word + A-Z Fallback (PROVISIONAL)"
+        else:
+            p_mode = "english_fingerspelling_fallback"
+            m_label = "English A-Z Fingerspelling Fallback"
         plan = SignKitPlaybackPlan(
             avatar_id=avatar_id,
             avatar_note=f"Hybrid Sign-Kit word + A-Z fingerspelling on '{avatar_id}.glb'.",
             caption_text=cleaned_caption,
             isl_glosses=raw_words,
-            playback_mode="english_fingerspelling_fallback",
-            mode_label="Hybrid Word + A-Z Fingerspelling (Sign-Kit Legacy Assets)",
+            playback_mode=p_mode,
+            mode_label=m_label,
             speed=safe_speed,
             pause_ms=safe_word_pause,
             total_duration_ms=cursor_ms,

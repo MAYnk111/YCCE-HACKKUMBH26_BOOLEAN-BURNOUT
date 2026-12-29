@@ -513,19 +513,31 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ keyword: kw, avatar_id: "ybot" }),
       });
-      if (!r.ok) { devKwMeta.textContent = `Failed to load clip for '${kw}'.`; return; }
+      if (!r.ok) { devKwMeta.textContent = `FAILED to load clip for '${kw}'.`; return false; }
       const d = await r.json();
       const e = d.manifest_entry || {};
-      devKwMeta.textContent = `${kw.toUpperCase()} | file=${e.asset_filename || "—"} | src=${e.source_video || "—"} | status=${e.isl_verified ? "VERIFIED" : "PROVISIONAL (needs signer review)"}`;
+      const st0 = (d.isl_plan.playback_plan && d.isl_plan.playback_plan.steps && d.isl_plan.playback_plan.steps[0]) || {};
+      const kfCount = (st0.keyframes || []).length;
+      const boneCount = (st0.keyframes && st0.keyframes[0]) ? st0.keyframes[0].length : 0;
+      const pType = st0.step_kind === "word" ? "Generated Word Animation (PROVISIONAL)" : "A-Z Fallback";
+      devKwMeta.textContent = `${kw.toUpperCase()} | file=${e.asset_filename || "—"} | loaded=${st0.available ? "YES" : "NO"} | type=${pType} | phases=${kfCount} | bones_phase0=${boneCount} | src=${e.source_video || "—"}`;
       playIslResponse(d.isl_plan);
+      return true;
     }
     document.getElementById("btn-dev-play-one").addEventListener("click", () => playDevKeyword(devKwSelect.value));
     document.getElementById("btn-dev-play-all").addEventListener("click", async () => {
       for (const kw of VOCAB) {
         devKwSelect.value = kw;
-        await playDevKeyword(kw);
-        await new Promise((res) => setTimeout(res, 2200));
+        const ok = await playDevKeyword(kw);
+        if (!ok) continue;
+        // Wait for actual 3D playback completion (max 10s safety cap)
+        const deadline = Date.now() + 10000;
+        while (islState.running && Date.now() < deadline) {
+          await new Promise((res) => setTimeout(res, 150));
+        }
+        await new Promise((res) => setTimeout(res, 350));
       }
+      devKwMeta.textContent += " | COMPLETED ALL 24";
     });
 
     function speak(text) {

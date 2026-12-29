@@ -854,9 +854,11 @@
       const expertSteps = Number(plan.expert_validated_animated_count || 0);
       const pct = totalSteps ? Math.round((mappedSteps / totalSteps) * 100) : 0;
       const isSpellMode = plan.playback_mode === "english_fingerspelling_fallback";
-      patPlaybackModeEl.textContent = plan.mode_label || (isSpellMode ? "English Fingerspelling" : "Caption Fallback");
-      patPlaybackModeEl.className = "badge " + (isSpellMode ? "ok" : "warn");
-      animCoverageEl.textContent = `${plan.mode_label || "Playback"}: ${mappedSteps} / ${totalSteps} animated steps (${pct}%, unverified Sign-Kit) | Verified ISL Signs: ${expertSteps} | Note: English fingerspelling is NOT fluent ISL translation.`;
+      const isWordMode = plan.playback_mode === "isl_word_animation";
+      const isHybridMode = plan.playback_mode === "hybrid_word_and_fingerspelling";
+      patPlaybackModeEl.textContent = plan.mode_label || (isWordMode ? "Generated ISL Word Animation (PROVISIONAL)" : (isHybridMode ? "Hybrid ISL Word + A-Z" : (isSpellMode ? "English Fingerspelling" : "Caption Fallback")));
+      patPlaybackModeEl.className = "badge " + ((isWordMode || isHybridMode || isSpellMode) ? "ok" : "warn");
+      animCoverageEl.textContent = `${plan.mode_label || "Playback"}: ${mappedSteps} / ${totalSteps} animated steps (${pct}%, unverified/provisional) | Verified ISL Signs: ${expertSteps}`;
 
       if (payload.matched_expression && payload.matched_expression.expression_id) {
         patCurrentExprEl.textContent = `Expression: ${payload.matched_expression.expression_id} [${payload.matched_expression.coverage_status}]`;

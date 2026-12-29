@@ -52,7 +52,12 @@ class SignKitPlaybackPlan(BaseModel):
 
     avatar_id: Literal["ybot", "xbot"] = "ybot"
     avatar_note: str
-    playback_mode: Literal["isl_word_or_caption", "english_fingerspelling_fallback"] = "isl_word_or_caption"
+    playback_mode: Literal[
+        "isl_word_or_caption",
+        "isl_word_animation",
+        "hybrid_word_and_fingerspelling",
+        "english_fingerspelling_fallback",
+    ] = "isl_word_or_caption"
     mode_label: str = "Sign-Kit Word Lookup + Caption Fallback"
     caption_text: str
     isl_glosses: list[str]
